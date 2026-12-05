@@ -11,10 +11,12 @@ try:
     from scripts.agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from scripts.agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
     from scripts.agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
+    from scripts.agent_perception import build_world
 except ModuleNotFoundError:
     from agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
     from agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
+    from agent_perception import build_world
 
 MAX_FACTS = 256
 MAX_CANDIDATES = 64
@@ -95,9 +97,10 @@ def _base(state, reason):
 
 def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
     """Persist exactly one deterministic research cycle. No external I/O except journal."""
-    _object(inputs, ("schema", "clock_id", "financial", "facts", "candidates"))
-    if type(inputs["schema"]) is not int or inputs["schema"] != 1:
+    if not isinstance(inputs, dict) or type(inputs.get("schema")) is not int or inputs["schema"] not in (1, 2):
         raise ValueError("unsupported cycle schema")
+    fields = ("schema", "clock_id", "financial", "facts", "candidates")
+    _object(inputs, fields + ("perception",) if inputs["schema"] == 2 else fields)
     if inputs["clock_id"] != "UTC_UNIX_SECONDS":
         raise ValueError("invalid cycle clock")
 
@@ -118,6 +121,16 @@ def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
         result["financial_metrics"] = snapshot.metrics()
         if control.state in (State.HIBERNATION, State.CAPITAL_PRESERVATION, State.CAUTIOUS):
             return result
+        if inputs["schema"] == 2:
+            try:
+                result["world_model"] = build_world(inputs["perception"], now)
+            except (TypeError, ValueError, OverflowError) as exc:
+                result["reason"] = "INVALID_PERCEPTION_INPUT"
+                result["perception_error"] = str(exc)
+                return result
+            if result["world_model"]["status"] == "INSUFFICIENT_MARKET_DATA":
+                result["reason"] = "INSUFFICIENT_MARKET_DATA"
+                return result
         try:
             facts = _facts(inputs["facts"])
             candidates = _array(inputs["candidates"], MAX_CANDIDATES)
@@ -140,7 +153,8 @@ def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
                 result["rejected"].append({"candidate_id": candidate_id, "reason": str(exc)})
         result["research_results"].sort(key=lambda r: (-r["research_utility_r"], r["candidate_id"]))
         result["rejected"].sort(key=lambda r: r["candidate_id"])
-        result["reason"] = "RESEARCH_EVALUATED" if candidates else "NO_CANDIDATES"
+        result["reason"] = ("RESEARCH_EVALUATED" if candidates else
+                            "WORLD_MODEL_EVALUATED" if inputs["schema"] == 2 else "NO_CANDIDATES")
         return result
 
     return journal.transact(event_id, "CYCLE", now, inputs, evaluate)
