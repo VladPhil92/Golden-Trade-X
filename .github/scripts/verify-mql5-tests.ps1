@@ -84,7 +84,8 @@ $requiredTestNames = @(
     "TestPositionStateRestartStage1.mq5",
     "TestPositionStateRestartStage2.mq5",
     "TestRiskManager.mq5",
-    "TestIntegration.mq5"
+    "TestIntegration.mq5",
+    "TestStrategyOrchestrator.mq5"
 )
 $discoveredNames = @($tests | ForEach-Object { $_.Name })
 foreach ($required in $requiredTestNames) {
