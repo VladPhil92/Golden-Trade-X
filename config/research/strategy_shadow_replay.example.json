@@ -1,0 +1,13 @@
+{
+  "window_start": 1767225600,
+  "window_end": 1769904000,
+  "sl_atr": 2,
+  "tp_atr": 3,
+  "hold_seconds": 3600,
+  "entry_timeout_seconds": 5,
+  "max_tick_gap_seconds": 60,
+  "max_spread_bps": 6,
+  "slippage_bps_per_side": 1,
+  "commission_bps_roundtrip": 2,
+  "financing_bps_roundtrip": 0
+}
