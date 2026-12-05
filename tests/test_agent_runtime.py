@@ -3,12 +3,15 @@ import concurrent.futures
 import copy
 import json
 import sqlite3
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from scripts.agent_memory import Journal, JournalError, strict_json
-from scripts.agent_runtime import run_cycle, status, stop, validate_config
+from scripts.agent_runtime import run_cycle, status, stop, summary, validate_config
 
 
 def config():
@@ -164,3 +167,40 @@ def test_concurrent_idempotency(journal):
         outcomes = list(pool.map(invoke, range(2)))
     assert sorted(x["idempotent"] for x in outcomes) == [False, True]
     assert status(journal)["event_count"] == 2
+
+
+def test_summary_does_not_report_synthetic_profit_as_performance(journal):
+    run_cycle(journal, "cycle", inputs(), 1010)
+    stop(journal, "stop", 1011)
+    report = summary(journal)
+    assert report["state"] == "SHUTDOWN"
+    assert report["cycle_count"] == 1 and report["research_candidates_evaluated"] == 1
+    assert report["scope"] == "RESEARCH_ONLY_NOT_BROKER_PERFORMANCE"
+    assert report["last_cycle"]["event_id"] == "cycle"
+    assert not report["new_order_authorized"]
+
+
+def test_cli_end_to_end(tmp_path):
+    db = tmp_path / "runtime.sqlite"
+    config_file = tmp_path / "config.json"
+    payload_file = tmp_path / "input.json"
+    config_file.write_text(json.dumps(config()), encoding="utf-8")
+    script = Path(__file__).resolve().parents[1] / "scripts" / "agent_runtime.py"
+
+    def invoke(*args):
+        result = subprocess.run([sys.executable, str(script), "--db", str(db), *args],
+                                capture_output=True, text=True, check=True, timeout=20)
+        return json.loads(result.stdout)
+
+    invoke("init", "--config", str(config_file))
+    now = int(time.time())
+    payload = inputs()
+    payload["financial"]["observed_at"] = now
+    payload["facts"][0].update(published_at=now-20, received_at=now-10, expires_at=now+60)
+    payload["candidates"][0].update(decision_at=now, expires_at=now+60)
+    payload_file.write_text(json.dumps(payload), encoding="utf-8")
+    result = invoke("cycle", "--event-id", "sample", "--input", str(payload_file))
+    assert result["event"]["output"]["reason"] == "RESEARCH_EVALUATED"
+    invoke("stop", "--event-id", "operator-stop")
+    assert invoke("status")["state"] == "SHUTDOWN"
+    assert invoke("summary")["research_candidates_evaluated"] == 1

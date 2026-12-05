@@ -161,6 +161,27 @@ def status(journal: Journal, checkpoint=None) -> dict:
             "new_order_authorized": False, "resource_acquisition_authorized": False}
 
 
+def summary(journal: Journal) -> dict:
+    events = journal.history()
+    last = events[-1]
+    cycles = [e for e in events if e["kind"] == "CYCLE"]
+    counts = {}
+    for e in cycles:
+        reason = e["output"]["reason"]
+        counts[reason] = counts.get(reason, 0) + 1
+    last_cycle = cycles[-1] if cycles else None
+    return {"agent_id": events[0]["input"]["agent_id"], "state": last["output"]["state"],
+            "reason": last["output"]["reason"], "event_count": len(events),
+            "cycle_count": len(cycles), "cycle_reasons": dict(sorted(counts.items())),
+            "research_candidates_evaluated": sum(len(e["output"]["research_results"]) for e in cycles),
+            "research_candidates_rejected": sum(len(e["output"]["rejected"]) for e in cycles),
+            "last_cycle": {"event_id": last_cycle["event_id"], "event_time": last_cycle["event_time"],
+                           "output": last_cycle["output"]} if last_cycle else None,
+            "checkpoint": {"seq": last["seq"], "event_hash": last["event_hash"]},
+            "new_order_authorized": False, "resource_acquisition_authorized": False,
+            "scope": "RESEARCH_ONLY_NOT_BROKER_PERFORMANCE"}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
@@ -176,6 +197,7 @@ def main() -> None:
     verify = commands.add_parser("status")
     verify.add_argument("--checkpoint", type=Path)
     commands.add_parser("history")
+    commands.add_parser("summary")
     args = parser.parse_args()
     journal = Journal(args.db)
     now = int(time.time())
@@ -190,6 +212,8 @@ def main() -> None:
             result = stop(journal, args.event_id, now, args.emergency)
         elif args.command == "history":
             result = journal.history()
+        elif args.command == "summary":
+            result = summary(journal)
         else:
             checkpoint = None
             if args.checkpoint:
