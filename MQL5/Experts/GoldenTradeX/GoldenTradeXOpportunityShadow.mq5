@@ -8,9 +8,11 @@
 
 #include <GoldenTradeX/MultiSymbolOpportunityScanner.mqh>
 #include <GoldenTradeX/OpportunityTelemetry.mqh>
+#include <GoldenTradeX/StrategyResearchTelemetry.mqh>
 
 input group "=== v3.1 Shadow Research ==="
 input bool   InpEnableOpportunityShadow = false;
+input bool   InpEnableIndependentStrategies = false; // separate research-only telemetry
 input string InpOpportunitySymbols      = "XAUUSD,XAGUSD,EURUSD";
 input ulong  InpOpportunityMagic        = 931100;
 input bool   InpEnableOpportunityTelemetry = true;
@@ -45,6 +47,8 @@ input int     InpConfWeightFib    = 5;
 
 CMultiSymbolOpportunityScanner g_scanner;
 COpportunityTelemetry g_opportunityTelemetry;
+CStrategyOrchestrator g_strategyOrchestrator;
+CStrategyResearchTelemetry g_strategyTelemetry;
 long g_lastBucket = -1;
 
 SSetupAConfig BuildSetupAConfig()
@@ -89,6 +93,13 @@ int OnInit()
       InpOpportunityRiskPct <= 0.0 || InpOpportunityRiskPct > 1.0)
       return INIT_PARAMETERS_INCORRECT;
 
+   if(InpEnableIndependentStrategies && (!InpEnableOpportunityTelemetry ||
+      InpTimeframe != PERIOD_M15))
+     {
+      Print("Independent research requires telemetry and M15.");
+      return INIT_PARAMETERS_INCORRECT;
+     }
+
    SSetupAConfig cfg = BuildSetupAConfig();
    string reason = "";
    if(!g_scanner.Init(InpOpportunitySymbols, cfg,
@@ -130,6 +141,19 @@ void OnTimer()
       SSetupAEvaluation evaluation = g_scanner.Evaluation(i);
       if(!g_opportunityTelemetry.Log(evaluation, i == selected, reason))
          Print("GoldenTradeX v3.1 shadow telemetry write failed for ", evaluation.candidate.symbol);
+
+      // Evaluate all four strategies independently of Setup A and its ranking.
+      if(InpEnableIndependentStrategies)
+        {
+         SGtxStrategySnapshot snapshot;
+         string strategyReason = "";
+         datetime decisionBar = (datetime)(bucket * seconds);
+         bool valid = g_strategyOrchestrator.Snapshot(evaluation.candidate.symbol,
+                        InpTimeframe, decisionBar, snapshot, strategyReason);
+         if(!g_strategyTelemetry.Log(InpOpportunityMagic, evaluation.candidate.symbol,
+               InpTimeframe, decisionBar, TimeCurrent(), snapshot, valid, strategyReason))
+            Print("GTX_STRATEGY_SHADOW_WRITE_FAILED symbol=", evaluation.candidate.symbol);
+        }
      }
 
    if(selected >= 0)
