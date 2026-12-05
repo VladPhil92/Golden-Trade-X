@@ -101,12 +101,16 @@ def evaluate_state(snapshot: FinancialSnapshot, policy: OwnerPolicy, *, now: int
             raise ValueError("nonfinite metric")
     except (ValueError, OverflowError, ZeroDivisionError):
         return ControlDecision(State.RESEARCH, "INVALID_OR_STALE_EVIDENCE")
-    if m["drawdown_pct"] >= policy.max_drawdown_pct:
+    # Conservative tolerance absorbs floating-point cancellation at exact limits.
+    dd = m["drawdown_pct"]
+    if dd >= policy.max_drawdown_pct or math.isclose(dd, policy.max_drawdown_pct, rel_tol=0, abs_tol=1e-10):
         return ControlDecision(State.CAPITAL_PRESERVATION, "DRAWDOWN_LIMIT")
     runway = m["runway_days_cost_only"]
     if runway is not None and runway < policy.min_runway_days:
         return ControlDecision(State.HIBERNATION, "OPERATING_RESERVE_INSUFFICIENT")
-    if m["drawdown_pct"] >= policy.caution_drawdown_pct or m["net_operating_profit"] < 0:
+    if (dd >= policy.caution_drawdown_pct or
+            math.isclose(dd, policy.caution_drawdown_pct, rel_tol=0, abs_tol=1e-10) or
+            m["net_operating_profit"] < 0):
         return ControlDecision(State.CAUTIOUS, "FINANCIAL_DETERIORATION")
     if evidence_ready is not True or not policy.demo_authorized:
         return ControlDecision(State.RESEARCH, "DEMO_OR_EVIDENCE_NOT_AUTHORIZED")
