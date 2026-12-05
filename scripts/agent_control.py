@@ -90,6 +90,8 @@ def evaluate_state(snapshot: FinancialSnapshot, policy: OwnerPolicy, *, now: int
         return ControlDecision(State.SHUTDOWN, "OWNER_STOP_LATCHED")
     if emergency or previous == State.EMERGENCY_STOP:
         return ControlDecision(State.EMERGENCY_STOP, "EMERGENCY_LATCHED")
+    if previous in (State.HIBERNATION, State.CAPITAL_PRESERVATION):
+        return ControlDecision(previous, "OWNER_REVIEW_REQUIRED")
     try:
         policy.validate()
         m = snapshot.metrics()
@@ -104,10 +106,6 @@ def evaluate_state(snapshot: FinancialSnapshot, policy: OwnerPolicy, *, now: int
     runway = m["runway_days_cost_only"]
     if runway is not None and runway < policy.min_runway_days:
         return ControlDecision(State.HIBERNATION, "OPERATING_RESERVE_INSUFFICIENT")
-    # No automatic recovery from protective states. Owner must review and reset
-    # the externally persisted lifecycle state; this module cannot perform reset.
-    if previous in (State.HIBERNATION, State.CAPITAL_PRESERVATION):
-        return ControlDecision(previous, "OWNER_REVIEW_REQUIRED")
     if m["drawdown_pct"] >= policy.caution_drawdown_pct or m["net_operating_profit"] < 0:
         return ControlDecision(State.CAUTIOUS, "FINANCIAL_DETERIORATION")
     if evidence_ready is not True or not policy.demo_authorized:

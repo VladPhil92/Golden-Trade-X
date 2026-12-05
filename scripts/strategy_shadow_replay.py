@@ -195,7 +195,10 @@ class ReplayPolicy:
             raise ValueError("invalid time tolerance")
         for key in ("sl_atr", "tp_atr", "max_spread_bps", "slippage_bps_per_side",
                     "commission_bps_roundtrip", "financing_bps_roundtrip"):
-            x = number(getattr(self, key))
+            raw = getattr(self, key)
+            if type(raw) not in (int, float):
+                raise ValueError("invalid numeric policy field: " + key)
+            x = number(raw)
             if x < 0 or x > 1000 or (key in ("sl_atr", "tp_atr", "max_spread_bps") and x == 0):
                 raise ValueError("invalid policy field: " + key)
 
@@ -239,7 +242,8 @@ def replay(o: Observation, ticks: list[Tick], times: list[int], p: ReplayPolicy)
     take = entry + side * target
     deadline = first.time_ms + p.hold_seconds * 1000
     previous = first.time_ms
-    for tick in ticks[i:]:
+    for index in range(i, len(ticks)):
+        tick = ticks[index]
         if tick.time_ms >= p.window_end * 1000 or tick.time_ms - previous > p.max_tick_gap_seconds * 1000:
             return Outcome("CENSORED_TICK_GAP", entry_ms=first.time_ms, entry=entry)
         previous = tick.time_ms
