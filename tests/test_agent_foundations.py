@@ -149,3 +149,10 @@ def test_lifecycle_owner_and_risk_precedence():
     assert evaluate(now=1100).state == State.RESEARCH
     assert evaluate(replace(snapshot(), equity=float("nan"))).state == State.RESEARCH
     assert evaluate(p=replace(owner_policy(), demo_authorized=False)).state == State.RESEARCH
+
+
+def test_drawdown_exact_threshold_is_protective():
+    s = replace(snapshot(), high_water_equity=1000, equity=900)
+    assert evaluate(s).state == State.CAPITAL_PRESERVATION
+    assert evaluate(replace(s, equity=950)).state == State.CAUTIOUS
+    assert evaluate(replace(s, equity=950.01)).state == State.DEMO_ACTIVE
