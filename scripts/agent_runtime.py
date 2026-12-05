@@ -120,18 +120,24 @@ def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
             return result
         try:
             facts = _facts(inputs["facts"])
-            candidates = [_candidate(x) for x in _array(inputs["candidates"], MAX_CANDIDATES)]
-            if len({c.candidate_id for c in candidates}) != len(candidates):
+            candidates = _array(inputs["candidates"], MAX_CANDIDATES)
+            ids = [x.get("candidate_id") for x in candidates if isinstance(x, dict)
+                   and isinstance(x.get("candidate_id"), str)]
+            if len(set(ids)) != len(ids):
                 raise ValueError("duplicate candidate identity")
         except (TypeError, ValueError, OverflowError):
             result["reason"] = "INVALID_COGNITION_INPUT"
             return result
-        for c in candidates:
+        for index, raw in enumerate(candidates):
+            candidate_id = raw.get("candidate_id") if isinstance(raw, dict) else None
+            if not isinstance(candidate_id, str) or not candidate_id.strip() or len(candidate_id) > 256:
+                candidate_id = "INVALID_CANDIDATE_AT_" + str(index)
             try:
+                c = _candidate(raw)
                 entry = c.evaluate(facts, now)
                 result["research_results"].append(entry)
             except (TypeError, ValueError, OverflowError) as exc:
-                result["rejected"].append({"candidate_id": c.candidate_id, "reason": str(exc)})
+                result["rejected"].append({"candidate_id": candidate_id, "reason": str(exc)})
         result["research_results"].sort(key=lambda r: (-r["research_utility_r"], r["candidate_id"]))
         result["rejected"].sort(key=lambda r: r["candidate_id"])
         result["reason"] = "RESEARCH_EVALUATED" if candidates else "NO_CANDIDATES"
