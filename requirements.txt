@@ -15,11 +15,11 @@ xgboost~=3.4
 scikit-learn~=1.9
 
 # Market data (scripts/correlation_engine.py)
-yfinance~=1.7
+yfinance~=1.8
 
 # Live monitoring (scripts/live_monitor.py) — optional runtime capability
 python-dotenv~=1.2
 
 # Testing
-pytest~=9.1
+pytest~=9.2
 pytest-cov~=7.1
