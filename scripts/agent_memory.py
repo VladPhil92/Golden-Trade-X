@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Callable
@@ -149,8 +150,8 @@ class Journal:
             raise JournalError("invalid initialization time")
         canonical(config)
         # Exclusive creation; never replace an existing or damaged ledger.
-        with self.path.open("xb"):
-            pass
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(fd)
         conn = self._connect("rw")
         try:
             conn.executescript(SCHEMA)

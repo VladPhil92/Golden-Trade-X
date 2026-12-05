@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "agent_id": "GTX-RESEARCH-01",
+  "clock_id": "UTC_UNIX_SECONDS",
+  "policy": {
+    "max_drawdown_pct": 10,
+    "caution_drawdown_pct": 5,
+    "min_runway_days": 15,
+    "max_snapshot_age_seconds": 60,
+    "demo_authorized": false
+  }
+}

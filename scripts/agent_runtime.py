@@ -3,18 +3,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 import time
-from dataclasses import asdict
 from pathlib import Path
 
 try:
     from scripts.agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from scripts.agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
-    from scripts.agent_memory import Journal, JournalError, canonical, strict_json, MAX_PAYLOAD_BYTES
+    from scripts.agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
 except ModuleNotFoundError:
     from agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
-    from agent_memory import Journal, JournalError, canonical, strict_json, MAX_PAYLOAD_BYTES
+    from agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
 
 MAX_FACTS = 256
 MAX_CANDIDATES = 64
@@ -197,7 +197,7 @@ def main() -> None:
                 checkpoint = (cp["seq"], cp["event_hash"])
             result = status(journal, checkpoint)
         print(json.dumps(result, indent=2, allow_nan=False))
-    except (ValueError, TypeError, OSError, JournalError) as exc:
+    except (ValueError, TypeError, OSError, sqlite3.Error) as exc:
         parser.exit(2, "GTX research runtime rejected request: " + str(exc) + "\n")
 
 
