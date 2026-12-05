@@ -31,12 +31,13 @@ import glob
 import math
 import sys
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 # Importaciones ML (opcionales — el script informa si no están instaladas)
 try:
     import xgboost as xgb
-    from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
+    from sklearn.metrics import accuracy_score, brier_score_loss, precision_score, recall_score, roc_auc_score
     _ML_OK = True
 except ImportError:
     _ML_OK = False
@@ -68,17 +69,25 @@ class Trade:
     def is_win(self) -> bool:
         return self.net > 0
 
-    # v2.50: las features temporales usan la hora de APERTURA cuando el CSV
-    # la trae (TradeLogger >= v2.50). La hora de cierre no se conoce en el
-    # momento de decidir la entrada — usarla como feature es leakage.
-    # Fallback a close para CSVs antiguos (marcado en el log al cargar).
+    # Fail closed: the entry timestamp must be known; close time is never a feature.
+    @property
+    def opened_at(self) -> datetime:
+        return datetime.strptime(f"{self.open_date} {self.open_time}", "%Y-%m-%d %H:%M:%S")
+
+    @property
+    def closed_at(self) -> datetime:
+        return datetime.strptime(f"{self.close_date} {self.close_time}", "%Y-%m-%d %H:%M:%S")
+
+    def validate_timestamps(self) -> None:
+        if self.closed_at < self.opened_at:
+            raise ValueError("Trade closes before its opening timestamp")
     @property
     def _feat_date(self) -> str:
-        return self.open_date or self.close_date
+        return self.open_date
 
     @property
     def _feat_time(self) -> str:
-        return self.open_time or self.close_time
+        return self.open_time
 
     @property
     def hour(self) -> int:
@@ -146,9 +155,8 @@ def load_csv(path: str) -> List[Trade]:
                 ))
             except (KeyError, ValueError):
                 continue
-    if trades and not any(t.open_date for t in trades):
-        print("  AVISO: CSV sin columnas OpenDate/OpenTime (TradeLogger < v2.50)."
-              " Features horarias usaran la hora de CIERRE (leakage temporal).")
+    for trade in trades:
+        trade.validate_timestamps()
     if trades and not any(t.comment for t in trades):
         print("  AVISO: CSV sin columna Comment (TradeLogger < v2.50)."
               " confidence=50 y regime=UNKNOWN seran constantes — el modelo"
@@ -175,13 +183,13 @@ def build_features(trades: List[Trade]) -> Tuple[List[List[float]], List[int]]:
       3  sl_pct               — % SL sobre precio entrada
       4  tp_pct               — % TP sobre precio entrada
       5  rr_ratio             — TP/SL ratio configurado
-      6  hour_sin / hour_cos  — hora de cierre (encoding cíclico)
+      6  hour_sin / hour_cos  — hora de apertura (encoding cíclico)
       7  hour_cos
       8  day_of_week_sin
       9  day_of_week_cos
       10 month_sin
       11 month_cos
-      12 prev_r               — R-múltiplo del trade anterior (-99 si primero)
+      12 prev_r               — R-múltiplo del último trade cerrado (0 si ninguno)
       13 streak               — racha actual (+ = wins, - = losses)
       14 win_rate_10          — win rate en los últimos 10 trades
     """
@@ -191,8 +199,24 @@ def build_features(trades: List[Trade]) -> Tuple[List[List[float]], List[int]]:
     streak  = 0
     wins_10: List[int] = []
 
-    for i, t in enumerate(trades):
-        prev_r = trades[i - 1].r_multiple if i > 0 else 0.0
+    for trade in trades:
+        trade.validate_timestamps()
+
+    # Preserve caller row order, while advancing history strictly by event time.
+    # Equal-second closes are conservatively excluded from entry features.
+    by_close = sorted(enumerate(trades), key=lambda pair: (pair[1].closed_at, pair[0]))
+    by_open = sorted(enumerate(trades), key=lambda pair: (pair[1].opened_at, pair[0]))
+    cursor = 0
+    prev_r = 0.0
+    rows: Dict[int, List[float]] = {}
+    for i, t in by_open:
+        while cursor < len(by_close) and by_close[cursor][1].closed_at < t.opened_at:
+            previous = by_close[cursor][1]
+            prev_r = previous.r_multiple
+            streak = (max(streak, 0) + 1) if previous.is_win else (min(streak, 0) - 1)
+            wins_10.append(int(previous.is_win))
+            wins_10 = wins_10[-10:]
+            cursor += 1
 
         # Win rate últimos 10
         wr10 = sum(wins_10[-10:]) / min(len(wins_10), 10) if wins_10 else 0.5
@@ -223,13 +247,10 @@ def build_features(trades: List[Trade]) -> Tuple[List[List[float]], List[int]]:
             float(streak),
             wr10,
         ]
-        X.append(row)
-        y.append(1 if t.is_win else 0)
+        rows[i] = row
 
-        # Actualizar estado
-        streak  = (streak + 1) if t.is_win else (streak - 1 if streak < 0 else -1)
-        wins_10.append(1 if t.is_win else 0)
-
+    X = [rows[i] for i in range(len(trades))]
+    y = [int(t.is_win) for t in trades]
     return X, y
 
 
@@ -245,6 +266,20 @@ FEATURE_NAMES = [
 
 # ── Training ───────────────────────────────────────────────────────────────────
 
+
+def temporal_split(trades: List[Trade], test_ratio: float) -> Tuple[List[int], List[int]]:
+    """Split on entry time; purge training labels unresolved at the test boundary."""
+    if not 0.0 < test_ratio < 1.0 or len(trades) < 2:
+        raise ValueError("Invalid temporal split")
+    for trade in trades:
+        trade.validate_timestamps()
+    order = sorted(range(len(trades)), key=lambda i: trades[i].opened_at)
+    split = max(1, min(len(order) - 1, int(len(order) * (1 - test_ratio))))
+    boundary = trades[order[split]].opened_at
+    train = [i for i in order if trades[i].closed_at < boundary]
+    test = [i for i in order if trades[i].opened_at >= boundary]
+    return train, test
+
 def train_and_evaluate(trades: List[Trade], test_ratio: float,
                        threshold: float, verbose: bool) -> Optional[Dict]:
     if not _ML_OK:
@@ -258,12 +293,16 @@ def train_and_evaluate(trades: List[Trade], test_ratio: float,
         print("     Se recomienda mínimo 200 trades.")
         return None
 
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Threshold must be in [0, 1]")
     X, y = build_features(trades)
-    split = int(n * (1 - test_ratio))
-    X_train, X_test = X[:split], X[split:]
-    y_train, y_test = y[:split], y[split:]
+    train_idx, test_idx = temporal_split(trades, test_ratio)
+    if not train_idx or not test_idx or len({y[i] for i in train_idx}) < 2:
+        raise ValueError("Insufficient resolved training labels or test observations")
+    X_train, X_test = [X[i] for i in train_idx], [X[i] for i in test_idx]
+    y_train, y_test = [y[i] for i in train_idx], [y[i] for i in test_idx]
 
-    print(f"\n  Entrenamiento: {split} trades | Test OOS: {n - split} trades")
+    print(f"\n  Entrenamiento: {len(train_idx)} | Test OOS: {len(test_idx)} | Purged: {n-len(train_idx)-len(test_idx)}")
 
     # use_label_encoder fue eliminado en XGBoost 2.0 (requirements pide >=2.0)
     model = xgb.XGBClassifier(
@@ -278,13 +317,13 @@ def train_and_evaluate(trades: List[Trade], test_ratio: float,
     )
     model.fit(
         X_train, y_train,
-        eval_set=[(X_test, y_test)],
         verbose=False,
     )
 
     proba  = model.predict_proba(X_test)[:, 1]
     y_pred = [1 if p >= threshold else 0 for p in proba]
 
+    brier = brier_score_loss(y_test, proba)
     acc  = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred, zero_division=0)
     rec  = recall_score(y_test, y_pred, zero_division=0)
@@ -311,11 +350,11 @@ def train_and_evaluate(trades: List[Trade], test_ratio: float,
 
     # Filtrado ML: ¿ganaríamos más aplicando el filtro de probabilidad?
     filtered_trades = [
-        (trades[split + i], proba[i])
+        (trades[test_idx[i]], proba[i])
         for i in range(len(X_test))
         if proba[i] >= threshold
     ]
-    all_net   = sum(trades[split + i].net for i in range(len(X_test)))
+    all_net   = sum(trades[i].net for i in test_idx)
     filt_net  = sum(t.net for t, _ in filtered_trades)
     kept_pct  = len(filtered_trades) / len(X_test) * 100 if X_test else 0
 
@@ -325,6 +364,8 @@ def train_and_evaluate(trades: List[Trade], test_ratio: float,
 
     result = {
         "accuracy": acc, "precision": prec, "recall": rec, "auc": auc,
+        "brier_score": brier, "train_count": len(train_idx), "test_count": len(test_idx),
+        "purged_count": n - len(train_idx) - len(test_idx),
         "threshold": threshold, "feature_importance": imp,
         "pnl_unfiltered": all_net, "pnl_filtered": filt_net,
         "trades_kept_pct": kept_pct,
@@ -354,8 +395,7 @@ def main() -> None:
     paths = list(args.files)
     if not paths:
         paths = sorted(
-            glob.glob("GoldenTradeX_*.csv")
-            + glob.glob("**/GoldenTradeX_*.csv", recursive=True)
+            set(glob.glob("**/GoldenTradeX_*.csv", recursive=True))
         )
     if not paths:
         print("No se encontraron CSV.")
@@ -370,7 +410,7 @@ def main() -> None:
     if not trades:
         sys.exit(1)
 
-    trades.sort(key=lambda t: (t.close_date, t.close_time))
+    trades.sort(key=lambda t: t.opened_at)
     print(f"\n  Total: {len(trades)} trades | "
           f"Win rate: {sum(t.is_win for t in trades)/len(trades)*100:.1f}%")
 
@@ -385,8 +425,7 @@ def main() -> None:
 
     train_and_evaluate(trades, args.test_ratio, args.threshold, verbose=True)
 
-    print("\n  Nota: AUC > 0.55 indica valor predictivo real.")
-    print("  Para producción: reentrenar mensualmente con datos recientes.")
+    print("\n  Resultados exploratorios: no demuestran edge ni autorizan producción.")
 
 
 if __name__ == "__main__":
