@@ -178,7 +178,8 @@ class Journal:
             conn.close()
 
     def transact(self, event_id: str, kind: str, now: int, inputs: dict,
-                 evaluate: Callable[[dict, dict], dict]) -> dict:
+                 evaluate: Callable[[dict, dict], dict], *,
+                 validate_history: Callable[[list[dict]], object] | None = None) -> dict:
         if not _safe_id(event_id) or event_id == "genesis" or kind not in ("CYCLE", "STOP"):
             raise JournalError("invalid event identity/kind")
         if type(now) is not int or now <= 0:
@@ -188,6 +189,10 @@ class Journal:
         try:
             conn.execute("BEGIN IMMEDIATE")
             events = _verify(conn)
+            # A domain validator must be pure; run under the same writer lock
+            # before even returning an idempotent historical response.
+            if validate_history is not None:
+                validate_history(events)
             last = events[-1]
             for event in events:
                 if event["event_id"] != event_id:
@@ -206,7 +211,9 @@ class Journal:
                 output = dict(output, requested_stop_time=now)
             event = _insert(conn, last["seq"]+1, event_id, kind,
                             max(now, last["event_time"]), inputs, output, last["event_hash"])
-            _verify(conn)
+            final_events = _verify(conn)
+            if validate_history is not None:
+                validate_history(final_events)
             conn.commit()
             return {"idempotent": False, "event": event,
                     "current_state": output["state"], "new_order_authorized": False}
