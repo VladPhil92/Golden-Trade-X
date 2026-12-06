@@ -14,8 +14,8 @@ the weighted arm is unavailable, not a zero-return arm.
 
 Explicit M15 split, conservative training horizon purge, 24-hour embargo,
 holdout-end horizon purge. The training engine receives only pre-split
-quotes and observations and a truncated policy. Hash the training ledger
-and model; holdout results cannot affect fit. Full original replay checks
+quotes and observations and a truncated policy. Hash the complete canonical training observations, unique pre-cutoff
+quotes, training ledger and model; holdout results cannot affect fit. Full original replay checks
 provenance but its returns are not used in fitting. The report is a
 retrospective freeze, not externally attested prospective registration.
 
@@ -34,7 +34,7 @@ Example plan (choose an appropriate split for the actual broker window):
 
 Inherited input budgets: 32 MiB, 5,000 unique observations, 250,000 unique
 ticks and conservative 30 million replay visits. Exclusive JSON output.
-Eight synthetic tests include future-return invariance, disabled weights,
+Nine synthetic tests include future-return invariance, disabled weights,
 partitioning, provenance, missing execution and no exposure. No broker
 connection, local journal modification, promotion, orders or real-money
 authorization. Subsequent work: independently attested prospective model

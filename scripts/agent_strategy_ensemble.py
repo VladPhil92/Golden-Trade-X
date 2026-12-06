@@ -115,6 +115,10 @@ def fit(groups, ticks, p):
     if sum(w > 0 for w in weights.values()) < 2:
         flags.append("FEWER_THAN_TWO_SUPPORTED_POSITIVE_ARMS")
     model = {"training_imported": len(ledger), "training_matched": len(common),
+             "training_observations_sha256": canonical_hash([
+                 asdict(group[a]) for group in groups for a in STRATEGIES]),
+             "training_unique_quotes_sha256": canonical_hash({
+                 symbol: [asdict(t) for t in seq] for symbol, seq in sorted(ticks.items())}),
              "training_coverage": coverage, "training_span_seconds": span,
              "training_policy": asdict(p), "training_ledger_sha256": canonical_hash(ledger),
              "diagnostics": diagnostics, "weights": None if flags else weights,

@@ -130,3 +130,18 @@ def test_plan_and_determinism():
         qrl.report(*args[:-1], raw({"schema":True,"split_broker_epoch":SPLIT}))
     with pytest.raises(ValueError, match="split"):
         qrl.report(*args[:-1], raw({"schema":1,"split_broker_epoch":SPLIT+1}))
+
+
+def test_training_model_binds_unused_causal_snapshot_fields():
+    obs, ticks, policy, provenance, limits, plan = dataset()
+    original = qrl.report(obs, ticks, policy, provenance, limits, plan)["segments"][0]["training_model"]
+    # Change one shared training snapshot field on all rows, leaving replay unchanged.
+    changed = obs.replace(b",102,98,100,99,100,100.01,", b",102,98,101,99,100,100.01,", 4)
+    assert changed != obs
+    manifest = json.loads(provenance)
+    manifest["observation_sha256"] = digest(changed)
+    revised = qrl.report(changed, ticks, policy, raw(manifest), limits, plan)["segments"][0]["training_model"]
+    assert original["weights"] == revised["weights"]
+    assert original["training_ledger_sha256"] == revised["training_ledger_sha256"]
+    assert original["training_observations_sha256"] != revised["training_observations_sha256"]
+    assert original["model_sha256"] != revised["model_sha256"]
