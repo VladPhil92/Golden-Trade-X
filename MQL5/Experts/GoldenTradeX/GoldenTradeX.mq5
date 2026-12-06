@@ -806,9 +806,9 @@ void OnTick()
          riskManager.RegisterOpenRisk(positionId, riskPct);
         }
      }
-   else if(orderMgr.LastErrorIsFatal())
+   else if(orderMgr.LastErrorIsFatal() || orderMgr.GetLastResultClass() == OM_RESULT_UNKNOWN)
      {
-      Print("GoldenTradeX: error fatal al abrir posición — activando Kill Switch.");
+      Print("GoldenTradeX: apertura fatal o incierta — Kill Switch; requiere conciliación manual.");
       riskManager.SetKillSwitch(true);
      }
   }

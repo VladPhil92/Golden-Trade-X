@@ -46,14 +46,25 @@ void OnStart()
       OM_RETCODE_REQUOTE,
       OM_RETCODE_PRICE_CHANGED,
       OM_RETCODE_PRICE_OFF,
-      OM_RETCODE_TOO_MANY_REQ,
-      OM_RETCODE_CONNECTION,
-      OM_RETCODE_TIMEOUT,
-      OM_RETCODE_LOCKED
+      OM_RETCODE_TOO_MANY_REQ
    };
    for(int i = 0; i < ArraySize(retryCodes); i++)
       AssertTrue(orders.ClassifyRetcode(retryCodes[i]) == OM_RESULT_RETRYABLE,
                  "Transient broker code remains retryable: " + IntegerToString((int)retryCodes[i]));
+
+   uint uncertainCodes[] = {
+      OM_RETCODE_CONNECTION,
+      OM_RETCODE_TIMEOUT,
+      OM_RETCODE_LOCKED,
+      OM_RETCODE_PLACED
+   };
+   for(int i = 0; i < ArraySize(uncertainCodes); i++)
+     {
+      AssertTrue(orders.ClassifyRetcode(uncertainCodes[i]) == OM_RESULT_UNKNOWN,
+                 "Ambiguous broker code requires reconciliation");
+      AssertTrue(!orders.IsRetryableCode(uncertainCodes[i]),
+                 "Ambiguous broker code is not automatically retryable");
+     }
 
    uint fatalCodes[] = {
       OM_RETCODE_NO_MONEY,
@@ -69,7 +80,6 @@ void OnStart()
       OM_RETCODE_INVALID_STOPS,
       OM_RETCODE_MARKET_CLOSED,
       OM_RETCODE_FROZEN,
-      OM_RETCODE_PLACED,
       OM_RETCODE_NO_CHANGES
    };
    for(int i = 0; i < ArraySize(rejectedCodes); i++)
