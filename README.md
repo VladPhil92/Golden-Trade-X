@@ -348,7 +348,8 @@ Audit stable copies after capture; software validation is not proof of economic 
 |---|---|
 | 11.1 | [Capture Recovery & Evidence Preservation](docs/AGENT_CAPTURE_EVIDENCE_PRESERVATION.md) — verified snapshot and reproducible empirical handoff |
 | 11.2 | [Unified Empirical Research Pipeline](docs/AGENT_UNIFIED_EMPIRICAL_PIPELINE.md) — verified handoff, shared research stages and reproducible artifact manifest |
-| 11.3 | Historical Data Expansion — proposed |
+| 11.3 | [Historical Data Expansion](docs/AGENT_HISTORICAL_DATA_EXPANSION.md) — retrospective coverage and segmented quote exports |
+| 11.4 | Computational Performance Benchmarking — proposed |
 
 ## Instalación
 
