@@ -115,3 +115,31 @@ def test_exclusive_output(tmp_path,monkeypatch):
     with pytest.raises(SystemExit) as err:
         ready.main()
     assert err.value.code==2 and out.read_bytes()==before
+
+
+def test_economic_and_forward_groups_recompute_insufficient(journal):
+    from scripts import agent_prospective_demo_validation as forward
+    from tests.test_agent_capital_efficiency_validation import config
+    from tests.test_agent_strategy_ensemble import dataset
+    from tests.test_agent_strategy_selection import plan_for
+
+    source = dict(SOURCE,server="XM-DEMO")
+    archive(journal,"a",payload(NOW,server="XM-DEMO"))
+    train = pin(journal)
+    request = scenario.encoded({"schema":1,"source":source,"declared_source_type":"SYNTHETIC",
+                  "training_checkpoint":train,"registration_checkpoint":train,
+                  "window_start_utc":NOW+86400,"window_end_utc":NOW+30*86400})
+    reg = forward.encoded(forward.registration(journal.history(),request))
+    archive(journal,"b",payload(NOW+4500,server="XM-DEMO"))
+    archive(journal,"c",payload(NOW+86400+9000,server="XM-DEMO"))
+    anchor = scenario.encoded({"schema":1,"source":source,"checkpoint":pin(journal),"legacy_schedule":None})
+    plan = scenario.encoded(plan_for(journal,train))
+    result = ready.build(journal.path,audit_raw=anchor,
+                         capital_inputs=(plan,*dataset()[:4],scenario.encoded(config())),
+                         forward_inputs=(request,reg,b"[]",scenario.encoded(pin(journal))),
+                         registration_sha256=forward.digest(reg))
+    assert result["sections"]["economic"]["status"]=="INSUFFICIENT_ECONOMIC_EVIDENCE"
+    assert result["sections"]["economic"]["details"]["cells"]==[]
+    assert result["sections"]["prospective"]["status"]=="INCOMPLETE_FORWARD_EVIDENCE"
+    assert result["sections"]["prospective"]["details"]["matched_receipts"]==0
+    assert not result["new_order_authorized"]
