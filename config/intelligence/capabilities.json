@@ -1218,6 +1218,24 @@
       ],
       "limitations": "Fixed linear synthetic margin, unchanged entry notional, no netting, tiered rates, actual broker margin, liquidation prediction, automatic resizing or leverage authority.",
       "validation": "Six synthetic regression cases cover exact collateral arithmetic, conservative rounding, zero and negative equity scenarios, existing/proposed gates, ledger binding, strict requests and preserved evidence."
+    },
+    {
+      "id": "portfolio_correlation_intelligence",
+      "version": 1,
+      "description": "Common-case population covariance and Pearson correlation, causal rolling allocation risk decomposition and descriptive dependence shift review",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_portfolio_correlation_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Retained original multi-asset and allocation requests, digests and verified individual asset bundles",
+        "Retained correlation request binding original allocation report digest"
+      ],
+      "limitations": "Historical common-case price-return dependence, not statistical significance, tail dependence, executable portfolio variance, independent prediction, covariance-optimized allocation or trading authority.",
+      "validation": "Six synthetic regression cases cover perfect dependence, signed risk contributions and cash, degeneracy, rolling history and future isolation, original preserved evidence gates and exclusive output."
     }
   ]
 }
