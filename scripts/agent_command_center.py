@@ -43,9 +43,14 @@ class PinnedHistory:
 
 
 def build_dashboard(db, now, rehearsal_db=None):
+    events = Journal(db).history()
+    return dashboard_from_verified_events(events, now, rehearsal_db)
+
+
+def dashboard_from_verified_events(events, now, rehearsal_db=None):
+    """Internal adapter: caller must supply one hash-verified Journal history."""
     if type(now) is not int or now <= 0:
         raise ValueError("invalid dashboard timestamp")
-    events = Journal(db).history()
     config, last = events[0]["input"], events[-1]
     validate_config(config)
     if last["event_time"] > now:

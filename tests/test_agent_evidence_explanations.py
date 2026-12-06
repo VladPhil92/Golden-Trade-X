@@ -134,3 +134,90 @@ def test_selected_witness_at_same_checkpoint_despite_append(journal, monkeypatch
     assert calls == [1]
     assert r["research_checkpoint"]["seq"] == 2
     assert r["outcome"]["status"] == "PENDING"
+
+
+def test_dialogue_pins_context_and_explicit_refresh(journal):
+    from scripts.agent_contextual_dialogue import Dialogue
+    archive(journal, "a", NOW)
+    session = Dialogue(journal.path, NOW)
+    assert session.ask("¿Por qué?")["status"] == "CONTEXT_REQUIRED"
+    selected = session.select("a", "btcusd")
+    assert selected["status"] == "SELECTION_CONFIRMED"
+    original = session.ask("¿Por qué?")["evidence"]
+    archive(journal, "b", NOW+1800)
+    pending = session.ask("¿Qué pasó después?")
+    assert pending["evidence"]["status"] == "PENDING"
+    assert pending["research_checkpoint"]["seq"] == 2
+    refresh = session.refresh(NOW+1800)
+    assert refresh["evidence"]["appended_events"] == 1
+    assert session.ask("¿Por qué?")["evidence"] == original
+    resolved = session.ask("¿Acertaste?")
+    assert resolved["evidence"]["directional_hit"] is True
+    assert resolved["research_checkpoint"]["seq"] == 3
+    assert not resolved["new_order_authorized"]
+
+
+def test_dialogue_context_scope_and_failed_selection(journal):
+    from scripts.agent_contextual_dialogue import Dialogue
+    archive(journal, "a", NOW)
+    session = Dialogue(journal.path, NOW)
+    session.select("a", "BTCUSD")
+    assert session.ask("mercado")["evidence"]["symbol_filter"] == "BTCUSD"
+    assert session.ask("estado")["evidence"]["symbol_filter"] is None
+    assert session.select("missing", "BTCUSD")["selection"] is None
+    assert session.ask("¿Por qué?")["status"] == "CONTEXT_REQUIRED"
+    session.select("a", "BTCUSD")
+    session.clear()
+    assert session.ask("acertaste")["status"] == "CONTEXT_REQUIRED"
+
+
+def test_dialogue_rejects_action_and_does_not_mutate(journal):
+    from scripts.agent_contextual_dialogue import Dialogue
+    archive(journal, "a", NOW)
+    before = journal.history()
+    session = Dialogue(journal.path, NOW)
+    session.handle(":evento a BTCUSD", NOW)
+    assert session.ask("compra BTCUSD")["status"] == "UNSUPPORTED_QUESTION"
+    with pytest.raises(ValueError, match="unknown"):
+        session.handle(":ejecutar", NOW)
+    with pytest.raises(ValueError, match="regression"):
+        session.refresh(NOW-1)
+    assert session.ask("acertaste")["research_checkpoint"]["seq"] == 2
+    assert journal.history() == before
+
+
+def test_dialogue_response_is_not_mutable_internal_state(journal):
+    from scripts.agent_contextual_dialogue import Dialogue
+    archive(journal, "a", NOW)
+    session = Dialogue(journal.path, NOW)
+    r = session.select("a", "BTCUSD")
+    r["selection"]["symbol"] = "GOLD"
+    r["evidence"]["original"]["hypothesis"]["hypothesis"] = "INJECTED"
+    follow = session.ask("por qué")
+    assert follow["selection"]["symbol"] == "BTCUSD"
+    assert follow["evidence"]["hypothesis"]["hypothesis"] == "CONTINUATION_DOWN"
+
+
+def test_dialogue_refresh_rejects_replaced_journal(journal, tmp_path, monkeypatch):
+    from scripts.agent_contextual_dialogue import Dialogue
+    archive(journal, "a", NOW)
+    session = Dialogue(journal.path, NOW)
+    other = Journal(tmp_path/"different.sqlite")
+    other.initialize(CONFIG, NOW-101)
+    original = Journal.history
+    def replaced(self, checkpoint=None):
+        return original(other, checkpoint)
+    monkeypatch.setattr(Journal, "history", replaced)
+    with pytest.raises(ValueError, match="checkpoint"):
+        session.refresh(NOW+1)
+    assert session.ask("estado")["research_checkpoint"]["seq"] == 2
+
+
+def test_dialogue_turn_limit(journal, monkeypatch):
+    from scripts import agent_contextual_dialogue as dialogue
+    monkeypatch.setattr(dialogue, "MAX_TURNS", 2)
+    session = dialogue.Dialogue(journal.path, NOW)
+    session.ask("estado")
+    session.ask("memoria")
+    with pytest.raises(ValueError, match="turn limit"):
+        session.ask("estado")

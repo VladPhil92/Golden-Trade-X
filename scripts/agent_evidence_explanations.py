@@ -47,6 +47,11 @@ def rule(frame):
 
 
 def explain(db: Path, event_id, symbol, now):
+    return explain_from_verified_events(Journal(db).history(), event_id, symbol, now)
+
+
+def explain_from_verified_events(events, event_id, symbol, now):
+    """Internal adapter: caller must supply one hash-verified Journal history."""
     if (not isinstance(event_id, str) or not 1 <= len(event_id) <= 256
             or any(ord(c) < 32 for c in event_id)):
         raise ValueError("invalid explicit event id")
@@ -54,7 +59,6 @@ def explain(db: Path, event_id, symbol, now):
         raise ValueError("invalid explicit symbol")
     if type(now) is not int or now <= 0:
         raise ValueError("invalid explanation timestamp")
-    events = Journal(db).history()
     validate_config(events[0]["input"])
     last = events[-1]
     if last["event_time"] > now:
