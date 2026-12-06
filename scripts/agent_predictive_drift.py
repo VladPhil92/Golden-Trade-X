@@ -72,6 +72,11 @@ def window_metrics(rows):
     return result
 
 
+def reaches(value, limit):
+    """Inclusive threshold despite binary floating-point representation."""
+    return value >= limit or math.isclose(value, limit, rel_tol=0, abs_tol=1e-12)
+
+
 def compare_windows(reference, monitor):
     earlier, later = window_metrics(reference), window_metrics(monitor)
     result = {"reference": earlier, "monitor": later,
@@ -84,15 +89,15 @@ def compare_windows(reference, monitor):
              "observed_up_rate": b["observed_up_rate"]-a["observed_up_rate"],
              "fallback_rate": b["fallback_rate"]-a["fallback_rate"]}
     alerts = []
-    if delta["brier"] >= BRIER_DELTA:
+    if reaches(delta["brier"], BRIER_DELTA):
         alerts.append("BRIER_DETERIORATION")
-    if delta["log_loss"] >= LOG_LOSS_DELTA:
+    if reaches(delta["log_loss"], LOG_LOSS_DELTA):
         alerts.append("LOG_LOSS_DETERIORATION")
     if b["conditional"]["brier"] >= min(b["training_base_rate"]["brier"], b["neutral"]["brier"]):
         alerts.append("NO_BRIER_ADVANTAGE_OVER_SIMPLE_BASELINES")
-    if b["fallback_rate"] >= FALLBACK_LIMIT:
+    if reaches(b["fallback_rate"], FALLBACK_LIMIT):
         alerts.append("HIGH_UNSEEN_FEATURE_FALLBACK")
-    if abs(delta["observed_up_rate"]) >= BASE_RATE_DELTA:
+    if reaches(abs(delta["observed_up_rate"]), BASE_RATE_DELTA):
         alerts.append("OBSERVED_CLASS_RATE_SHIFT")
     result.update(deltas=delta, alerts=alerts,
                   status="REVIEW_REQUIRED" if alerts else "NO_HEURISTIC_ALERT")
