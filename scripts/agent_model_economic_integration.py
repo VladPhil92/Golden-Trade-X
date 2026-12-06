@@ -77,6 +77,7 @@ def compare(comparison,training,final_data,groups,policy,source,final_pin,earlie
     result={"status":"INSUFFICIENT_MATCHED_ECONOMIC_EVIDENCE",
             "training_match":{k:v for k,v in training.items() if k!="rows"},
             "frozen_payoffs":payoffs,"final_match":None,"decision_ledger":None,"metrics":None,
+            "frozen_decisions":None,
             "selected_minus_reference_mean_r":None}
     if payoffs["status"]!="FROZEN_PAYOFF_TABLE":
         return result
@@ -100,7 +101,7 @@ def compare(comparison,training,final_data,groups,policy,source,final_pin,earlie
     matched=final["rows"]
     stats=prob.summary([r["origin"] for r in matched],prob.MIN_TEST,prob.MIN_TEST_CLASS)
     result.update(final_match={**{k:v for k,v in final.items() if k!="rows"},"sample":stats},
-                  frozen_decisions_sha256=frozen_sha)
+                  frozen_decisions_sha256=frozen_sha,frozen_decisions=decisions)
     if not stats["passes_minimum"] or final["coverage"]<sel.MIN_COVERAGE:
         return result
     paths={a:[] for a in (*sel.ARMS,"SELECTED_MODEL","LAPLACE_POLICY","GTX_CONDITIONAL_POLICY")}
@@ -143,7 +144,7 @@ def report(bundle,expected,raw,expected_request,expected_experiment,replay_input
     manifest=preserve.verify(bundle,expected)
     pin=manifest["snapshot"]["checkpoint"]
     bound=(manifest["snapshot"]["db_bytes"],manifest["snapshot"]["db_sha256"])
-    body={"status":"BLOCKED_BY_MODEL_EXPERIMENT","comparison":None}
+    body={"status":"BLOCKED_BY_MODEL_EXPERIMENT","comparison":None,"replay_contract_validated":False}
     if model["status"]=="HISTORICAL_THREE_WINDOW_EXPERIMENT_SCORED":
         with tempfile.TemporaryDirectory(prefix="gtx-model-economics-") as folder:
             private=Path(folder)/preserve.DB
@@ -163,7 +164,7 @@ def report(bundle,expected,raw,expected_request,expected_experiment,replay_input
             result=compare(model["comparison"],training,cohorts["monitor"],groups,policy,source,
                            req["monitor_checkpoint"],cohorts["evaluation"]["cutoff"]+prob.EMBARGO)
             body={"status":result["status"],"comparison":result,"replay_provenance":provenance,
-                  "synthetic_source":provenance["source_type"]=="synthetic"}
+                  "synthetic_source":provenance["source_type"]=="synthetic","replay_contract_validated":True}
             if backup.digest_file(private)!=bound:
                 raise ValueError("private evidence changed")
     result={"schema":1,"model":MODEL,**body,
