@@ -307,7 +307,8 @@ def summarize(outcomes: Iterable[tuple[Observation, Outcome]]) -> dict:
             "descriptive_day_bootstrap_95": interval}
 
 
-def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_raw: bytes) -> dict:
+def prepare_replay(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_raw: bytes):
+    """Validate the original byte-bound contract once; return internal replay inputs."""
     provenance = strict_json(provenance_raw.decode('utf-8'))
     if not isinstance(provenance, dict) or set(provenance) != {
         "schema", "source_type", "server", "clock_id", "git_sha", "preset_sha256",
@@ -338,11 +339,14 @@ def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_
     ticks = parse_ticks(tick_raw, observations[0].server)
     if set(ticks) != {o.symbol for o in observations}:
         raise ValueError("tick/observation symbol mismatch")
-    times = {symbol: [tick.time_ms for tick in series] for symbol, series in ticks.items()}
+    return provenance, policy, observations, duplicates, ticks
+
+
+def assemble_report(provenance, policy, observations, duplicates, provenance_raw, results):
+    """Preserve the reference report shape and ordering for internal replay engines."""
     groups: dict[tuple[str, str], list[tuple[Observation, Outcome]]] = defaultdict(list)
     details = []
-    for o in observations:
-        result = replay(o, ticks[o.symbol], times[o.symbol], policy)
+    for o, result in zip(observations, results, strict=True):
         groups[o.symbol, o.strategy].append((o, result))
         details.append({"identity": list(o.identity), **asdict(result)})
     return {"schema": 1, "status": "EXPLORATORY_ISOLATED_REPLAY_ONLY",
@@ -356,6 +360,13 @@ def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_
                             "Censored outcomes excluded from estimates; selection bias possible",
                             "Cost approximations in price units; no account currency P&L",
                             "No multiple-testing adjustment or official OOS certification"]}
+
+
+def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_raw: bytes) -> dict:
+    provenance, policy, observations, duplicates, ticks = prepare_replay(obs_raw, tick_raw, policy_raw, provenance_raw)
+    times = {symbol: [tick.time_ms for tick in series] for symbol, series in ticks.items()}
+    results = (replay(o, ticks[o.symbol], times[o.symbol], policy) for o in observations)
+    return assemble_report(provenance, policy, observations, duplicates, provenance_raw, results)
 
 
 def main() -> None:
