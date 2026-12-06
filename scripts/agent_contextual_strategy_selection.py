@@ -9,7 +9,6 @@ import sqlite3
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
-from statistics import mean
 
 from scripts import agent_advanced_market_regime as regime
 from scripts import agent_backup_integrity as backup
