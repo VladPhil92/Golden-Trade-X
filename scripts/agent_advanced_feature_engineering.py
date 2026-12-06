@@ -152,8 +152,8 @@ def missing_counts(rows):
     return {k:sum(r["features"][k] is None for r in rows) for k in (*NUMERIC,*CATEGORICAL)}
 
 
-def build(events, req):
-    original = dataset.build(events, req)
+def build_from_dataset(events, req, original):
+    """Internal adapter for an already reconstructed, pinned base dataset."""
     parts = {}
     for name in dataset.PARTITIONS:
         part = original["partitions"][name]
@@ -197,6 +197,10 @@ def build(events, req):
                              "Categorical vocabulary fixed in code; no evaluation-based selection or fitting.",
                              "Historical floor screening is not predictive or economic validation."]}
     return result
+
+
+def build(events, req):
+    return build_from_dataset(events, req, dataset.build(events, req))
 
 
 def report(db, raw):
