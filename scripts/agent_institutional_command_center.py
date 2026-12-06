@@ -67,7 +67,8 @@ def economic_summary(base, stress):
                           "ambiguity_observation_count": len(diagnostics["probability_ambiguity"])}
     return {
         "probability": section("HISTORICAL_CHRONOLOGICAL_HOLDOUT", base["probability_holdout"],
-                               frozen_model_sha256=base["frozen_probability_model"]["model_sha256"]),
+                               frozen_model_sha256=base["frozen_probability_model"]["model_sha256"],
+                               synthetic_source=base["synthetic_source"]),
         "strategy": section("MATCHED_HISTORICAL_REPLAY", {
             "status": base["status"], "report_sha256": base_hash, "source": base["source"],
             "training_match": base["training_match"], "holdout_match": base["holdout_match"],
@@ -75,9 +76,11 @@ def economic_summary(base, stress):
             "synthetic_source": base["synthetic_source"],
             "input_hashes": base["input_hashes"], "plan": base["plan"]}),
         "adversarial": section("COUNTERFACTUAL_STRESS", {
-            "status": stress["status"], "report_sha256": stress_hash, "diagnostics": stress_summary}),
+            "status": stress["status"], "report_sha256": stress_hash, "diagnostics": stress_summary},
+                              synthetic_source=base["synthetic_source"]),
         "decision": section("DESCRIPTIVE_REVIEW_ONLY", review,
-                            selection_report_sha256=base_hash, adversarial_report_sha256=stress_hash)
+                            selection_report_sha256=base_hash, adversarial_report_sha256=stress_hash,
+                            synthetic_source=base["synthetic_source"])
     }
 
 
@@ -128,7 +131,8 @@ def build(db=None, *, market_raw=None, replay_inputs=None, monitor_pin=None, exe
             if (learning["selection_report_sha256"] != base["report_sha256"]
                     or learning["adversarial_report_sha256"] != stress["report_sha256"]):
                 raise ValueError("learning reference binding mismatch")
-            sections["learning"] = section("SEPARATE_HISTORICAL_MONITOR_WINDOW", learning)
+            sections["learning"] = section("SEPARATE_HISTORICAL_MONITOR_WINDOW", learning,
+                                           synthetic_source=base["synthetic_source"])
         sections.update(economic_summary(base, stress))
     if execution_raw is not None:
         rehearsal = execution.report(execution_raw)
@@ -167,6 +171,45 @@ def details(value):
         json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))+"</pre></details>"
 
 
+def summary_rows(key, report):
+    if key == "market":
+        state = next(s["result"] for s in report["stages"] if s["stage"] == "dynamic_world")
+        hypotheses = next(s["result"] for s in report["stages"] if s["stage"] == "scenario_intelligence")
+        rows = [["Checkpoint", report["checkpoint"]["seq"]], ["Decisión UTC epoch", report["decision_at_utc"]]]
+        rows.extend([s["symbol"], s["alignment"]["status"]] for s in state["symbols"])
+        rows.extend([s["symbol"]+" · hipótesis", s["status"]] for s in hypotheses["symbols"])
+        return rows
+    if key == "probability":
+        scores = report["conditional"] or {}
+        return [["Observaciones", report["sample"]["count"]],
+                ["Brier multiclase", scores.get("multiclass_brier")],
+                ["Log Loss", scores.get("multiclass_log_loss")]]
+    if key == "strategy":
+        scores = (report["holdout_metrics"] or {}).get("CONDITIONAL_POLICY", {})
+        return [["Cobertura histórica", report["holdout_match"]["coverage"]],
+                ["Expectativa simulada (R)", scores.get("mean_net_r")],
+                ["Drawdown acumulado (R)", scores.get("max_closed_cumulative_drawdown_r")]]
+    if key == "adversarial":
+        d = report["diagnostics"]
+        return [["Alertas", ", ".join(d["review_flags"]) or "Ninguna en pruebas definidas"]] if d else [["Diagnóstico", None]]
+    if key == "decision":
+        return [["Decisión", report["decision"]],
+                ["Criterios por revisar", len(report["review_reasons"])],
+                ["Requisitos independientes pendientes", len(report["independent_requirements_outstanding"])]]
+    if key == "learning":
+        w = report["windows"]
+        return [["Ventana posterior", w["status"]], ["Propuestas", len(report["proposals"])],
+                ["Candidato promovido", "No"]]
+    return [["Riesgo nominal (bps)", report["sizing"]["nominal_risk_bps_rounded_up"]],
+            ["Ensayos sintéticos", len(report["drills"])], ["Órdenes reales", "No"]]
+
+
+def summary_table(rows):
+    return "<table><tbody>"+"".join("<tr><th>"+escape(k)+"</th><td>"+
+        escape("No disponible" if v is None else format(v, ".4f") if type(v) is float else v)+
+        "</td></tr>" for k,v in rows)+"</tbody></table>"
+
+
 def render(report):
     digest_matches(report, "report_sha256")
     denied(report)
@@ -182,7 +225,10 @@ def render(report):
     for k, name in labels.items():
         part = report["sections"][k]
         scope = part["scope"] or "No proporcionado"
-        body = "<p>No se aportaron insumos para este módulo.</p>" if part["report"] is None else details(part["report"])
+        body = ("<p>No se aportaron insumos para este módulo.</p>" if part["report"] is None else
+                summary_table(summary_rows(k, part["report"]))+details(part["report"]))
+        if part.get("synthetic_source") is True or (part["report"] or {}).get("synthetic_source") is True:
+            scope += " · fuente sintética declarada"
         panels.append('<section><h2>'+escape(name)+'</h2><p class="status">'+escape(part["status"])+
                       '</p><p class="muted">'+escape(scope)+'</p>'+body+'</section>')
     flags = "".join("<li>"+escape(x)+"</li>" for x in report["review_flags"]) or "<li>Sin alertas de disponibilidad.</li>"
