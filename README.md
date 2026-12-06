@@ -351,7 +351,8 @@ Audit stable copies after capture; software validation is not proof of economic 
 | 11.3 | [Historical Data Expansion](docs/AGENT_HISTORICAL_DATA_EXPANSION.md) — retrospective coverage and segmented quote exports |
 | 11.4 | [Computational Performance Benchmarking](docs/AGENT_COMPUTATIONAL_BENCHMARK.md) — measured replay parity and pinned research stage profiling |
 | 11.5 | [Model Training & Comparative Evaluation](docs/AGENT_MODEL_TRAINING_EXPERIMENT.md) — three-window selection and frozen final forecast ledger |
-| 11.6 | Model-to-Strategy Economic Integration — proposed |
+| 11.6 | [Model-to-Strategy Economic Integration](docs/AGENT_MODEL_ECONOMIC_INTEGRATION.md) — frozen model forecasts and paired economic replay |
+| 11.7 | Independent Evidence Attestation — proposed |
 
 ## Instalación
 
