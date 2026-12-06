@@ -41,8 +41,13 @@ def test_committed_wal_is_included(db, tmp_path):
     with closing(sqlite3.connect(db)) as con:
         assert con.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         con.execute("PRAGMA wal_autocheckpoint=0")
+        # Pin a genuine read transaction before the separate writer commits.
+        # Merely opening a connection need not keep WAL frames on disk.
+        con.execute("BEGIN")
+        assert con.execute("SELECT count(*) FROM events").fetchone()[0] == 1
         Journal(db).transact("observation", "CYCLE", NOW+1, {},
                              lambda c, p: session.output("SYNTHETIC_TEST"))
+        assert con.execute("SELECT count(*) FROM events").fetchone()[0] == 1
         assert Path(str(db)+"-wal").stat().st_size > 0
         bundle = tmp_path/"backup"
         m = backup.create(db, bundle, NOW+2)
