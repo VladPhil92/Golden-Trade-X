@@ -8,11 +8,9 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
-import math
 from bisect import bisect_left
 from dataclasses import asdict, replace
 from pathlib import Path
-from statistics import mean
 
 import numpy as np
 from sklearn.gaussian_process import GaussianProcessRegressor
