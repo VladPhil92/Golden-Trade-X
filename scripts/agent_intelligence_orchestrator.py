@@ -11,6 +11,7 @@ from scripts import agent_capability_registry as registry
 from scripts import agent_capability_contracts as contracts
 from scripts import agent_evidence_gateway as gateway
 from scripts import agent_dynamic_world as dynamic
+from scripts import agent_scenario_intelligence as scenario
 from scripts.agent_cognition import MarketFact, PayoffScenario, ResearchCandidate, rank_candidates
 
 MODEL = "GTX_INTELLIGENCE_ORCHESTRATOR_V1"
@@ -136,9 +137,10 @@ def cognition(evidence, rows):
                             "Ranking is within each symbol; no order or strategy selection."]}
 
 
-def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False):
-    if type(dynamic_world) is not bool:
-        raise ValueError("explicit dynamic world switch required")
+def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False, scenarios=False):
+    if type(dynamic_world) is not bool or type(scenarios) is not bool:
+        raise ValueError("explicit research switches required")
+    dynamic_world = dynamic_world or scenarios
     root = registry.ROOT
     catalog_raw = registry.read_config(root / registry.REGISTRY_PATH)
     policy_raw = registry.read_config(root / registry.PERMISSIONS_PATH)
@@ -149,6 +151,9 @@ def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False):
     if dynamic_world:
         targets.append("dynamic_world")
         expected.append("dynamic_world")
+    if scenarios:
+        targets.append("scenario_intelligence")
+        expected.append("scenario_intelligence")
     plan = registry.report(root, catalog_raw, policy_raw, targets)
     require_denied(plan)
     if (plan["plan"]["status"] != "METADATA_PLAN_AVAILABLE"
@@ -176,6 +181,14 @@ def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False):
             raise ValueError("unexpected dynamic world result")
         gateway.require_no_authority(state)
         stages.append({"stage": "dynamic_world", "result": state})
+    if scenarios:
+        hypotheses = scenario.from_dynamic_state(evidence, state)
+        if (hypotheses["status"] != "UNWEIGHTED_SCENARIOS_ONLY"
+                or hypotheses["evidence_sha256"] != evidence["evidence_sha256"]
+                or hypotheses["probabilities"] is not None):
+            raise ValueError("unexpected scenario result")
+        gateway.require_no_authority(hypotheses)
+        stages.append({"stage": "scenario_intelligence", "result": hypotheses})
     # All adapters are fixed call sites; no imported names are supplied by JSON.
     trace = [{"stage": s["stage"], "result_sha256": sha(encoded(s["result"]))} for s in stages]
     result = {"schema": 1, "model": MODEL, "status": "OFFLINE_RESEARCH_CYCLE_COMPLETE",
@@ -210,6 +223,7 @@ def main():
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--assumptions", type=Path)
     parser.add_argument("--dynamic-world", action="store_true")
+    parser.add_argument("--scenarios", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -217,7 +231,7 @@ def main():
             raise ValueError("new JSON output required")
         raw = read(args.request, gateway.MAX_REQUEST_BYTES)
         supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
-        result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world)
+        result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world, scenarios=args.scenarios)
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": MODEL, "status": result["status"],
