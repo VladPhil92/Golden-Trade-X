@@ -321,7 +321,7 @@ separate gates. No changes to the running local capture are required.
 | 9.9 | [Decision Intelligence](docs/AGENT_DECISION_INTELLIGENCE.md) — explainable historical evidence review |
 | 9.10 | [Experience & Learning Engine](docs/AGENT_EXPERIENCE_LEARNING.md) — historical feedback and separate probability challenger window |
 | 9.11 | [Execution Intelligence](docs/AGENT_EXECUTION_INTELLIGENCE.md) — isolated synthetic sizing and lifecycle drills |
-| 9.12 | Institutional Command Center — proposed |
+| 9.12 | [Institutional Command Center](docs/AGENT_INSTITUTIONAL_COMMAND_CENTER.md) — consolidated read-only HTML and JSON supervision |
 
 The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
 

@@ -526,6 +526,25 @@
       ],
       "limitations": "Offline synthetic arithmetic and lifecycle only; no actual margin, lot sizing recommendation, broker connection, persistent ledger or order authority.",
       "validation": "Synthetic integer sizing, margin/risk rejection, full/partial/unknown/rejected receipt and halt/reconciliation tests."
+    },
+    {
+      "id": "institutional_command_center",
+      "version": 1,
+      "description": "Read-only consolidated local HTML and JSON supervision over recomputed GTX research evidence",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_institutional_command_center.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Trusted checkout and optional stable journal copy",
+        "Pinned market request, complete original replay inputs, optional monitoring checkpoint",
+        "Independent synthetic execution request"
+      ],
+      "limitations": "Historical and synthetic scopes remain separate; no live service, broker, order, mutation or promotion authority.",
+      "validation": "Synthetic composition, evidence binding, missing inputs, HTML escaping, read-only and exclusive output tests."
     }
   ]
 }
