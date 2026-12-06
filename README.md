@@ -381,7 +381,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 13.1 | [Multi-Asset Intelligence](docs/AGENT_MULTI_ASSET_INTELLIGENCE.md) — pinned common observation and return matrix |
 | 13.2 | [Dynamic Capital Allocation](docs/AGENT_DYNAMIC_CAPITAL_ALLOCATION.md) — causal rolling capped risk weights and matched price-return comparison |
 | 13.3 | [Advanced Position Sizing](docs/AGENT_ADVANCED_POSITION_SIZING.md) — synthetic integer volumes and shared stressed risk budgets |
-| 13.4 | Leverage & Margin Intelligence — proposed |
+| 13.4 | [Leverage & Margin Intelligence](docs/AGENT_LEVERAGE_MARGIN_INTELLIGENCE.md) — synthetic collateral and effective leverage stress review |
+| 13.5 | Portfolio Correlation Intelligence — proposed |
 
 No portfolio execution or capital authority is granted.
 

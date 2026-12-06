@@ -1200,6 +1200,24 @@
       ],
       "limitations": "Synthetic long-only arithmetic in one declared currency; no broker lot conversion, actual margin, leverage, execution, actual account sizing or trading authority.",
       "validation": "Six synthetic regression cases for shared risk and caps, cash fallback, existing breach, stress monotonicity, exact grid, decision binding and blocked preserved evidence."
+    },
+    {
+      "id": "leverage_margin_intelligence",
+      "version": 1,
+      "description": "Synthetic collateral and effective gross leverage stress screen over reconstructed sizing exposures, with existing and proposed batch gates",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_leverage_margin_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original multi-asset, allocation and sizing requests with retained digests and verified asset bundles",
+        "Synthetic margin request binding sizing report digest and declared margin rates and limits"
+      ],
+      "limitations": "Fixed linear synthetic margin, unchanged entry notional, no netting, tiered rates, actual broker margin, liquidation prediction, automatic resizing or leverage authority.",
+      "validation": "Six synthetic regression cases cover exact collateral arithmetic, conservative rounding, zero and negative equity scenarios, existing/proposed gates, ledger binding, strict requests and preserved evidence."
     }
   ]
 }
