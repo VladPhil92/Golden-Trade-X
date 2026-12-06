@@ -338,7 +338,7 @@ The registry never executes modules or grants trading permission. Existing local
 | 10.7 | [Statistical Significance & Robustness](docs/AGENT_STATISTICAL_ROBUSTNESS.md) — paired block uncertainty and multiple comparison diagnostics |
 | 10.8 | [Capital Efficiency Validation](docs/AGENT_CAPITAL_EFFICIENCY_VALIDATION.md) — frozen matched policy capital and cost sensitivity |
 | 10.9 | [Prospective DEMO Validation](docs/AGENT_PROSPECTIVE_DEMO_VALIDATION.md) — local shadow forecast registration and reconciliation |
-| 10.10 | Institutional Readiness Assessment — proposed |
+| 10.10 | [Institutional Readiness Assessment](docs/AGENT_INSTITUTIONAL_READINESS.md) — scoped research evidence and outstanding independent gates |
 
 Audit stable copies after capture; software validation is not proof of economic viability.
 
