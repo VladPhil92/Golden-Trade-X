@@ -218,3 +218,30 @@ def test_semantic_replay_rejects_validly_hashed_inconsistent_event(db):
         status(db)
     with pytest.raises(ValueError, match="semantic replay mismatch"):
         reserve(db, "b")
+
+
+def test_semantic_validator_checks_history_inside_writer_transaction(db, monkeypatch):
+    reserve(db, "a")
+    original = Journal.transact
+    def inject(journal, *args, **kwargs):
+        # A cooperating-domain violation arrives just before acquiring the lock.
+        original(journal, "bad-race", "CYCLE", NOW+1,
+                 {"operation": "MARK_UNCERTAIN", "reservation_id": "a"},
+                 lambda config, previous: dict(previous, reason="inconsistent"))
+        return original(journal, *args, **kwargs)
+    monkeypatch.setattr(Journal, "transact", inject)
+    with pytest.raises(ValueError, match="semantic replay mismatch"):
+        reserve(db, "a")
+    assert len(Journal(db).history()) == 3
+
+
+def test_domain_validator_rejects_invalid_append_before_commit(db):
+    from scripts.agent_risk_reservation import validate_history
+    reserve(db, "a")
+    before = status(db)
+    with pytest.raises(ValueError, match="semantic replay mismatch"):
+        Journal(db).transact("invalid-output", "CYCLE", NOW+1,
+                             {"operation": "MARK_UNCERTAIN", "reservation_id": "a"},
+                             lambda config, previous: dict(previous, reason="bad"),
+                             validate_history=validate_history)
+    assert status(db) == before

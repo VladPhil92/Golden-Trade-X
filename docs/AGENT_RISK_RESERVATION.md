@@ -4,7 +4,8 @@ This is an isolated simulated nominal-risk ledger, not an MT5 risk manager
 replacement. Use a new SQLite file. Never point it at agent-memory.sqlite.
 It reuses the append-only Journal and its BEGIN IMMEDIATE transaction:
 the latest state is read and the limit checks and resulting event are
-committed under one writer lock. Different cooperating processes must use
+committed under one writer lock. Full semantic verification now runs inside
+that same transaction before idempotence and after append, before commit. Different cooperating processes must use
 the same exact ledger path and immutable policy. Separate files, broker
 positions, other EAs and manual trades are not coordinated.
 

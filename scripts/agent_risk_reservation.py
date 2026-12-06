@@ -172,8 +172,7 @@ def transition(config, previous, req):
             "broker_reconciliation_verified": False, "actual_risk_reserved": False}
 
 
-def verified_history(journal):
-    events = journal.history()
+def validate_history(events):
     config = events[0]["input"]
     validate_config(config)
     previous = events[0]["output"]
@@ -193,6 +192,10 @@ def verified_history(journal):
     return events
 
 
+def verified_history(journal):
+    return validate_history(journal.history())
+
+
 def initialize(path, config, now):
     validate_config(config)
     return Journal(path).initialize(config, now)
@@ -201,11 +204,11 @@ def initialize(path, config, now):
 def apply(path, event_id, req, now):
     request_contract(req)
     journal = Journal(path)
-    # Reject unrelated SQLite journals before any write. Journal.transact
-    # re-reads the latest state under BEGIN IMMEDIATE before evaluating.
-    verified_history(journal)
+    # The same writer transaction verifies the entire semantic history,
+    # checks idempotence, evaluates limits and validates the appended event.
     result = journal.transact(event_id, "CYCLE", now, req,
-                              lambda config, previous: transition(config, previous, req))
+                              lambda config, previous: transition(config, previous, req),
+                              validate_history=validate_history)
     # For retries, the returned historical event is not a new/current grant.
     event = result.get("historical_event") if result["idempotent"] else result["event"]
     return {"model": VERSION, "idempotent": result["idempotent"],
