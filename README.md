@@ -355,7 +355,9 @@ Audit stable copies after capture; software validation is not proof of economic 
 | 11.7 | [Independent Evidence Attestation](docs/AGENT_INDEPENDENT_EVIDENCE_ATTESTATION.md) — pinned external Ed25519 receipt verification |
 | 11.8 | [Operational Security & Fault Tolerance](docs/AGENT_RESEARCH_WORKER_GUARD.md) — fixed isolated research worker and verified publication |
 | 11.9 | [Prospective Shadow Campaign](docs/AGENT_PROSPECTIVE_SHADOW_CAMPAIGN.md) — signed commitment reconciliation and full observed-origin scoring |
-| 11.10 | Institutional Release Audit — proposed |
+| 11.10 | [Institutional Release Audit](docs/AGENT_INSTITUTIONAL_RELEASE_AUDIT.md) — local ten-phase research release review and retained artifact lineage |
+
+GTX 12 — Adaptive Trading Intelligence is the proposed next cycle; adaptive promotion and deployment remain unauthorized pending empirical validation.
 
 ## Instalación
 
