@@ -1146,6 +1146,24 @@
       ],
       "limitations": "Retained artifact and selected lineage checks only; no experiment rerun, independent scientific acceptance, unified adaptive policy, CI attestation, production approval or execution authority.",
       "validation": "Six synthetic cases covering local inventory, actual blocked report artifacts, policy and authority denial, anchor lineage, prediction trace and regime consistency, exclusive output."
+    },
+    {
+      "id": "multi_asset_intelligence",
+      "version": 1,
+      "description": "Pinned same-broker multi-asset M15 observations and adjacent common log-return matrix with recorded availability and missingness",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_multi_asset_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Retained multi-asset request with common UTC window and as-of time",
+        "Two to eight individually verified preservation bundles, exact source contracts and checkpoints"
+      ],
+      "limitations": "Descriptive same-broker price observations, not market completeness, currency-converted or executable returns, portfolio optimization, live capture or order authority.",
+      "validation": "Six synthetic tests including real preserved two-symbol archives, missing and skewed slots, late and conflicting duplicates, exact source and bundle binding and exclusive output."
     }
   ]
 }
