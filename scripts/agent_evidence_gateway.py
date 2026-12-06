@@ -103,7 +103,8 @@ def overlapping_conflicts(events, selected, req):
     return compared, sorted(conflicts)
 
 
-def build(db, raw):
+def build_with_perception(db, raw):
+    """Return the verified report and original bundle from the same journal read."""
     req = request(raw)
     cp = req["checkpoint"]
     # Journal.history verifies the whole local chain. Slice explicitly: later
@@ -174,7 +175,12 @@ def build(db, raw):
     if len(body) > MAX_OUTPUT_BYTES:
         raise ValueError("gateway report exceeds byte budget")
     result["evidence_sha256"] = digest(body)
-    return result
+    return result, selected
+
+
+def build(db, raw):
+    """Preserve the phase 9.2 report-only public contract."""
+    return build_with_perception(db, raw)[0]
 
 
 def main():

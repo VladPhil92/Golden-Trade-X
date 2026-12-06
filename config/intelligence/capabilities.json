@@ -378,6 +378,26 @@
       ],
       "limitations": "Fixed reviewed adapters only; no automatic scheduler, execution permission, model selection or learned probabilities.",
       "validation": "Synthetic workflow, authority, evidence binding and scenario contract regression tests."
+    },
+    {
+      "id": "dynamic_world",
+      "version": 1,
+      "description": "Causal gap-aware multidimensional market state and cross-asset diagnostics",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_dynamic_world.py"
+      ],
+      "requires": [
+        "perception"
+      ],
+      "packages": [],
+      "inputs": [
+        "Pinned gateway evidence",
+        "Original verified closed-bar bundle"
+      ],
+      "limitations": "Descriptive features only; no executable quotes, liquidity attestation or predictive probabilities.",
+      "validation": "Synthetic gap, causal window, alignment, correlation and integration tests."
     }
   ]
 }
