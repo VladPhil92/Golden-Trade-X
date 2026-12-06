@@ -984,6 +984,24 @@
       ],
       "limitations": "Retrospective descriptive alerts, not statistically confirmed drift, online monitoring, automatic retraining, economic validation or trading authority.",
       "validation": "Synthetic reference bins, constant and missingness shifts, prediction/outcome separation, same-fit parity, insufficient evidence and exclusive output."
+    },
+    {
+      "id": "contextual_strategy_selection",
+      "version": 1,
+      "description": "Three-window frozen market regime reference and contextual class-conditioned economic payoff comparison with pooled fallback",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_contextual_strategy_selection.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified preservation bundle and original three-checkpoint contextual request with retained digests",
+        "Original selection plan and four replay input files"
+      ],
+      "limitations": "Retrospective matched R comparison, frozen GTX 9.6 probabilities, heuristic context shrinkage, no production selection or automatic strategy changes.",
+      "validation": "Synthetic contextual shrinkage, sparse/pending fallback, final-return isolation, insufficient reference, source/checkpoint binding and exclusive publication tests."
     }
   ]
 }
