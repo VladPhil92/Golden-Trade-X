@@ -662,6 +662,28 @@
       ],
       "limitations": "Retrospective fixed candidate search; no independent prospective validation, economic edge, persisted deployment model, promotion or order authority.",
       "validation": "Synthetic actual estimator fits, outer label isolation, chronology, pooled uniqueness and insufficient evidence."
+    },
+    {
+      "id": "statistical_robustness",
+      "version": 1,
+      "description": "Paired fold-stratified calendar-block bootstrap, multiple comparison adjustment and predictive stability diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_statistical_robustness.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Stable verified journal copy",
+        "Original 10.6 walk-forward request"
+      ],
+      "limitations": "Approximate conditional historical uncertainty only; no significance certification, independent forward evidence, profitability or order authority.",
+      "validation": "Synthetic paired losses, block resampling, Holm correction, missing folds, dependence diagnostics and exclusive export."
     }
   ]
 }
