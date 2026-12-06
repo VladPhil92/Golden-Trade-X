@@ -21,12 +21,13 @@
     {
       "id": "capture",
       "version": 1,
-      "description": "MT5 candle/tick collection and session scheduling",
+      "description": "MT5 candle/tick collection, session scheduling and read-only margin diagnostics",
       "mode": "operator_only",
       "maturity": "experimental",
       "modules": [
         "scripts/agent_broker_ticks.py",
         "scripts/agent_capture_session.py",
+        "scripts/agent_margin_contract.py",
         "scripts/agent_mt5_capture.py"
       ],
       "requires": [],
@@ -104,8 +105,7 @@
       "maturity": "experimental",
       "modules": [
         "scripts/agent_correlation_intelligence.py",
-        "scripts/agent_historical_market.py",
-        "scripts/agent_official_context.py"
+        "scripts/agent_historical_market.py"
       ],
       "requires": [],
       "packages": [],
@@ -168,7 +168,10 @@
       "requires": [
         "comparative"
       ],
-      "packages": [],
+      "packages": [
+        "numpy",
+        "scikit-learn"
+      ],
       "inputs": [
         "Separated training and holdout input packages"
       ],
@@ -229,7 +232,6 @@
         "scripts/agent_capital_efficiency.py",
         "scripts/agent_dynamic_equity.py",
         "scripts/agent_financial_reporting.py",
-        "scripts/agent_margin_contract.py",
         "scripts/agent_portfolio_allocation.py",
         "scripts/agent_portfolio_risk.py"
       ],
@@ -321,6 +323,23 @@
         "Trusted repository checkout and explicit policy"
       ],
       "limitations": "Metadata planning only; no runtime permission or dispatch.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "official_context",
+      "version": 1,
+      "description": "Bounded public official RSS context capture",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_official_context.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Explicit operator request and approved public source allowlist"
+      ],
+      "limitations": "Network retrieval is operator-run; no automatic schedule, numeric releases or sentiment inference.",
       "validation": "Source inventory and synthetic contract checks; market validity not established."
     }
   ]
