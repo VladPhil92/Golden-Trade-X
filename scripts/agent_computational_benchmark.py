@@ -101,7 +101,8 @@ def replay_benchmark(inputs,repeats,memory):
     if len(inputs)!=4:
         raise ValueError("complete original replay group required")
     prepared=indexed.prepare(*inputs)
-    _,_,observations,_,ticks,_,representatives,full_bound,unique_bound=prepared
+    observations,ticks,representatives=prepared[2],prepared[4],prepared[6]
+    full_bound,unique_bound=prepared[-2:]
     if (repeats+int(memory))*(full_bound+unique_bound)>MAX_REPLAY_WORK:
         raise ValueError("aggregate benchmark replay work budget exceeded")
     workload={"observations":len(observations),"unique_tick_count":sum(map(len,ticks.values())),
@@ -151,6 +152,8 @@ def research_benchmark(bundle,expected,raw,repeats,memory):
                                   req["source"],source)
         workload={"anchor_checkpoint":pin,"dataset_prefix_events":len(prefix),"source":source}
         if anchor["status"]=="PRESERVED_REVIEW_REQUIRED":
+            for i in range(1,repeats+int(memory)):
+                run_stage(store,"preservation_verify",lambda:preserve.verify(bundle,expected),i==repeats)
             summarize(store)
             return {"scope":"PRESERVED_JOURNAL_RESEARCH","status":"BLOCKED_BY_ANCHOR_AUDIT",
                     "evidence_manifest_sha256":expected,"dataset_request_sha256":preserve.digest(raw),
