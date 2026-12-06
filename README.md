@@ -313,6 +313,8 @@ separate gates. No changes to the running local capture are required.
 | 9.1 | [Skills & Capability Registry](docs/AGENT_CAPABILITY_REGISTRY.md) — metadata inventory and prerequisite planning only |
 | 9.2 | [Evidence Gateway](docs/AGENT_EVIDENCE_GATEWAY.md) — pinned historical market evidence |
 | 9.3 | [Intelligence Orchestrator](docs/AGENT_INTELLIGENCE_ORCHESTRATOR.md) — static offline research workflow |
+| 9.4 | [Dynamic World Model](docs/AGENT_DYNAMIC_WORLD.md) — causal multidimensional closed-bar features |
+| 9.5 | Scenario Intelligence — proposed |
 
 The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
 
