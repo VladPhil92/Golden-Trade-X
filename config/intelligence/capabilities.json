@@ -920,6 +920,30 @@
       ],
       "limitations": "Offline local signed-claim reconciliation only; no independent timestamp or witness independence certification, actual campaign activation, capture completeness, ML candidate deployment, or order authority.",
       "validation": "Synthetic complete signed cohort, missing receipt and registration quorum, timing, tamper, retained identity and insufficient real-journal fixture tests."
+    },
+    {
+      "id": "institutional_release_audit",
+      "version": 1,
+      "description": "Scoped ten-phase research release inventory, local source fingerprints and retained evidence and report lineage review",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_institutional_release_audit.py"
+      ],
+      "requires": [],
+      "packages": [
+        "cryptography",
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Trusted repository source and exact direct dependency lock",
+        "Optional preserved evidence, research, expansion and worker bundles with retained digests",
+        "Optional retained performance, model, economics, attestation and shadow reports"
+      ],
+      "limitations": "Local scoped audit only; no test execution, CI attestation, full release identity, independent experimental reconstruction, production authorization or trading authority.",
+      "validation": "Synthetic inventory, preservation reconstruction, pipeline verification, model/economics lineage, digest/authority/pin rejection and exclusive output tests."
     }
   ]
 }
