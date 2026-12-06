@@ -172,7 +172,8 @@ def verify_pins(objects,original,later=None):
                 raise ValueError("challenger later anchor required")
             _,m,ev=later
             p=ready.bound_prefix(ev,obj["comparison_checkpoint"],obj["source"],m["source"])
-            if len(p)<=len(events) or p[-1]["event_time"]<obj["comparison_earliest_utc"]:
+            if (len(p)<=len(events) or obj["comparison_earliest_utc"]!=events[-1]["event_time"]+cc.prob.EMBARGO
+                    or p[-1]["event_time"]<obj["comparison_earliest_utc"]):
                 raise ValueError("challenger later chronology mismatch")
             if m["status"]=="PRESERVED_REVIEW_REQUIRED" and obj["status"] in SCORED[name]:
                 raise ValueError("scored challenger on review-required evidence")
