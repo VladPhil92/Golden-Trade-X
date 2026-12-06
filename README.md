@@ -383,7 +383,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 13.3 | [Advanced Position Sizing](docs/AGENT_ADVANCED_POSITION_SIZING.md) — synthetic integer volumes and shared stressed risk budgets |
 | 13.4 | [Leverage & Margin Intelligence](docs/AGENT_LEVERAGE_MARGIN_INTELLIGENCE.md) — synthetic collateral and effective leverage stress review |
 | 13.5 | [Portfolio Correlation Intelligence](docs/AGENT_PORTFOLIO_CORRELATION_INTELLIGENCE.md) — common covariance, causal risk contributions and dependence shifts |
-| 13.6 | Tail Risk Management — proposed |
+| 13.6 | [Tail Risk Management](docs/AGENT_TAIL_RISK_MANAGEMENT.md) — empirical loss quantiles, expected shortfall and chronological exceedance review |
+| 13.7 | Liquidity Intelligence — proposed |
 
 No portfolio execution or capital authority is granted.
 
