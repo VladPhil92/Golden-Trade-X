@@ -220,6 +220,8 @@ def main():
     try:
         if args.output.suffix.lower()!=".json" or args.output.exists():
             raise ValueError("new JSON output required")
+        if args.bundle is not None and args.bundle.resolve() in args.output.resolve().parents:
+            raise ValueError("output must be outside preserved evidence")
         paths=[getattr(args,k) for k in REPLAY_NAMES]
         if any(paths) and not all(paths):
             raise ValueError("complete original replay group required")
