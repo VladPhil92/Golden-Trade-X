@@ -91,7 +91,7 @@ def parse_bar(raw, seconds, now):
     return Bar(start, end, received, o, h, low, c, volume)
 
 
-def parse_series(raw, now):
+def parse_series(raw, now, allow_observed_gaps=False):
     obj(raw, ("symbol", "timeframe", "source", "bars"))
     symbol, tf, source = (text(raw[k]) for k in ("symbol", "timeframe", "source"))
     if tf not in TIMEFRAMES:
@@ -100,7 +100,8 @@ def parse_series(raw, now):
     bars = [parse_bar(x, seconds, now) for x in items(raw["bars"], MAX_BARS)]
     if len(bars) < MIN_BARS:
         raise ValueError("insufficient closed bars")
-    if any(a.end != b.start for a, b in zip(bars, bars[1:])):
+    gaps = [b.start - a.end for a, b in zip(bars, bars[1:])]
+    if any(g < 0 or g > 7*86400 for g in gaps) or (not allow_observed_gaps and any(gaps)):
         raise ValueError("noncontiguous or unordered history")
     if now - bars[-1].end >= seconds:
         raise ValueError("latest closed bar stale")
@@ -210,7 +211,7 @@ def hypotheses(frames):
 def build_world(bundle, now):
     timestamp(now)
     obj(bundle, ("schema", "clock_id", "series", "context"))
-    if type(bundle["schema"]) is not int or bundle["schema"] != 1 or bundle["clock_id"] != "UTC_UNIX_SECONDS":
+    if type(bundle["schema"]) is not int or bundle["schema"] not in (1, 2) or bundle["clock_id"] != "UTC_UNIX_SECONDS":
         raise ValueError("unsupported perception schema or clock")
     parsed, rejected, seen = {}, [], set()
     for index, raw in enumerate(items(bundle["series"], MAX_SERIES)):
@@ -224,8 +225,13 @@ def build_world(bundle, now):
             raise ValueError("duplicate series identity")
         seen.add(key)
         try:
-            symbol, tf, source, bars = parse_series(raw, now)
-            parsed[symbol, tf] = (source, bars, describe(bars))
+            symbol, tf, source, bars = parse_series(raw, now, bundle["schema"] == 2)
+            features = describe(bars)
+            if bundle["schema"] == 2:
+                gaps = [b.start-a.end for a, b in zip(bars, bars[1:]) if b.start > a.end]
+                features.update(observed_gap_count=len(gaps), observed_gap_seconds=sum(gaps),
+                                session_gaps_verified=False)
+            parsed[symbol, tf] = (source, bars, features)
         except (TypeError, ValueError, OverflowError) as exc:
             rejected.append({"kind": "series", "index": index, "reason": str(exc)})
     context, seen_context = [], set()
@@ -252,7 +258,7 @@ def build_world(bundle, now):
             if tf == other_tf and sym != other:
                 correlations.append({"left": sym, "right": other, "timeframe": tf,
                                      **correlation(parsed[sym, tf][1], parsed[other, tf][1])})
-    return {"schema": 1, "model": MODEL_VERSION, "as_of": now,
+    return {"schema": 1, "model": MODEL_VERSION if bundle["schema"] == 1 else "DESCRIPTIVE_WORLD_GAP_AWARE_V2", "as_of": now,
             "input_sha256": fingerprint(bundle), "symbols": symbols,
             "context": sorted(context, key=lambda x: (x["event_at"], x["event_id"])),
             "correlations": correlations, "rejected": rejected,
