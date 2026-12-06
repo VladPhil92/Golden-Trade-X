@@ -491,6 +491,24 @@
       ],
       "limitations": "Descriptive review only; independent source, prospective validation and current risk/authority requirements remain outstanding.",
       "validation": "Synthetic criteria, upstream consistency, authority rejection and insufficient evidence tests."
+    },
+    {
+      "id": "experience_learning",
+      "version": 1,
+      "description": "Historical error diagnostics and fixed probability challenger comparison on a separate later window",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_experience_learning.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified research journal copy and original 9.7 replay inputs",
+        "Training, reference and later monitor checkpoints"
+      ],
+      "limitations": "Retrospective diagnostics only; no automatic retraining, prospective commitment, strategy promotion or trading authority.",
+      "validation": "Synthetic chronology, drift, error attribution, frozen challenger and reconciliation tests."
     }
   ]
 }
