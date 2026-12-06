@@ -742,6 +742,25 @@
       ],
       "limitations": "Research-only diagnostic; no weighted readiness score, independent attestation, same-policy end-to-end verification or order authority.",
       "validation": "Synthetic anchored composition, digest/authority denial, conflict blocking, source/checkpoint mismatch, incomplete groups and exclusive output tests."
+    },
+    {
+      "id": "capture_evidence_preservation",
+      "version": 1,
+      "description": "Verified standalone capture snapshot, prior checkpoint continuity and reproducible empirical handoff bundle",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capture_evidence_preservation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original research/capture SQLite journal",
+        "Preservation request with optional exact source, prior checkpoint and legacy schedule",
+        "Externally retained manifest SHA-256 for verification"
+      ],
+      "limitations": "Local chain and snapshot consistency only; no automatic recovery, journal merging, capture completeness attestation, source authentication or trading authority.",
+      "validation": "Synthetic WAL, checkpoint, source ambiguity, cross-archive conflict, durable slot, artifact tampering and CLI tests."
     }
   ]
 }
