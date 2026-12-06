@@ -84,10 +84,7 @@ def from_verified_events(events, now):
         return dict(base, status="NO_PERSISTENT_SCHEDULE", schedule=None, metrics=None,
                     incidents=[], gap_runs=[], review_flags=["SCHEDULE_NOT_VERIFIABLE"],
                     legacy={"accepted_symbol_observations": len(observations),
-                            "rejected_archives": [{"event": ref(events[r["seq"]-1]),
-                                                  "reason": r["reason"]}
-                                                 for r in rejected]
-                            if all("seq" in r for r in rejected) else rejected})
+                            "rejected_archives": rejected})
     config, counts, blocked = validate_history(events)
     total = config["slots"]
     consumed = len(events)-2
