@@ -20,6 +20,9 @@ yfinance~=1.8
 # Live monitoring (scripts/live_monitor.py) — optional runtime capability
 python-dotenv~=1.2
 
+# External evidence receipt verification (offline)
+cryptography~=51.0.1
+
 # Testing
 pytest~=9.2
 pytest-cov~=7.1
