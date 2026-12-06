@@ -299,6 +299,7 @@ do not replace it or enable live execution. See [constitutional architecture](do
 | 8B.9B | [Joint adversarial capital stress](docs/AGENT_JOINT_ADVERSARIAL_CAPITAL.md) |
 | 8B.10 | [Strategy ensemble research](docs/AGENT_STRATEGY_ENSEMBLE.md) |
 | 8B.11 | [Portfolio allocation research](docs/AGENT_PORTFOLIO_ALLOCATION.md) |
+| 8B.12 | [Integrated quantitative evaluation](docs/AGENT_INTEGRATED_EVALUATION.md) |
 
 Use original provenance-checked offline inputs. Synthetic CI verifies software
 contracts, not economic viability; official OOS and forward DEMO evidence remain
