@@ -31,7 +31,7 @@ Example plan (replace the bounds with your replay window):
     python -m scripts.agent_adversarial_market --observations observations.csv --ticks ticks.csv --policy policy.json --provenance provenance.json --limits limits.json --plan stress-plan.json --output adversarial-001.json
 
 Exclusive output, original 8B.4 byte/row limits, 30 million conservative
-candidate/tick work bound over all six cases. Eight synthetic regression
+candidate/tick work bound including the baseline verification and all six cases. Eight synthetic regression
 cases. No additional dependencies, scheduler, journal write, broker
 connection, real profit claim, production approval or orders. The active
 local research collector is not modified. This is conditional execution

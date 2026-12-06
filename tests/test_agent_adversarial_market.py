@@ -4,7 +4,7 @@ import json
 import pytest
 
 from scripts import agent_adversarial_market as qrl
-from scripts.strategy_shadow_replay import Tick, ReplayPolicy
+from scripts.strategy_shadow_replay import Tick, ReplayPolicy, digest
 from tests.test_agent_comparative_backtesting import data
 
 
@@ -52,7 +52,13 @@ def test_spread_rejection_is_not_zero_return():
 
 
 def test_down_shock_after_entry_changes_target_into_stop():
-    report = run(1803, 1804)
+    obs, ticks, policy, provenance, limits = data()
+    ticks = ticks.replace(b"103.5,103.51", b"103.1,103.11")
+    prov = json.loads(provenance)
+    prov["tick_sha256"] = digest(ticks)
+    risk = dict(json.loads(limits), max_closed_drawdown_bps=50)
+    report = qrl.report(obs, ticks, policy, json.dumps(prov).encode(),
+                        json.dumps(risk).encode(), json.dumps(plan(1803, 1804)).encode())
     base = case(report, "BASE")["arms"][0]
     down = case(report, "PRICE_DOWN_5PCT")["arms"][0]
     assert base["isolated_status_counts"] == {"TARGET": 1}

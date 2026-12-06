@@ -137,7 +137,7 @@ def report(obs_raw, tick_raw, policy_raw, provenance_raw, limits_raw, plan_raw):
     ticks = parse_ticks(tick_raw, observations[0].server)
     if sum(map(len, ticks.values())) > MAX_TICKS or set(ticks) != {o.symbol for o in observations}:
         raise ValueError("tick budget or symbol mismatch")
-    if len(SCENARIOS)*sum(len(ticks[o.symbol]) for o in observations) > MAX_WORK:
+    if (len(SCENARIOS)+1)*sum(len(ticks[o.symbol]) for o in observations) > MAX_WORK:
         raise ValueError("adversarial replay work budget exceeded")
     original = build_report(obs_raw, tick_raw, policy_raw, provenance_raw)
     base = index_outcomes(original)
