@@ -6,7 +6,7 @@ import pytest
 from scripts import agent_predictive_model_drift as drift
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_scenario_intelligence as scenario
-from tests.test_agent_model_training_experiment import evidence, rows  # noqa: F401
+from tests.test_agent_model_training_experiment import evidence as evidence, rows
 
 
 def raw_rows(n):
