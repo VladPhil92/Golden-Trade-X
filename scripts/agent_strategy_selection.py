@@ -169,7 +169,8 @@ def path_metrics(values):
             "negative_count": sum(v < 0 for v in values)}
 
 
-def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+def report_with_replay(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+    """Share the exact validated replay with downstream capital research."""
     if not isinstance(plan_raw, bytes) or not 0 < len(plan_raw) <= 16384:
         raise ValueError("selection plan byte budget exceeded")
     plan = parse_plan(plan_raw)
@@ -228,7 +229,11 @@ def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
     result["report_sha256"] = scenario.sha(result)
     if len(scenario.encoded(result)) > MAX_OUTPUT:
         raise ValueError("selection report exceeds output budget")
-    return result
+    return result, policy, groups
+
+
+def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+    return report_with_replay(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw)[0]
 
 
 def main():
