@@ -1,10 +1,15 @@
 """Command center regression tests; no broker, network or journal mutation."""
+import base64
+import hashlib
 import json
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
-from scripts.agent_command_center import build_dashboard, render, PinnedHistory
+from scripts.agent_command_center import (
+    build_dashboard, render, PinnedHistory, export_dashboard, FILTER_SCRIPT, render_interactive,
+)
 from scripts.agent_memory import Journal
 from scripts.agent_perception import build_world, TIMEFRAMES
 from scripts import agent_execution_state as es
@@ -132,3 +137,66 @@ def test_rehearsal_is_separate(journal, tmp_path):
     assert r["rehearsal"]["usage"]["reserved_bps"] == 50
     assert "Checkpoint independiente" in render(r)
     assert not r["new_order_authorized"]
+
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.csp = None
+        self.scripts = []
+        self.in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta" and attrs.get("http-equiv") == "Content-Security-Policy":
+            self.csp = attrs["content"]
+        if tag == "script":
+            self.in_script = True
+            self.scripts.append("")
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script:
+            self.scripts[-1] += data
+
+
+def test_interactive_csp_hash_and_escaping(journal):
+    r = build_dashboard(journal.path, NOW)
+    r["reason"] = "</script><script>alert(1)</script>"
+    page = Page()
+    html = render_interactive(r)
+    page.feed(html)
+    assert page.scripts == [FILTER_SCRIPT]
+    digest = base64.b64encode(hashlib.sha256(page.scripts[0].encode("utf-8")).digest()).decode("ascii")
+    assert "script-src 'sha256-"+digest+"'" in page.csp
+    assert "default-src 'none'" in page.csp
+    assert "innerHTML" not in page.scripts[0] and "fetch(" not in page.scripts[0]
+    assert "&lt;/script&gt;" in html
+
+
+def test_recent_history_uses_same_checkpoint(journal):
+    archive(journal, NOW)
+    archive(journal, NOW+1, "second")
+    r = build_dashboard(journal.path, NOW+1)
+    assert [e["seq"] for e in r["recent_events"]] == [3, 2, 1]
+    assert r["recent_events"][0]["event_hash"] == r["checkpoint"]["event_hash"]
+    assert "Historial reciente" in render(r)
+
+
+def test_manual_versioned_export_never_replaces(journal, tmp_path):
+    r = build_dashboard(journal.path, NOW)
+    path = export_dashboard(r, output_dir=tmp_path, interactive=True)
+    assert path.name == "command-center-"+str(NOW)+"-seq-1.html"
+    original = path.read_bytes()
+    with pytest.raises(FileExistsError):
+        export_dashboard(r, output_dir=tmp_path)
+    assert path.read_bytes() == original
+    archive(journal, NOW)
+    newer = export_dashboard(build_dashboard(journal.path, NOW), output_dir=tmp_path)
+    assert newer != path and newer.is_file()
+    assert path.read_bytes() == original
+    with pytest.raises(ValueError, match="choose"):
+        export_dashboard(r, output=path, output_dir=tmp_path)

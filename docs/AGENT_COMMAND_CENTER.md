@@ -1,8 +1,9 @@
 # Phase 7A — Intelligence Command Center V1
 
 A lightweight local HTML export, not a live web application. Python standard
-library only; no server, JavaScript, CDN, network requests, MT5 imports, or
-buttons that could mutate trading state. Existing dashboard/index.html and
+library only; no server, CDN, network requests, MT5 imports, or buttons that
+could mutate trading state. Default V1 rendering is script-free; optional
+Phase 7A.2 enables a fixed filtering script protected by a CSP hash. Existing dashboard/index.html and
 dashboard/research.html remain unchanged.
 
 Use the existing runtime SQLite journal, preferably a verified backup after
@@ -32,5 +33,19 @@ the resulting HTML in a local browser. Do not publish private diagnostics.
 No change to the active capture, no journal migration, no automated refresh.
 Synthetic tests cover empty evidence, invalid archives, stale data, one
 checkpoint despite concurrent append, escaped content and separate rehearsal.
-Future work: verified report catalog, cross-checkpoint evidence links, accessible
-interactive filters, operator-requested conversational read-only queries.
+## Phase 7A.2 — filters and manual refresh
+
+    python scripts/agent_command_center.py --db agent-memory.sqlite --output-dir reports --interactive
+
+The directory must already exist. Every export gets a new filename based on
+export UTC seconds and checkpoint sequence; collisions fail rather than overwrite.
+Run again against a new verified backup and open the new file to refresh.
+Filters search the displayed rows only (at most 100 per table), independently
+for each table; no recalculation of metrics or access to SQLite in the browser.
+The recent event table shares the main checkpoint; its newest 100 events are
+shown with hashes. The script creates controls using textContent and DOM APIs,
+not HTML injection. With scripting disabled the tables remain readable.
+No automatic polling, browser database writes or execution actions.
+
+Future work: verified report catalog, cross-checkpoint evidence links and
+operator-requested conversational read-only queries.
