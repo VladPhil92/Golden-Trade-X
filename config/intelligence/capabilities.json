@@ -797,6 +797,24 @@
       ],
       "limitations": "Offline historical quote expansion only; no new acquisition, invented receipt times or observations, independent source attestation, automatic replay provenance or trading authority.",
       "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits and exclusive publication tests."
+    },
+    {
+      "id": "computational_benchmark",
+      "version": 1,
+      "description": "Measured offline replay parity and pinned research-stage wall time, process CPU and optional Python allocation peak",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_computational_benchmark.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original replay observations, ticks, policy and provenance, or verified preservation bundle and original dataset request",
+        "Explicit repeat count and optional separate Python allocation tracing"
+      ],
+      "limitations": "Host-specific descriptive measurements; no native memory, whole-process RSS, hard timeout, hardware normalization, scalability extrapolation or trading authority.",
+      "validation": "Synthetic replay equivalence, work bounds, repeat digests, preserved research stage measurements, blocked audit and trace cleanup tests."
     }
   ]
 }
