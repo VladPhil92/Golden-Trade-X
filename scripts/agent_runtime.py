@@ -11,10 +11,12 @@ try:
     from scripts.agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from scripts.agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
     from scripts.agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
+    from scripts.agent_perception import build_world
 except ModuleNotFoundError:
     from agent_control import FinancialSnapshot, OwnerPolicy, State, evaluate_state
     from agent_cognition import MarketFact, PayoffScenario, ResearchCandidate
     from agent_memory import Journal, strict_json, MAX_PAYLOAD_BYTES
+    from agent_perception import build_world
 
 MAX_FACTS = 256
 MAX_CANDIDATES = 64
@@ -95,9 +97,10 @@ def _base(state, reason):
 
 def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
     """Persist exactly one deterministic research cycle. No external I/O except journal."""
-    _object(inputs, ("schema", "clock_id", "financial", "facts", "candidates"))
-    if type(inputs["schema"]) is not int or inputs["schema"] != 1:
+    if not isinstance(inputs, dict) or type(inputs.get("schema")) is not int or inputs["schema"] not in (1, 2):
         raise ValueError("unsupported cycle schema")
+    fields = ("schema", "clock_id", "financial", "facts", "candidates")
+    _object(inputs, fields + ("perception",) if inputs["schema"] == 2 else fields)
     if inputs["clock_id"] != "UTC_UNIX_SECONDS":
         raise ValueError("invalid cycle clock")
 
@@ -118,23 +121,40 @@ def run_cycle(journal: Journal, event_id: str, inputs: dict, now: int) -> dict:
         result["financial_metrics"] = snapshot.metrics()
         if control.state in (State.HIBERNATION, State.CAPITAL_PRESERVATION, State.CAUTIOUS):
             return result
+        if inputs["schema"] == 2:
+            try:
+                result["world_model"] = build_world(inputs["perception"], now)
+            except (TypeError, ValueError, OverflowError) as exc:
+                result["reason"] = "INVALID_PERCEPTION_INPUT"
+                result["perception_error"] = str(exc)
+                return result
+            if result["world_model"]["status"] == "INSUFFICIENT_MARKET_DATA":
+                result["reason"] = "INSUFFICIENT_MARKET_DATA"
+                return result
         try:
             facts = _facts(inputs["facts"])
-            candidates = [_candidate(x) for x in _array(inputs["candidates"], MAX_CANDIDATES)]
-            if len({c.candidate_id for c in candidates}) != len(candidates):
+            candidates = _array(inputs["candidates"], MAX_CANDIDATES)
+            ids = [x.get("candidate_id") for x in candidates if isinstance(x, dict)
+                   and isinstance(x.get("candidate_id"), str)]
+            if len(set(ids)) != len(ids):
                 raise ValueError("duplicate candidate identity")
         except (TypeError, ValueError, OverflowError):
             result["reason"] = "INVALID_COGNITION_INPUT"
             return result
-        for c in candidates:
+        for index, raw in enumerate(candidates):
+            candidate_id = raw.get("candidate_id") if isinstance(raw, dict) else None
+            if not isinstance(candidate_id, str) or not candidate_id.strip() or len(candidate_id) > 256:
+                candidate_id = "INVALID_CANDIDATE_AT_" + str(index)
             try:
+                c = _candidate(raw)
                 entry = c.evaluate(facts, now)
                 result["research_results"].append(entry)
             except (TypeError, ValueError, OverflowError) as exc:
-                result["rejected"].append({"candidate_id": c.candidate_id, "reason": str(exc)})
+                result["rejected"].append({"candidate_id": candidate_id, "reason": str(exc)})
         result["research_results"].sort(key=lambda r: (-r["research_utility_r"], r["candidate_id"]))
         result["rejected"].sort(key=lambda r: r["candidate_id"])
-        result["reason"] = "RESEARCH_EVALUATED" if candidates else "NO_CANDIDATES"
+        result["reason"] = ("RESEARCH_EVALUATED" if candidates else
+                            "WORLD_MODEL_EVALUATED" if inputs["schema"] == 2 else "NO_CANDIDATES")
         return result
 
     return journal.transact(event_id, "CYCLE", now, inputs, evaluate)

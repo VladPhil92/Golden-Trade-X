@@ -204,3 +204,24 @@ def test_cli_end_to_end(tmp_path):
     invoke("stop", "--event-id", "operator-stop")
     assert invoke("status")["state"] == "SHUTDOWN"
     assert invoke("summary")["research_candidates_evaluated"] == 1
+
+
+def test_malformed_candidate_does_not_discard_valid_sibling(journal):
+    payload = inputs()
+    malformed = copy.deepcopy(payload["candidates"][0])
+    malformed["candidate_id"] = "c2"
+    malformed["scenarios"][0]["scenario_id"] = 42
+    payload["candidates"].append(malformed)
+    out = run_cycle(journal, "mixed-parse", payload, 1010)["event"]["output"]
+    assert [r["candidate_id"] for r in out["research_results"]] == ["c1"]
+    assert [r["candidate_id"] for r in out["rejected"]] == ["c2"]
+
+
+def test_duplicate_raw_candidate_identity_rejects_batch(journal):
+    payload = inputs()
+    malformed = copy.deepcopy(payload["candidates"][0])
+    malformed["scenarios"] = None
+    payload["candidates"].append(malformed)
+    out = run_cycle(journal, "duplicate-raw", payload, 1010)["event"]["output"]
+    assert out["reason"] == "INVALID_COGNITION_INPUT"
+    assert not out["research_results"]
