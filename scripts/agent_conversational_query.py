@@ -14,8 +14,10 @@ from pathlib import Path
 
 try:
     from scripts.agent_command_center import build_dashboard, utc
+    from scripts.agent_evidence_explanations import explain
 except ModuleNotFoundError:
     from agent_command_center import build_dashboard, utc
+    from agent_evidence_explanations import explain
 
 MODEL = "LOCAL_CONVERSATIONAL_QUERY_V1"
 MAX_QUESTION = 240
@@ -30,6 +32,7 @@ QUESTIONS = {
     "execution": ("ejecucion", "por que no operas", "puedes operar", "permisos"),
     "quality": ("calidad de datos", "errores", "datos rechazados", "hay datos desactualizados"),
     "finance": ("rentabilidad", "ganancias", "saldo", "cuanto has ganado", "rendimiento financiero"),
+    "explain": ("explica hipotesis", "explica la hipotesis", "evidencia de hipotesis"),
     "help": ("ayuda", "que puedo preguntar", "preguntas"),
 }
 LIMITATIONS = [
@@ -72,6 +75,8 @@ def bounded(rows):
 def answer(report, question, symbol=None):
     intent = route(question)
     symbol = checked_symbol(symbol)
+    if intent == "explain":
+        raise ValueError("explanation requires explicit event id via query")
     if symbol is not None and intent not in ("market", "accuracy", "correlation"):
         raise ValueError("symbol filter is supported only for market, accuracy and correlation")
     semantic = report["semantic"]
@@ -143,7 +148,8 @@ def answer(report, question, symbol=None):
     elif intent == "help":
         status = "HELP"
         fields = {"supported_questions": [aliases[0] for aliases in QUESTIONS.values()],
-                  "symbol_filter_intents": ["market", "accuracy", "correlation"]}
+                  "symbol_filter_intents": ["market", "accuracy", "correlation", "explain"],
+                  "explain_requires": ["event_id", "symbol"]}
         message = "Estas son las consultas locales disponibles. No se interpretan instrucciones de ejecucion."
     else:
         status = "UNSUPPORTED_QUESTION"
@@ -158,10 +164,16 @@ def answer(report, question, symbol=None):
             "new_order_authorized": False, "resource_acquisition_authorized": False}
 
 
-def query(db, question, now, *, symbol=None, rehearsal_db=None):
+def query(db, question, now, *, symbol=None, rehearsal_db=None, event_id=None):
     # Validate before doing potentially expensive archive analysis.
-    route(question)
-    checked_symbol(symbol)
+    intent = route(question)
+    symbol = checked_symbol(symbol)
+    if intent == "explain":
+        if event_id is None or symbol is None or rehearsal_db is not None:
+            raise ValueError("explanation requires event id and symbol, without rehearsal DB")
+        return explain(db, event_id, symbol, now)
+    if event_id is not None:
+        raise ValueError("event id is supported only for explanation")
     report = build_dashboard(db, now, rehearsal_db)
     return answer(report, question, symbol)
 
@@ -171,12 +183,13 @@ def main():
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--question", required=True)
     parser.add_argument("--symbol")
+    parser.add_argument("--event-id")
     parser.add_argument("--rehearsal-db", type=Path)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
         result = query(args.db, args.question, int(time.time()), symbol=args.symbol,
-                       rehearsal_db=args.rehearsal_db)
+                       rehearsal_db=args.rehearsal_db, event_id=args.event_id)
         text = json.dumps(result, ensure_ascii=True, indent=2, allow_nan=False)
         if args.output is not None:
             if args.output.suffix.lower() != ".json":
