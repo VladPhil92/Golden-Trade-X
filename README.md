@@ -357,7 +357,14 @@ Audit stable copies after capture; software validation is not proof of economic 
 | 11.9 | [Prospective Shadow Campaign](docs/AGENT_PROSPECTIVE_SHADOW_CAMPAIGN.md) — signed commitment reconciliation and full observed-origin scoring |
 | 11.10 | [Institutional Release Audit](docs/AGENT_INSTITUTIONAL_RELEASE_AUDIT.md) — local ten-phase research release review and retained artifact lineage |
 
-GTX 12 — Adaptive Trading Intelligence is the proposed next cycle; adaptive promotion and deployment remain unauthorized pending empirical validation.
+## GTX 12 — Adaptive Trading Intelligence
+
+Adaptive promotion and deployment remain unauthorized pending empirical validation.
+
+| Phase | Development |
+|---|---|
+| 12.1 | [Advanced Market Regime Detection](docs/AGENT_ADVANCED_MARKET_REGIME.md) — frozen volatility reference and causal multi-timeframe context |
+| 12.2 | Predictive Model Drift Detection — proposed |
 
 ## Instalación
 
