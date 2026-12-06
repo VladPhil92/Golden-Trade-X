@@ -102,6 +102,9 @@ def technical(root):
                 ast.parse(data,filename=relative)
             except (SyntaxError,ValueError,RecursionError):
                 flags.append("SOURCE_SYNTAX_REVIEW:"+relative)
+    if (fingerprints.get(registry.REGISTRY_PATH,{}).get("sha256")!=preserve.digest(raw)
+            or fingerprints.get(registry.PERMISSIONS_PATH,{}).get("sha256")!=preserve.digest(permissions)):
+        raise ValueError("registry or permissions changed during audit")
     # Check exact direct lock without changing any frozen campaign configuration.
     if {"requirements.txt","config/campaign_requirements.lock"}<=set(fingerprints):
         with tempfile.TemporaryDirectory(prefix="gtx-release-lock-") as folder:
@@ -168,6 +171,8 @@ def verify_anchor(bundle,expected,manifest,objects):
                 if research["evidence_manifest_sha256"]!=expected:
                     raise ValueError("benchmark evidence anchor mismatch")
                 workload=research["workload"]
+                if workload["anchor_checkpoint"]!=pin:
+                    raise ValueError("benchmark checkpoint mismatch")
                 ready.bound_prefix(events,workload["anchor_checkpoint"],workload["source"],manifest["source"])
         if backup.digest_file(private)!=bound:
             raise ValueError("private evidence changed")
