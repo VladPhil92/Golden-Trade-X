@@ -138,3 +138,87 @@ def test_individual_outcome_reconciliation(field):
     rows = [row]
     with pytest.raises(ValueError, match="reconciliation failed"):
         sampled_path([o], {"BTCUSD": seq}, rows, simulation(rows, LIMITS), P, LIMITS, 20)
+
+
+def test_financial_report_reuses_actual_replay_and_separates_drawdowns():
+    from scripts.agent_financial_reporting import report
+    args = inputs()
+    r = report(*args)
+    a, s = r["admitted_closed_results"], r["sampled_liquidation"]
+    original = equity_report(*args)
+    assert a["closed"] == 1 and a["closed_metrics"]["wins"] == 1
+    assert a["closed_metrics"]["profit_factor_r"] is None
+    assert a["closed_metrics"]["profit_factor_status"] == "NO_LOSSES_OBSERVED"
+    assert a["max_closed_drawdown_bps"] == 0
+    assert s["max_observed_drawdown_bps"] > 20
+    assert a["final_reference_balance_index"] == pytest.approx(s["final_reference_index"])
+    assert a["closed_metrics"]["mean_net_r"] == pytest.approx(
+        next(x["net_r"] for x in original["admission"]["audit"] if x["event"] == "CLOSED_SIMULATION"))
+    assert r["cost_assumptions"]["net_r_already_includes_modeled_costs"]
+    assert r["input_hashes"]["ticks"] == digest(args[1])
+    assert r["actual_account_pnl"] is None and not r["new_order_authorized"]
+
+
+@pytest.mark.parametrize("mode", ["gap", "censored"])
+def test_financial_report_preserves_unresolved_exposure(mode):
+    from scripts.agent_financial_reporting import report
+    r = report(*inputs(mode))
+    a = r["admitted_closed_results"]
+    assert a["unresolved_admitted"] == 1 and a["remaining_reserved_bps"] == 50
+    assert a["final_reference_balance_index"] is None
+    assert a["closed_metrics"]["mean_net_r"] is None
+    assert "UNRESOLVED_EXPOSURE" in r["review_flags"]
+    assert r["sampled_liquidation"]["unknown_samples"] > 0
+
+
+def test_financial_report_no_signal_not_profit():
+    from scripts.agent_financial_reporting import report
+    r = report(*inputs("none"))
+    a = r["admitted_closed_results"]
+    assert a["admitted"] == 0 and a["closed_metrics"]["sum_net_r"] is None
+    assert a["final_reference_balance_index"] is None
+    assert a["max_closed_drawdown_bps"] is None
+    assert "NO_ADMITTED_EXPOSURE" in r["review_flags"]
+
+
+def test_financial_distribution_flats_and_undefined_ratio():
+    from scripts.agent_financial_reporting import distribution
+    m = distribution([2, -1, 0, -1])
+    assert m["mean_net_r"] == 0 and m["profit_factor_r"] == 1
+    assert m["realized_payoff_ratio"] == 2 and m["flats"] == 1
+    assert m["median_net_r"] == -.5
+    assert distribution([])["profit_factor_status"] == "NO_RESOLVED_OUTCOMES"
+    with pytest.raises(ValueError, match="net R"):
+        distribution([float("nan")])
+
+
+def test_financial_report_invalid_provenance_rejected():
+    from scripts.agent_financial_reporting import report
+    args = inputs()
+    with pytest.raises(ValueError, match="digest mismatch"):
+        report(args[0], args[1]+b"\n", *args[2:])
+
+
+def test_financial_report_simultaneous_exit_accounting():
+    from scripts.agent_financial_reporting import summarize_admission
+    first = ["XM", 1, 1, "BTCUSD", 1800, STRATEGIES[0]]
+    second = ["XM", 1, 1, "GOLD", 1800, STRATEGIES[0]]
+    rows = [{"identity": first, "entry_ms": 1802000, "exit_ms": 1812000,
+             "status": "TARGET", "net_r": 2.},
+            {"identity": second, "entry_ms": 1802000, "exit_ms": 1812000,
+             "status": "STOP", "net_r": -2.}]
+    r = summarize_admission(simulation(rows, LIMITS), LIMITS)
+    assert r["closed"] == 2 and len(r["closed_balance_curve"]) == 1
+    assert r["closed_balance_curve"][0]["closed_positions"] == 2
+    assert r["max_closed_drawdown_bps"] == 0
+    assert r["final_reference_balance_index"] == 100.
+
+
+def test_financial_report_detects_inconsistent_audit():
+    from scripts.agent_financial_reporting import summarize_admission
+    original = equity_report(*inputs())
+    admission = original["admission"]
+    closing = next(a for a in admission["audit"] if a["event"] == "CLOSED_SIMULATION")
+    closing["reference_balance_change"] += 1
+    with pytest.raises(ValueError, match="reconciliation"):
+        summarize_admission(admission, LIMITS)
