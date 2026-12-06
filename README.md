@@ -370,7 +370,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 12.5 | [Champion–Challenger Models](docs/AGENT_CHAMPION_CHALLENGER.md) — frozen pair comparison on later preserved evidence |
 | 12.6 | [Controlled Incremental Learning](docs/AGENT_CONTROLLED_INCREMENTAL_LEARNING.md) — additive conditional counts and frozen retention/final comparison |
 | 12.7 | [Experimental Meta-Learning](docs/AGENT_EXPERIMENTAL_META_LEARNING.md) — episodic learning-rule selection and frozen final comparison |
-| 12.8 | Uncertainty Intelligence — proposed |
+| 12.8 | [Uncertainty Intelligence](docs/AGENT_UNCERTAINTY_INTELLIGENCE.md) — entropy, model disagreement, empirical sets and selective error review |
+| 12.9 | Explainable Financial Intelligence — proposed |
 
 ## Instalación
 
