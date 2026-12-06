@@ -174,6 +174,23 @@ def inspect_journal(db, now):
         raise ValueError("invalid health timestamp")
     try:
         events = Journal(db).history()
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, sqlite3.Error, OverflowError):
+        return unverified_journal()
+    return inspect_verified_events(events, now)
+
+
+def unverified_journal():
+    return {"verification": "UNVERIFIED", "checkpoint": None, "state": None,
+            "event_count": None, "last_event_age_seconds": None,
+            "last_valid_observation_age_seconds": None, "accepted_symbol_observations": None,
+            "rejected_archives": None, "session": None}
+
+
+def inspect_verified_events(events, now):
+    """Internal adapter: use only an already hash-verified snapshot."""
+    if type(now) is not int or now <= 0:
+        raise ValueError("invalid health timestamp")
+    try:
         validate_config(events[0]["input"])
         last = events[-1]
         if last["event_time"] > now:
@@ -182,8 +199,9 @@ def inspect_journal(db, now):
         age = now-max(o["as_of"] for o in observations) if observations else None
         session = None
         # A session marker must pass full R1 domain validation.
-        if len(events) >= 2 and (events[1]["event_id"] == "session-open"
-                                 or events[1]["input"].get("model") == SESSION_MODEL):
+        if any(e["event_id"] == "session-open" or (
+                isinstance(e["input"], dict) and e["input"].get("model") == SESSION_MODEL)
+               for e in events[1:]):
             config, counts, blocked = validate_history(events)
             consumed = len(events)-2
             pending = not blocked and consumed < config["slots"]
@@ -202,10 +220,7 @@ def inspect_journal(db, now):
                 "session": session}
     except (ValueError, TypeError, KeyError, AttributeError, OSError, sqlite3.Error, OverflowError):
         # Do not publish local paths or exception payloads.
-        return {"verification": "UNVERIFIED", "checkpoint": None, "state": None,
-                "event_count": None, "last_event_age_seconds": None,
-                "last_valid_observation_age_seconds": None, "accepted_symbol_observations": None,
-                "rejected_archives": None, "session": None}
+        return unverified_journal()
 
 
 def assess(host, journal, now):
