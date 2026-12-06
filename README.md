@@ -365,7 +365,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 |---|---|
 | 12.1 | [Advanced Market Regime Detection](docs/AGENT_ADVANCED_MARKET_REGIME.md) — frozen volatility reference and causal multi-timeframe context |
 | 12.2 | [Predictive Model Drift Detection](docs/AGENT_PREDICTIVE_MODEL_DRIFT.md) — same-candidate distribution and predictive loss review |
-| 12.3 | Contextual Strategy Selection — proposed |
+| 12.3 | [Contextual Strategy Selection](docs/AGENT_CONTEXTUAL_STRATEGY_SELECTION.md) — three-window contextual utility and pooled policy comparison |
+| 12.4 | Adaptive Parameter Optimization — proposed |
 
 ## Instalación
 
