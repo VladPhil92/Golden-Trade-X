@@ -20,7 +20,7 @@ def sample(count,start,prefix):
         values[eng.NUMERIC[0]] = float(i%4)
         values["momentum_direction"] = ("UP","DOWN","FLAT","UP")[i%4]
         values["timeframe_alignment"] = "ALIGNED_UP"
-        rows.append({"row_id":rid,"decision_at":t,"horizon_end":t+3600,"available_at":t+3700,
+        rows.append({"row_id":rid,"decision_at":t,"horizon_start":t+100,"horizon_end":t+3600,"available_at":t+3700,
                      "label":wf.ml.CLASSES[i%4],"volatility_expansion":bool(i%2),
                      "raw":{"row_id":rid,"features":values}})
     return rows
@@ -80,7 +80,7 @@ def test_late_labels_and_overlaps_rejected():
     with pytest.raises(ValueError,match="label unavailable"):
         wf.fold(bad,b,c,times)
     bad = copy.deepcopy(a)
-    bad[0]["horizon_end"] = bad[1]["decision_at"]+1
+    bad[0]["horizon_end"] = bad[1]["horizon_start"]+1
     bad[0]["available_at"] = bad[0]["horizon_end"]
     with pytest.raises(ValueError,match="overlapping"):
         wf.fold(bad,b,c,times)
