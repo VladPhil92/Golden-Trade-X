@@ -1043,6 +1043,23 @@
       ],
       "limitations": "Historical predictive review only; no statistical significance, independent preregistration, saved model, economic validation, automatic promotion or order authority.",
       "validation": "Synthetic fixed pair, paired losses, calendar-block review criteria, actual model fits, future-label isolation, preserved evidence and exclusive export tests."
+    },
+    {
+      "id": "controlled_incremental_learning",
+      "version": 1,
+      "description": "Additive conditional probability sufficient statistics with immutable reference, independent historical retention and later evaluation windows",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_controlled_incremental_learning.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified preservation bundle and retained four-checkpoint request digest"
+      ],
+      "limitations": "Updates only the GTX 9.6 conditional count model; historical descriptive retention and final loss screens, no ML champion update, live training, promotion or trading authority.",
+      "validation": "Synthetic exact additive parity, batch equivalence, immutable reference, holdout isolation, adverse update, evidence and exclusive output tests."
     }
   ]
 }
