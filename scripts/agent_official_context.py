@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import time
+from datetime import datetime
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -17,9 +18,11 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 try:
     from scripts.agent_memory import strict_json
+    from scripts.economic_calendar_contract import canonical_calendar_snapshot, canonical_calendar_sha256
     from scripts.agent_perception import build_world, parse_context, MAX_CONTEXT, MAX_CONTEXT_AGE
 except ModuleNotFoundError:
     from agent_memory import strict_json
+    from economic_calendar_contract import canonical_calendar_snapshot, canonical_calendar_sha256
     from agent_perception import build_world, parse_context, MAX_CONTEXT, MAX_CONTEXT_AGE
 
 SOURCES = {
@@ -214,7 +217,8 @@ def load_snapshot(folder, as_of):
     return {"schema": 1, "model": MODEL, "as_of": as_of, "manifest_sha256": digest(manifest_raw),
             "source_status": statuses, "articles": articles, "context": context,
             "omitted_due_to_limit": omitted,
-            "coverage_complete": all(r["status"] == "CAPTURED" for r in statuses) and omitted == 0,
+            "all_feeds_parsed_without_error": all(r["status"] == "CAPTURED" for r in statuses),
+            "news_coverage_complete": False,
             "publication_metadata_only": True, "absence_of_news_verified": False,
             "historical_vintages_verified": False, "source_authentication_verified": False,
             "sentiment_verified": False, "new_order_authorized": False,
@@ -236,6 +240,23 @@ def enrich_bundle(bundle, report):
             "new_order_authorized": False}
 
 
+def calendar_status(document, as_of):
+    """Check declared coverage only, never infer a future schedule from old data."""
+    epoch(as_of)
+    calendar = canonical_calendar_snapshot(document)
+    def stamp(value):
+        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+    start = stamp(calendar["coverage"]["start_utc"])
+    end = stamp(calendar["coverage"]["end_utc"])
+    within = start <= as_of <= end
+    return {"schema": 1, "as_of": as_of, "calendar_id": calendar["calendar_id"],
+            "canonical_sha256": canonical_calendar_sha256(document),
+            "declared_coverage": calendar["coverage"], "contract_marked_approved": calendar["approved"],
+            "within_declared_coverage": within,
+            "status": "WITHIN_DECLARED_COVERAGE" if within else "OUTSIDE_DECLARED_COVERAGE",
+            "current_schedule_verified": False, "new_order_authorized": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -248,10 +269,19 @@ def main():
         sub.add_argument("--output", required=True, type=Path)
         if name == "enrich":
             sub.add_argument("--market-bundle", required=True, type=Path)
+    calendar = commands.add_parser("calendar-status")
+    calendar.add_argument("--contract", required=True, type=Path)
+    calendar.add_argument("--as-of", required=True, type=int)
+    calendar.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
         if args.command == "capture":
             result = capture_snapshot(args.output_dir)
+        elif args.command == "calendar-status":
+            result = calendar_status(strict_json(read_bounded(args.contract).decode("utf-8")), args.as_of)
+            save_json(args.output, result)
+            print(json.dumps(result, indent=2))
+            return
         else:
             result = load_snapshot(args.snapshot_dir, args.as_of)
             if args.command == "enrich":
