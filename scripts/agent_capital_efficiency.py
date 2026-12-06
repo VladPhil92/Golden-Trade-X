@@ -33,6 +33,7 @@ MODEL = "QRL_CAPITAL_EFFICIENCY_V1"
 MAX_PROFILES = 6
 MAX_REPLAY_WORK = 30000000
 MAX_MARK_WORK = 20000000
+MAX_INDEX_WORK = 30000000
 
 
 def validate_plan(plan, limits, policy):
@@ -178,6 +179,8 @@ def report(obs_raw, tick_raw, policy_raw, provenance_raw, limits_raw, plan_raw):
     n_samples = (p.window_end-p.window_start)*1000//STEP_MS+2*len(observations)+2
     if n_samples*limits["max_concurrent_positions"]*len(plan["risk_profiles_bps"])*len(STRATEGIES) > MAX_MARK_WORK:
         raise ValueError("capital sensitivity mark work budget exceeded")
+    if len(plan["risk_profiles_bps"])*len(STRATEGIES)*sum(map(len, ticks.values())) > MAX_INDEX_WORK:
+        raise ValueError("capital sensitivity tick indexing work budget exceeded")
     original = build_report(obs_raw, tick_raw, policy_raw, provenance_raw)
     arms = []
     for arm in STRATEGIES:

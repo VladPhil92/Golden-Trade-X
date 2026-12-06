@@ -86,3 +86,9 @@ def test_original_hash_and_determinism():
     obs, ticks, policy, provenance, limits, _ = inputs()
     with pytest.raises(ValueError, match="digest mismatch"):
         qrl.report(obs, ticks+b"\n", policy, provenance, limits, json.dumps(PLAN).encode())
+
+
+def test_global_tick_index_budget(monkeypatch):
+    monkeypatch.setattr(qrl, "MAX_INDEX_WORK", 1)
+    with pytest.raises(ValueError, match="indexing work budget"):
+        run()

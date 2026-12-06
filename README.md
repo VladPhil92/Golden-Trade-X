@@ -281,6 +281,30 @@ v3.4      XM single-broker robustness                  READY; XM-only validation
 v3.0      Controlled production                       BLOCKED
 ```
 
+## Quantitative Research Layer (GTX-QRL)
+
+Offline research modules complement the official EA validation path; they
+do not replace it or enable live execution. See [constitutional architecture](docs/AGENT_MASTER_SPECIFICATION.md).
+
+| Phase | Research module |
+|---|---|
+| 8B.2 | [Evidence extraction](docs/AGENT_EVIDENCE_EXTRACTION.md) |
+| 8B.3 | [Historical market evidence](docs/AGENT_HISTORICAL_MARKET.md) |
+| 8B.4 | [Matched comparative backtesting](docs/AGENT_COMPARATIVE_BACKTESTING.md) |
+| 8B.5 | [Chronological statistical validation](docs/AGENT_STATISTICAL_VALIDATION.md) |
+| 8B.6 | [Frozen regime adaptation](docs/AGENT_REGIME_ADAPTATION.md) |
+| 8B.7 | [Adversarial quote paths](docs/AGENT_ADVERSARIAL_MARKET.md) |
+| 8B.8 | [Capital efficiency](docs/AGENT_CAPITAL_EFFICIENCY.md) |
+| 8B.9A | [Joint cost/capital stress](docs/AGENT_JOINT_CAPITAL_STRESS.md) |
+| 8B.9B | [Joint adversarial capital stress](docs/AGENT_JOINT_ADVERSARIAL_CAPITAL.md) |
+| 8B.10 | [Strategy ensemble research](docs/AGENT_STRATEGY_ENSEMBLE.md) |
+| 8B.11 | [Portfolio allocation research](docs/AGENT_PORTFOLIO_ALLOCATION.md) |
+| 8B.12 | [Integrated quantitative evaluation](docs/AGENT_INTEGRATED_EVALUATION.md) |
+
+Use original provenance-checked offline inputs. Synthetic CI verifies software
+contracts, not economic viability; official OOS and forward DEMO evidence remain
+separate gates. No changes to the running local capture are required.
+
 ## Instalación
 
 1. MetaTrader 5 → **Archivo → Abrir carpeta de datos**.

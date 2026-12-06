@@ -10,54 +10,24 @@ from pathlib import Path
 from scripts.agent_memory import strict_json
 from scripts.agent_comparative_backtesting import read, MAX_BYTES, MAX_OBSERVATIONS, MAX_TICKS
 from scripts.agent_cost_resilience import SCENARIOS, resilience_report, index_outcomes
-from scripts.agent_dynamic_equity import sampled_path, mark_age_seconds, STEP_MS, MAX_WINDOW_SECONDS
-from scripts.agent_financial_reporting import summarize_admission, summarize_path
-from scripts.agent_portfolio_risk import simulation, validate_limits
+from scripts.agent_capital_efficiency import case as capital_case, validate_plan
+from scripts.agent_dynamic_equity import STEP_MS, MAX_WINDOW_SECONDS
+from scripts.agent_portfolio_risk import validate_limits
 from scripts.strategy_shadow_replay import STRATEGIES, ReplayPolicy, digest, parse_observations, parse_ticks
 
 MODEL = "QRL_JOINT_CAPITAL_COST_STRESS_V1"
 MAX_REPLAY_WORK = 30000000
 MAX_MARK_WORK = 20000000
-
-
-def validate_plan(plan, limits, policy):
-    if not isinstance(plan, dict) or set(plan) != {
-            "schema", "risk_profiles_bps", "review_drawdown_bps", "max_mark_age_seconds"}:
-        raise ValueError("invalid stress plan contract")
-    if type(plan["schema"]) is not int or plan["schema"] != 1:
-        raise ValueError("invalid schema")
-    profiles = plan["risk_profiles_bps"]
-    if (not isinstance(profiles, list) or not 2 <= len(profiles) <= 6
-            or any(type(r) is not int or r <= 0 for r in profiles)
-            or sorted(set(profiles)) != profiles
-            or limits["risk_per_position_bps"] not in profiles):
-        raise ValueError("invalid risk profiles: include reference in 2-6 ascending unique integers")
-    for risk in profiles:
-        validate_limits(dict(limits, risk_per_position_bps=risk))
-    threshold = plan["review_drawdown_bps"]
-    if type(threshold) is not int or not 0 < threshold <= 10000:
-        raise ValueError("invalid drawdown threshold")
-    mark_age_seconds(policy, plan["max_mark_age_seconds"])
-    if type(plan["max_mark_age_seconds"]) is not int:
-        raise ValueError("explicit integer mark age required")
-    return dict(plan)
+MAX_INDEX_WORK = 30000000
 
 
 def cell(candidates, ticks, outcomes, policy, limits, plan):
-    sim = simulation(outcomes, limits)
-    closed = summarize_admission(sim, limits)
-    marked = summarize_path(sampled_path(candidates, ticks, outcomes, sim, policy, limits,
-                            plan["review_drawdown_bps"], plan["max_mark_age_seconds"]))
-    a, b = closed["final_reference_balance_index"], marked["final_reference_index"]
-    if a != b and (a is None or b is None or not math.isclose(a, b, rel_tol=1e-12, abs_tol=1e-12)):
-        raise ValueError("reference index reconciliation failed")
-    admitted = {tuple(r["identity"]) for r in sim["audit"] if r["event"] == "ADMITTED_SIMULATION"}
-    resolved = {tuple(r["identity"]): r["net_r"] for r in sim["audit"]
-                if r["event"] == "CLOSED_SIMULATION"}
+    # Keep the 8B.9A report contract, but use one shared valuation engine.
+    full, admitted, resolved = capital_case(candidates, ticks, outcomes, policy, limits, plan)
     summary = {
         "status_counts": dict(sorted(Counter(r["status"] for r in outcomes).items())),
-        "closed_results": {k: v for k, v in closed.items() if k != "closed_balance_curve"},
-        "sampled_liquidation": {k: v for k, v in marked.items() if k != "samples"},
+        "closed_results": full["closed_results"],
+        "sampled_liquidation": full["sampled_liquidation"],
     }
     return summary, admitted, resolved
 
@@ -118,6 +88,9 @@ def report(obs_raw, tick_raw, policy_raw, provenance_raw, limits_raw, plan_raw):
     if (n_samples*limits["max_concurrent_positions"]*len(SCENARIOS)*len(STRATEGIES)
             *len(plan["risk_profiles_bps"]) > MAX_MARK_WORK):
         raise ValueError("sample/position work budget exceeded")
+    if (len(SCENARIOS)*len(STRATEGIES)*len(plan["risk_profiles_bps"])
+            *sum(map(len, ticks.values())) > MAX_INDEX_WORK):
+        raise ValueError("joint tick indexing work budget exceeded")
     # Original evidence is verified by the inherited cost engine before any
     # derived policy is replayed. No arbitrary report or P&L is accepted.
     cost = resilience_report(obs_raw, tick_raw, policy_raw, provenance_raw)

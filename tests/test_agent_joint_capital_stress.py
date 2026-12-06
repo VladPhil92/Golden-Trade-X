@@ -86,3 +86,9 @@ def test_envelope_does_not_hide_missing_cell():
     assert not result["all_final_indices_available"]
     assert result["lowest_final_index_across_all_cost_cases"] is None
     assert not result["all_sampled_paths_complete"]
+
+
+def test_global_tick_index_budget(monkeypatch):
+    monkeypatch.setattr(qrl, "MAX_INDEX_WORK", 1)
+    with pytest.raises(ValueError, match="indexing work budget"):
+        run()

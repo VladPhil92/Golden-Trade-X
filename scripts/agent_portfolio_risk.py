@@ -41,7 +41,7 @@ def validate_limits(limits):
     return dict(limits)
 
 
-def simulation(outcomes, limits):
+def simulation(outcomes, limits, *, allocation=None):
     limits = validate_limits(limits)
     risk = limits["risk_per_position_bps"]
     rows, events, unavailable = {}, defaultdict(lambda: [[], []]), Counter()
@@ -67,9 +67,18 @@ def simulation(outcomes, limits):
             raise ValueError("invalid censored outcome")
         events[entry][0].append(ident)
 
+    if allocation is not None:
+        if not isinstance(allocation, dict) or set(allocation) != {"symbol_caps_bps", "strategy_caps_bps"}:
+            raise ValueError("invalid allocation cap contract")
+        for field, index, maximum in (("symbol_caps_bps", 3, limits["max_symbol_risk_bps"]),
+                                      ("strategy_caps_bps", 5, limits["max_portfolio_risk_bps"])):
+            caps = allocation[field]
+            if (not isinstance(caps, dict) or set(caps) != {i[index] for i in rows}
+                    or any(type(v) is not int or not 0 <= v <= maximum for v in caps.values())):
+                raise ValueError("invalid allocation caps or incomplete sleeve coverage")
     # Risk is a fixed nominal fraction of initial reference capital. Closing
     # balance index starts at 100; it is not mark-to-market account equity.
-    active, symbol_used = {}, Counter()
+    active, symbol_used, strategy_used = {}, Counter(), Counter()
     accepted, rejected, closed, audit = set(), Counter(), [], []
     reserved = peak_reserved = peak_concurrent = 0
     balance = peak_balance = 100.0
@@ -89,6 +98,10 @@ def simulation(outcomes, limits):
                 reason = "PORTFOLIO_RISK_LIMIT"
             elif symbol_used[symbol]+risk > limits["max_symbol_risk_bps"]:
                 reason = "SYMBOL_RISK_LIMIT"
+            elif allocation is not None and symbol_used[symbol]+risk > allocation["symbol_caps_bps"][symbol]:
+                reason = "ALLOCATION_SYMBOL_CAP"
+            elif allocation is not None and strategy_used[ident[5]]+risk > allocation["strategy_caps_bps"][ident[5]]:
+                reason = "ALLOCATION_STRATEGY_CAP"
             if reason:
                 rejected[reason] += 1
                 audit.append({"time_msc": stamp, "identity": list(ident), "event": "SKIPPED",
@@ -98,6 +111,7 @@ def simulation(outcomes, limits):
             accepted.add(ident)
             reserved += risk
             symbol_used[symbol] += risk
+            strategy_used[ident[5]] += risk
             peak_reserved = max(peak_reserved, reserved)
             peak_concurrent = max(peak_concurrent, len(active))
             audit.append({"time_msc": stamp, "identity": list(ident), "event": "ADMITTED_SIMULATION",
@@ -111,6 +125,7 @@ def simulation(outcomes, limits):
             nominal = active.pop(ident)
             reserved -= nominal
             symbol_used[ident[3]] -= nominal
+            strategy_used[ident[5]] -= nominal
             net = rows[ident]["net_r"]
             change = net*(nominal/100)
             if not math.isfinite(change):
