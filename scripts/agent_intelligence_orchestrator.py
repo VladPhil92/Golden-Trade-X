@@ -148,6 +148,11 @@ def run(db, request_raw, assumptions_raw=None):
     if (plan["plan"]["status"] != "METADATA_PLAN_AVAILABLE"
             or plan["plan"]["prerequisite_order"] != expected):
         raise ValueError("static workflow not permitted by registry")
+    inventory = plan["inventory"]["capabilities"]
+    stage_keys = [*expected, "evidence_gateway", "intelligence_orchestrator"]
+    if any(not inventory[key]["inventory_ready"] for key in stage_keys):
+        raise ValueError("static adapter source inventory not ready")
+    fingerprints = {key: inventory[key]["modules"] for key in stage_keys}
     evidence = gateway.build(db, request_raw)
     require_denied(evidence)
     if evidence["status"] != "PINNED_MARKET_EVIDENCE_AVAILABLE":
@@ -162,7 +167,8 @@ def run(db, request_raw, assumptions_raw=None):
               "input_hashes": {"request": sha(request_raw),
                                "assumptions": None if assumptions_raw is None else sha(assumptions_raw),
                                **plan["input_hashes"]},
-              "metadata_plan": plan["plan"], "evidence": evidence, "stages": stages, "trace": trace,
+              "metadata_plan": plan["plan"], "source_fingerprints": fingerprints,
+              "evidence": evidence, "stages": stages, "trace": trace,
               "research_adapter_calls_completed": len(stages),
               "calibration_verified": False, "profitability_verified": False, "official_oos": False,
               "strategy_selected": None, "live_state_verified": False,
