@@ -1002,6 +1002,24 @@
       ],
       "limitations": "Retrospective matched R comparison, frozen GTX 9.6 probabilities, heuristic context shrinkage, no production selection or automatic strategy changes.",
       "validation": "Synthetic contextual shrinkage, sparse/pending fallback, final-return isolation, insufficient reference, source/checkpoint binding and exclusive publication tests."
+    },
+    {
+      "id": "adaptive_parameter_optimization",
+      "version": 1,
+      "description": "Four-window fixed-grid contextual parameter research with validation-only ranking and frozen final comparison",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_adaptive_parameter_optimization.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified preservation bundle and retained four-checkpoint request",
+        "Original selection plan, shadow observations, ticks, policy and provenance"
+      ],
+      "limitations": "Retrospective fixed-grid selection; no online optimization, independent statistical confirmation, model deployment, automatic parameter changes or order authority.",
+      "validation": "Synthetic fixed-grid and default parity, validation gating, baseline ties, final-return isolation, preserved evidence and exclusive output tests."
     }
   ]
 }
