@@ -1236,6 +1236,24 @@
       ],
       "limitations": "Historical common-case price-return dependence, not statistical significance, tail dependence, executable portfolio variance, independent prediction, covariance-optimized allocation or trading authority.",
       "validation": "Six synthetic regression cases cover perfect dependence, signed risk contributions and cash, degeneracy, rolling history and future isolation, original preserved evidence gates and exclusive output."
+    },
+    {
+      "id": "tail_risk_management",
+      "version": 1,
+      "description": "Empirical rolling VaR and fractional-tail Expected Shortfall, chronological exceedance diagnostics and frozen-reference joint asset losses on reconstructed allocation evidence",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_tail_risk_management.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Retained original multi-asset and allocation requests, digests and individually verified asset bundles",
+        "Retained tail risk request binding original allocation report digest"
+      ],
+      "limitations": "Historical common-case price-loss proxies; no guaranteed coverage, statistical significance, tail dependence model, broker loss verification, automatic allocation or order authority.",
+      "validation": "Six synthetic regression cases cover empirical tail mass and sample gates, breach runs, causal forecasts, missing outcomes, simultaneous extreme losses, preserved evidence binding and exclusive export."
     }
   ]
 }
