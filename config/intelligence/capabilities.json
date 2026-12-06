@@ -640,6 +640,28 @@
       ],
       "limitations": "Historical price-path labels only; fixed hyperparameters, no selection, persisted model, independent prospective validation, economic edge or execution authority.",
       "validation": "Synthetic all-family fit, common samples, label isolation, probability scoring and insufficient evidence tests."
+    },
+    {
+      "id": "walk_forward",
+      "version": 1,
+      "description": "Nested expanding-window probability optimization with fold-local preprocessing and disjoint outer evaluations",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_walk_forward.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Stable verified journal copy",
+        "Exact source and four to seven chronological checkpoints"
+      ],
+      "limitations": "Retrospective fixed candidate search; no independent prospective validation, economic edge, persisted deployment model, promotion or order authority.",
+      "validation": "Synthetic actual estimator fits, outer label isolation, chronology, pooled uniqueness and insufficient evidence."
     }
   ]
 }

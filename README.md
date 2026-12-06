@@ -334,7 +334,8 @@ The registry never executes modules or grants trading permission. Existing local
 | 10.3 | [Historical Training Dataset Engineering](docs/AGENT_HISTORICAL_TRAINING_DATASET.md) — pinned causal scenario features and label partitions |
 | 10.4 | [Advanced Feature Engineering](docs/AGENT_ADVANCED_FEATURE_ENGINEERING.md) — causal multitimeframe features and frozen preprocessing |
 | 10.5 | [Machine Learning Benchmarking](docs/AGENT_ML_BENCHMARK.md) — six fixed probability benchmarks on common chronological evidence |
-| 10.6 | Walk-Forward Optimization — proposed |
+| 10.6 | [Walk-Forward Optimization](docs/AGENT_WALK_FORWARD.md) — nested expanding-window search and disjoint outer evaluation |
+| 10.7 | Statistical Significance & Robustness — proposed |
 
 Audit stable copies after capture; software validation is not proof of economic viability.
 
