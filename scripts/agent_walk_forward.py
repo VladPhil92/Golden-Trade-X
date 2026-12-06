@@ -66,7 +66,7 @@ def raw_rows(events, data, pin, source, cache):
         if label["status"] != "RESOLVED":
             continue
         rows.append({"row_id":rid,"decision_at":feature["decision_at_utc"],
-                     "horizon_end":feature["horizon_end_utc"],
+                     "horizon_start":feature["horizon_start_utc"],"horizon_end":feature["horizon_end_utc"],
                      "available_at":label["label_available_at_utc"],
                      "label":label["primary_class"],"volatility_expansion":label["volatility_expansion"],
                      "raw":cache[rid]})
@@ -76,9 +76,9 @@ def raw_rows(events, data, pin, source, cache):
 def validate_rows(rows,cutoff):
     if len(rows)>ml.MAX_ROWS or len({r["row_id"] for r in rows})!=len(rows):
         raise ValueError("row budget or identity violation")
-    if any(not r["decision_at"]<r["horizon_end"]<=r["available_at"]<=cutoff for r in rows):
+    if any(not r["decision_at"]<r["horizon_start"]<r["horizon_end"]<=r["available_at"]<=cutoff for r in rows):
         raise ValueError("label unavailable at fit or scoring cutoff")
-    if any(a["decision_at"]>=b["decision_at"] or a["horizon_end"]>b["decision_at"]
+    if any(a["decision_at"]>=b["decision_at"] or a["horizon_end"]>b["horizon_start"]
            for a,b in zip(rows,rows[1:])):
         raise ValueError("nonchronological or overlapping origins")
 
