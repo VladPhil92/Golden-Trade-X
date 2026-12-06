@@ -761,6 +761,24 @@
       ],
       "limitations": "Local chain and snapshot consistency only; no automatic recovery, journal merging, capture completeness attestation, source authentication or trading authority.",
       "validation": "Synthetic WAL, checkpoint, source ambiguity, cross-archive conflict, durable slot, artifact tampering and CLI tests."
+    },
+    {
+      "id": "unified_empirical_pipeline",
+      "version": 1,
+      "description": "Verified preservation-bundle research orchestration with shared pinned dataset and feature matrices, scoped assessment and artifact manifest",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_unified_empirical_pipeline.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified 11.1 preservation bundle and independently retained manifest digest",
+        "Optional original dataset, walk-forward, economic, forward and synthetic execution requests"
+      ],
+      "limitations": "Local read-only research orchestration; no automatic checkpoint selection, independently authenticated evidence, same-policy proof or order authority.",
+      "validation": "Synthetic shared-stage equivalence, source/pin binding, audit blocking, tamper detection and exclusive output tests."
     }
   ]
 }

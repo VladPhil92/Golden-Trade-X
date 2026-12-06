@@ -209,8 +209,8 @@ def benchmark(train, evaluation, monitor=None):
             "windows":result}
 
 
-def build(events,req):
-    data = eng.build(events,req)
+def build_from_features(data,req):
+    """Internal adapter for freshly reconstructed pinned feature matrices."""
     train, evaluation = (data["partitions"][k] for k in ("training","evaluation"))
     monitor = data["partitions"]["monitor"]
     ready = data["preprocessor"] is not None and evaluation["sample"]["passes_minimum"]
@@ -236,6 +236,10 @@ def build(events,req):
                            "Local chronological holdout is retrospective, not independent prospective validation.",
                            "Environment metadata and fixed seeds do not guarantee bitwise cross-platform reproducibility.",
                            "Probability reliability is descriptive; no calibration certification."]}
+
+
+def build(events,req):
+    return build_from_features(eng.build(events,req),req)
 
 
 def report(db,raw):
