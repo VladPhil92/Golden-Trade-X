@@ -722,6 +722,26 @@
       ],
       "limitations": "Local consistency only; independent receipt timing, source identity, actual DEMO execution, profitability and order authority remain unverified.",
       "validation": "Synthetic registration, pinned forecast reproduction, omission and tamper detection, score gating and exclusive output tests."
+    },
+    {
+      "id": "institutional_readiness",
+      "version": 1,
+      "description": "Consolidated pinned institutional research assessment with distinct technical, data, predictive, statistical, economic, forward and execution scopes",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_institutional_readiness.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Trusted repository checkout",
+        "Optional stable research journal and audit anchor",
+        "Optional complete original walk-forward, economic and forward input groups",
+        "Optional independent synthetic execution request"
+      ],
+      "limitations": "Research-only diagnostic; no weighted readiness score, independent attestation, same-policy end-to-end verification or order authority.",
+      "validation": "Synthetic anchored composition, digest/authority denial, conflict blocking, source/checkpoint mismatch, incomplete groups and exclusive output tests."
     }
   ]
 }
