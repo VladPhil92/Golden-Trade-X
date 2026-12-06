@@ -1060,6 +1060,23 @@
       ],
       "limitations": "Updates only the GTX 9.6 conditional count model; historical descriptive retention and final loss screens, no ML champion update, live training, promotion or trading authority.",
       "validation": "Synthetic exact additive parity, batch equivalence, immutable reference, holdout isolation, adverse update, evidence and exclusive output tests."
+    },
+    {
+      "id": "experimental_meta_learning",
+      "version": 1,
+      "description": "Chronological episodic comparison of four conditional count learning rules with equal-episode selection and frozen final method",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_experimental_meta_learning.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified preservation bundle and retained seven-checkpoint request digest"
+      ],
+      "limitations": "Single-source historical learning-rule comparison, not neural meta-learning, cross-market transfer, online adaptation, economic validation or order authority.",
+      "validation": "Synthetic model normalization and fallback, immutable history, meta-test label isolation, final-test selection isolation, sample and chronology gates, preserved evidence and exclusive output tests."
     }
   ]
 }
