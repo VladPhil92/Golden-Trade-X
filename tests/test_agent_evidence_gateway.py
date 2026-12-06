@@ -6,9 +6,17 @@ import json
 import pytest
 
 from scripts import agent_evidence_gateway as gateway
+from scripts.agent_memory import Journal
 from scripts.agent_perception import build_world
 from scripts.agent_runtime import stop
-from tests.test_agent_semantic_memory import NOW, archive, journal, payload  # noqa: F401
+from tests.test_agent_semantic_memory import NOW, archive, payload
+
+
+@pytest.fixture
+def journal(tmp_path):
+    j = Journal(tmp_path / "memory.sqlite")
+    j.initialize({"agent_id": "test"}, NOW-100)
+    return j
 
 
 def req(j, *, seq=2, decision=NOW, checkpoint=None, **overrides):
