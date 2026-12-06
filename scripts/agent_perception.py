@@ -77,10 +77,10 @@ class Bar:
     tick_volume: int
 
 
-def parse_bar(raw, seconds, now):
+def parse_bar(raw, seconds, now, phase=0):
     obj(raw, Bar.__dataclass_fields__)
     start, end, received = (timestamp(raw[k]) for k in ("start", "end", "received_at"))
-    if start % seconds or end != start + seconds or not end <= received <= now:
+    if start % seconds != phase or end != start + seconds or not end <= received <= now:
         raise ValueError("bar not closed/available at decision time")
     o, h, low, c = (num(raw[k]) for k in ("open", "high", "low", "close"))
     volume = raw["tick_volume"]
@@ -97,7 +97,15 @@ def parse_series(raw, now, allow_observed_gaps=False):
     if tf not in TIMEFRAMES:
         raise ValueError("unsupported timeframe")
     seconds = TIMEFRAMES[tf]
-    bars = [parse_bar(x, seconds, now) for x in items(raw["bars"], MAX_BARS)]
+    rows = items(raw["bars"], MAX_BARS)
+    # A broker H4 candle can start at 02:00 UTC rather than 00:00 UTC.
+    phase = 0
+    if allow_observed_gaps and rows:
+        first = obj(rows[0], Bar.__dataclass_fields__)
+        phase = timestamp(first["start"]) % seconds
+        if phase % 900:
+            raise ValueError("unsupported candle grid phase")
+    bars = [parse_bar(x, seconds, now, phase) for x in rows]
     if len(bars) < MIN_BARS:
         raise ValueError("insufficient closed bars")
     gaps = [b.start - a.end for a, b in zip(bars, bars[1:])]
@@ -230,7 +238,8 @@ def build_world(bundle, now):
             if bundle["schema"] == 2:
                 gaps = [b.start-a.end for a, b in zip(bars, bars[1:]) if b.start > a.end]
                 features.update(observed_gap_count=len(gaps), observed_gap_seconds=sum(gaps),
-                                session_gaps_verified=False)
+                                session_gaps_verified=False,
+                                candle_grid_phase_seconds=bars[0].start % TIMEFRAMES[tf])
             parsed[symbol, tf] = (source, bars, features)
         except (TypeError, ValueError, OverflowError) as exc:
             rejected.append({"kind": "series", "index": index, "reason": str(exc)})

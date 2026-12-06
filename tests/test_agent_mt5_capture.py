@@ -21,6 +21,8 @@ class FakeMT5:
         self.calls = []
         self.switch_after_read = False
         self.gap = False
+        self.offset = 0
+        self.tick_age = 0
 
     def account_info(self):
         return self.account
@@ -32,7 +34,7 @@ class FakeMT5:
         return SimpleNamespace(visible=True) if symbol == "GOLD" else None
 
     def symbol_info_tick(self, symbol):
-        return SimpleNamespace(time=NOW)
+        return SimpleNamespace(time=NOW+self.offset-self.tick_age)
 
     def copy_rates_from_pos(self, symbol, tf, pos, count):
         self.calls.append((symbol, tf, pos, count))
@@ -41,7 +43,7 @@ class FakeMT5:
         if symbol != "GOLD":
             return None
         seconds = tf*60
-        end = NOW//seconds*seconds
+        end = (NOW+self.offset)//seconds*seconds
         result = []
         for i in range(count):
             start = end-(count-i)*seconds
@@ -100,3 +102,29 @@ def test_gap_aware_mode_does_not_invent_bars():
         assert not frame["session_gaps_verified"]
     bundle["schema"] = 1
     assert build_world(bundle, NOW)["status"] == "INSUFFICIENT_MARKET_DATA"
+
+
+def test_observed_server_offset_and_h4_grid():
+    mt5 = FakeMT5()
+    mt5.offset = 7200
+    mt5.tick_age = 1
+    bundle, report, manifest = capture(mt5, ["GOLD"], 32, clock=lambda: NOW,
+                                        server_offset_seconds=7200)
+    assert manifest["status"] == "COMPLETE_DESCRIPTIVE_CAPTURE"
+    assert manifest["clock_check_before"]["corrected_tick_age_seconds"] == 1
+    assert manifest["server_offset_seconds"] == 7200
+    assert not manifest["historical_offsets_verified"]
+    frames = report["symbols"][0]["frames"]
+    assert frames["H4"]["candle_grid_phase_seconds"] == 7200
+    assert all(b["end"] <= NOW for s in bundle["series"] for b in s["bars"])
+    with pytest.raises(ValueError, match="offset incorrect"):
+        capture(mt5, ["GOLD"], 32, clock=lambda: NOW)
+
+
+def test_stale_reference_and_invalid_offset():
+    mt5 = FakeMT5()
+    mt5.tick_age = 61
+    with pytest.raises(ValueError, match="reference stale"):
+        capture(mt5, ["GOLD"], 32, clock=lambda: NOW)
+    with pytest.raises(ValueError, match="multiple"):
+        capture(mt5, ["GOLD"], 32, clock=lambda: NOW, server_offset_seconds=7199)

@@ -42,17 +42,35 @@ def inspect(mt5, symbols):
         tick = mt5.symbol_info_tick(symbol) if info is not None else None
         result.append({"symbol": symbol, "exists": info is not None,
                        "visible": bool(info.visible) if info is not None else False,
-                       "last_tick_utc": int(tick.time) if tick is not None else None})
+                       "last_tick_raw": int(tick.time) if tick is not None else None})
     return {"status": "CONNECTED_DEMO_READ_ONLY", "server": account.server,
             "account_suffix": str(account.login)[-4:], "terminal_build": terminal.build,
             "python_trading_disabled": True, "symbols": result,
             "new_order_authorized": False}
 
 
-def capture(mt5, symbols, count, clock=time.time):
+def check_clock(mt5, offset, reference, clock):
+    """Validate an explicitly supplied offset against a fresh reference quote."""
+    if type(offset) is not int or abs(offset) > 14*3600 or offset % 900:
+        raise ValueError("server offset must be a signed multiple of 900 seconds within +/-14 hours")
+    tick = mt5.symbol_info_tick(reference)
+    now = int(clock())
+    if tick is None or int(tick.time) <= 0:
+        raise ValueError("clock reference quote unavailable")
+    raw = int(tick.time)
+    age = now - (raw - offset)
+    if not 0 <= age <= 60:
+        raise ValueError("clock reference stale or offset incorrect; verify fresh BTCUSD tick and PC clock")
+    return {"reference": reference, "raw_tick_time": raw, "host_utc": now,
+            "corrected_tick_utc": raw-offset, "corrected_tick_age_seconds": age}
+
+
+def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock_reference="BTCUSD"):
     if type(count) is not int or not 31 <= count <= 128:
         raise ValueError("bars must be between 31 and 128")
     account, _ = verify_terminal(mt5)
+    before = check_clock(mt5, server_offset_seconds, clock_reference, clock)
+    verify_terminal(mt5, account.server, account.login)
     series, errors = [], []
     for symbol in symbols:
         for tf, seconds in TIMEFRAMES.items():
@@ -68,16 +86,20 @@ def capture(mt5, symbols, count, clock=time.time):
             try:
                 bars = []
                 for row in rates:
-                    start = int(row["time"])
+                    start = int(row["time"]) - server_offset_seconds
                     bars.append({"start": start, "end": start+seconds, "received_at": received,
                                  "open": float(row["open"]), "high": float(row["high"]),
                                  "low": float(row["low"]), "close": float(row["close"]),
                                  "tick_volume": int(row["tick_volume"])})
+                if server_offset_seconds and any(received-b["start"] > 14*86400 for b in bars):
+                    raise ValueError("fixed-offset capture exceeds 14-day research window")
                 # Preserve original order; build_world validates chronology and price geometry.
                 series.append({"symbol": symbol, "timeframe": tf,
                                "source": "MT5:"+account.server, "bars": bars})
             except (ValueError, TypeError, KeyError, OverflowError):
                 errors.append({"symbol": symbol, "timeframe": tf, "reason": "invalid MT5 row"})
+    after = check_clock(mt5, server_offset_seconds, clock_reference, clock)
+    verify_terminal(mt5, account.server, account.login)
     now = int(clock())
     bundle = {"schema": 2, "clock_id": "UTC_UNIX_SECONDS", "series": series, "context": []}
     report = build_world(bundle, now)
@@ -85,6 +107,9 @@ def capture(mt5, symbols, count, clock=time.time):
     expected = {(symbol, tf) for symbol in symbols for tf in TIMEFRAMES}
     manifest = {"schema": 1, "source": "MT5", "server": account.server,
                 "captured_at": now, "capture_errors": errors,
+                "server_offset_seconds": server_offset_seconds,
+                "clock_check_before": before, "clock_check_after": after,
+                "historical_offsets_verified": False,
                 "missing_or_rejected_series": [list(x) for x in sorted(expected-valid)],
                 "bundle_sha256": hashlib.sha256(canonical(bundle).encode("utf-8")).hexdigest(),
                 "status": "COMPLETE_DESCRIPTIVE_CAPTURE" if valid == expected else "PARTIAL_OR_STALE_CAPTURE",
@@ -108,7 +133,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("diagnose")
     collect = commands.add_parser("capture")
-    collect.add_argument("--bars", type=int, default=64)
+    collect.add_argument("--bars", type=int, default=32)
+    collect.add_argument("--server-offset-seconds", type=int, required=True,
+                         help="explicit raw server timestamp minus host UTC, in seconds")
+    collect.add_argument("--clock-reference", default="BTCUSD", help="symbol with fresh ticks")
     collect.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     if not 1 <= len(args.symbols) <= 4 or len(set(args.symbols)) != len(args.symbols):
@@ -132,7 +160,9 @@ def main():
         else:
             if args.server is None or args.login is None:
                 parser.error("capture requires explicit --server and --login pins")
-            bundle, report, manifest = capture(mt5, args.symbols, args.bars)
+            bundle, report, manifest = capture(mt5, args.symbols, args.bars,
+                                               server_offset_seconds=args.server_offset_seconds,
+                                               clock_reference=args.clock_reference)
             verify_terminal(mt5, args.server, args.login)
             args.output_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
             save_json(args.output_dir / "market-bundle.json", bundle)
