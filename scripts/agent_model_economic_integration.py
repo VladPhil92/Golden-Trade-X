@@ -26,8 +26,11 @@ MAX_OUTPUT = 16*1024**2
 INPUT_NAMES = ("selection_plan","observations","ticks","policy","provenance")
 
 
-def choose(primary,payoffs):
+def choose(primary,payoffs,*,downside_weight=sel.DOWNSIDE_WEIGHT,minimum_utility=0.):
     """Only frozen class probabilities and training payoff table enter the decision."""
+    if (not math.isfinite(downside_weight) or not 0<=downside_weight<=2
+            or not math.isfinite(minimum_utility) or not 0<=minimum_utility<=1):
+        raise ValueError("invalid economic utility parameters")
     if set(primary)!=set(ml.CLASSES) or payoffs["status"]!="FROZEN_PAYOFF_TABLE":
         raise ValueError("invalid economic decision inputs")
     p=ml.normalized([primary[k] for k in ml.CLASSES],len(ml.CLASSES))
@@ -35,11 +38,12 @@ def choose(primary,payoffs):
     for arm,table in sorted(payoffs["payoffs"].items()):
         if arm not in sel.STRATEGIES:
             raise ValueError("unknown payoff arm")
-        scores[arm]=sum(v*(table[k]["mean_net_r"]-sel.DOWNSIDE_WEIGHT*table[k]["mean_downside_r"])
+        scores[arm]=sum(v*(table[k]["mean_net_r"]-downside_weight*table[k]["mean_downside_r"])
                         for k,v in zip(ml.CLASSES,p,strict=True))
     if not all(math.isfinite(x) for x in scores.values()):
         raise ValueError("nonfinite expected utility")
-    return min(scores,key=lambda a:(-scores[a],a!=sel.ABSTAIN,a)),scores
+    selected=min(scores,key=lambda a:(-scores[a],a!=sel.ABSTAIN,a))
+    return (selected if scores[selected]>minimum_utility else sel.ABSTAIN),scores
 
 
 def freeze_decisions(comparison,payoffs):
