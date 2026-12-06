@@ -160,7 +160,8 @@ def proposals(review, windows):
              "requires_new_untouched_validation": True, "applied": False} for p in result]
 
 
-def report(events, plan_raw, monitor_pin, obs_raw, tick_raw, policy_raw, provenance_raw):
+def report_with_evidence(events, plan_raw, monitor_pin, obs_raw, tick_raw, policy_raw, provenance_raw):
+    """Share the exact recomputed reference reports with the command center."""
     if not isinstance(plan_raw, bytes) or not 0 < len(plan_raw) <= 16384:
         raise ValueError("selection plan byte budget exceeded")
     plan = selection.parse_plan(plan_raw)
@@ -201,7 +202,12 @@ def report(events, plan_raw, monitor_pin, obs_raw, tick_raw, policy_raw, provena
     result["experience_report_sha256"] = scenario.sha(result)
     if len(scenario.encoded(result)) > MAX_OUTPUT:
         raise ValueError("experience report exceeds output budget")
-    return result
+    return result, base, stress
+
+
+def report(events, plan_raw, monitor_pin, obs_raw, tick_raw, policy_raw, provenance_raw):
+    return report_with_evidence(events, plan_raw, monitor_pin, obs_raw, tick_raw,
+                                policy_raw, provenance_raw)[0]
 
 
 def main():
