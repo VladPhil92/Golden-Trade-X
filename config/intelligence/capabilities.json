@@ -703,6 +703,25 @@
       ],
       "limitations": "Closed balance index only; no compounding, broker margin, actual equity, estimated ruin probability, optimal sizing or execution authority.",
       "validation": "Synthetic capital path, abstention, censored exposure, daily closed diagnostics, binding and work-budget tests."
+    },
+    {
+      "id": "prospective_demo_validation",
+      "version": 1,
+      "description": "Local fixed-window shadow forecast registration, pre-horizon commitments and subsequent outcome reconciliation",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_prospective_demo_validation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Stable verified research journal copies and explicit source/checkpoints",
+        "Registration request and externally retained registration digest",
+        "Ordered externally retained prediction receipt digests"
+      ],
+      "limitations": "Local consistency only; independent receipt timing, source identity, actual DEMO execution, profitability and order authority remain unverified.",
+      "validation": "Synthetic registration, pinned forecast reproduction, omission and tamper detection, score gating and exclusive output tests."
     }
   ]
 }
