@@ -81,7 +81,10 @@ def command(private,expected,output,requests):
 
 
 def validate_output(directory,expected,manifest,hashes):
-    raw=preserve.read(directory/pipeline.MANIFEST,pipeline.MAX_MANIFEST)
+    path=directory/pipeline.MANIFEST
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError("missing ordinary worker manifest")
+    raw=preserve.read(path,pipeline.MAX_MANIFEST)
     digest=preserve.digest(raw)
     result=pipeline.verify(directory,digest)
     if (result["status"]!="PIPELINE_RESEARCH_ONLY" or result["evidence_manifest_sha256"]!=expected
@@ -115,6 +118,8 @@ def publish(directory,destination,result,digest):
 
 def run(bundle,expected,destination,*,timeout=300,dataset_raw=None,walk_raw=None):
     policy(timeout)
+    if not isinstance(expected,str) or not gateway.HASH.fullmatch(expected):
+        raise ValueError("retained evidence manifest digest required")
     hashes=pipeline.input_hashes(dataset_raw,walk_raw,None,None,None,None)
     destination=Path(destination).resolve()
     bundle=Path(bundle).absolute()
@@ -182,7 +187,7 @@ def run(bundle,expected,destination,*,timeout=300,dataset_raw=None,walk_raw=None
             "worker_elapsed_ns":elapsed,"worker_exit_code":child_code,
             "pipeline_manifest_sha256":digest,"attempts":1,"automatic_retry":False,
             "automatic_restore_authorized":False,"automatic_resume_authorized":False,
-            "worker_process_isolation":True,"os_security_sandbox_enforced":False,
+            "worker_process_isolation":elapsed is not None,"os_security_sandbox_enforced":False,
             "process_tree_termination_verified":False,"hard_memory_limit_enforced":False,
             "host_capture_supervised":False,**dict.fromkeys(ready.DENIED,False),
             "limitations":["Fixed offline pipeline only; no arbitrary command or live capture supervision.",
