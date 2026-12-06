@@ -37,7 +37,7 @@ def test_real_replay_bridge_and_no_trade_is_zero():
     assert result["rows"][0]["values"][selection.ABSTAIN] == 0
     assert result["rows"][0]["values"][selection.STRATEGIES[0]] > 0
     assert result["rows"][0]["values"][selection.STRATEGIES[-1]] < 0
-    assert selection.match({"rows": [row], "cutoff": START+3600}, groups, p, 900)["matched"] == 0
+    assert selection.match({"rows": [row], "cutoff": START+3600}, groups, p, -900)["matched"] == 0
 
 
 def test_unresolved_or_missing_evidence_not_zero():
