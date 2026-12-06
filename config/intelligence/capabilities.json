@@ -474,6 +474,23 @@
       ],
       "limitations": "Counterfactual research only; no policy reselection, actual account risk, calibration certification or order authority.",
       "validation": "Synthetic total variation, quote stress, incomplete paths and frozen policy tests."
+    },
+    {
+      "id": "decision_intelligence",
+      "version": 1,
+      "description": "Explainable historical decision-review criteria over recomputed economic and adversarial evidence",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_decision_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified journal copy and exact 9.7 replay/plan inputs"
+      ],
+      "limitations": "Descriptive review only; independent source, prospective validation and current risk/authority requirements remain outstanding.",
+      "validation": "Synthetic criteria, upstream consistency, authority rejection and insufficient evidence tests."
     }
   ]
 }

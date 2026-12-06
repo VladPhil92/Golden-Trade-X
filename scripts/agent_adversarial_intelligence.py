@@ -187,7 +187,8 @@ def diagnostics(base, dataset, observations, ticks, policy, offset):
             "retrospective_class_shift": shift, "review_flags": sorted(flags)}
 
 
-def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+def report_with_selection(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+    """Return diagnostics and the exact selection report from one replay pass."""
     if any(not isinstance(x, bytes) or not 0 < len(x) <= selection.MAX_BYTES
            for x in (obs_raw, tick_raw, policy_raw, provenance_raw)):
         raise ValueError("adversarial input byte budget exceeded")
@@ -231,7 +232,11 @@ def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
     result["report_sha256"] = scenario.sha(result)
     if len(scenario.encoded(result)) > MAX_OUTPUT:
         raise ValueError("adversarial report exceeds output budget")
-    return result
+    return result, base
+
+
+def report(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw):
+    return report_with_selection(events, plan_raw, obs_raw, tick_raw, policy_raw, provenance_raw)[0]
 
 
 def main():
