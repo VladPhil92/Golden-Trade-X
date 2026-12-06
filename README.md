@@ -325,6 +325,15 @@ separate gates. No changes to the running local capture are required.
 
 The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
 
+## Empirical Intelligence & Validation (GTX 10)
+
+| Phase | Capability |
+|---|---|
+| 10.1 | [Empirical Evidence Audit](docs/AGENT_EMPIRICAL_EVIDENCE_AUDIT.md) — pinned archive, schedule and sample reconciliation |
+| 10.2 | High-Performance Market Replay — proposed |
+
+Audit stable copies after capture; software validation is not proof of economic viability.
+
 ## Instalación
 
 1. MetaTrader 5 → **Archivo → Abrir carpeta de datos**.
