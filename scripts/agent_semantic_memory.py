@@ -91,6 +91,15 @@ def archived_observations(events):
     return observations, rejected
 
 
+def eligible_outcome_bars(observation, target_start, target_end, candidates):
+    """Shared temporal eligibility contract for scoring and explanation."""
+    return [(later, bar) for later, bar in candidates
+            if later["seq"] > observation["seq"] and later["as_of"] >= target_end
+            and bar["start"] == target_start and bar["end"] == target_end
+            and target_end <= bar["received_at"] <= later["as_of"]
+            and all(later[k] == observation[k] for k in ("server", "symbol", "offset"))]
+
+
 def evidence_report(journal: Journal, checkpoint=None):
     events = journal.history(checkpoint)
     observations, rejected = archived_observations(events)
@@ -122,10 +131,8 @@ def evidence_report(journal: Journal, checkpoint=None):
             # Retrospective imports cannot become prospective forecasts.
             row["status"] = "ARCHIVED_TOO_LATE"
         else:
-            candidates = [(later, b) for later, b in
-                          bar_index[(o["server"], o["symbol"], o["offset"], start)]
-                          if later["seq"] > o["seq"] and later["as_of"] >= end
-                          and b["end"] == end and end <= b["received_at"] <= later["as_of"]]
+            candidates = eligible_outcome_bars(
+                o, start, end, bar_index[(o["server"], o["symbol"], o["offset"], start)])
             distinct = {(b["open"], b["high"], b["low"], b["close"]) for _, b in candidates}
             if len(distinct) > 1:
                 row["status"] = "CONFLICTING_OUTCOME"

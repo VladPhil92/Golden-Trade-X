@@ -200,3 +200,14 @@ def test_manual_versioned_export_never_replaces(journal, tmp_path):
     assert path.read_bytes() == original
     with pytest.raises(ValueError, match="choose"):
         export_dashboard(r, output=path, output_dir=tmp_path)
+
+
+def test_verified_events_adapter_never_reopens_database(journal, monkeypatch):
+    from scripts.agent_command_center import dashboard_from_verified_events
+    events = journal.history()
+    def forbidden(*args, **kwargs):
+        raise AssertionError("pinned adapter must not reopen journal")
+    monkeypatch.setattr(Journal, "history", forbidden)
+    r = dashboard_from_verified_events(events, NOW)
+    assert r["checkpoint"]["event_hash"] == events[-1]["event_hash"]
+    assert r["event_count"] == 1
