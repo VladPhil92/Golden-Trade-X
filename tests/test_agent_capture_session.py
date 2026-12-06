@@ -106,3 +106,55 @@ def test_hash_valid_but_wrong_slot_sequence_rejected(db):
     Journal(db).transact("wrong", "CYCLE", START, {}, lambda c, p: session.output("CAPTURE_SLOT_MISSED"))
     with pytest.raises(ValueError, match="slot sequence"):
         session.status(db)
+
+
+def sample_capture(now):
+    from scripts.agent_perception import build_world, TIMEFRAMES
+    series = []
+    for tf, period in TIMEFRAMES.items():
+        end = now//period*period
+        bars = []
+        for i in range(32):
+            start = end-(32-i)*period
+            close = 1000+i*.4
+            bars.append({"start": start, "end": start+period, "received_at": now,
+                         "open": close-.1, "high": close+.1, "low": close-.2,
+                         "close": close, "tick_volume": 100})
+        series.append({"symbol": "BTCUSD", "timeframe": tf, "source": "MT5:TEST", "bars": bars})
+    bundle = {"schema": 2, "clock_id": "UTC_UNIX_SECONDS", "series": series, "context": []}
+    report = build_world(bundle, now)
+    check = {"reference": "BTCUSD", "raw_tick_time": now-1, "host_utc": now,
+             "corrected_tick_utc": now-1, "corrected_tick_age_seconds": 1}
+    manifest = {"source": "MT5", "server": "TEST", "server_offset_seconds": 0,
+                "captured_at": now, "status": "COMPLETE_DESCRIPTIVE_CAPTURE",
+                "capture_errors": [], "missing_or_rejected_series": [], "new_order_authorized": False,
+                "clock_check_before": check, "clock_check_after": check,
+                "bundle_sha256": report["input_sha256"]}
+    return {"perception": bundle, "original_report": report, "capture_manifest": manifest}
+
+
+def test_success_after_ipc_is_atomic_and_semantic_compatible(db):
+    from scripts.agent_semantic_memory import archived_observations
+    responses = iter([("IPC_INITIALIZATION", None), ("OK", sample_capture(START+20))])
+    r = advance(db, START+20, lambda *args: next(responses))
+    assert r["counts"]["recorded"] == 1
+    events = Journal(db).history()
+    assert events[-1]["input"]["attempts"] == 2
+    observations, rejected = archived_observations(events)
+    assert len(observations) == 1 and not rejected
+    assert observations[0]["frame"]["last_closed_at"] == START//900*900
+    assert advance(db, START+21) == r
+
+
+def test_previous_slot_data_cannot_be_assigned_to_current_slot(db):
+    r = advance(db, START, lambda *args: ("OK", sample_capture(START-900)))
+    assert r["state"] == "BLOCKED"
+    assert r["counts"]["recorded"] == 0
+
+
+def test_forward_clock_jump_before_first_read_marks_slot_missed(db):
+    times = iter([START, START+121])
+    def forbidden(*args):
+        raise AssertionError("connector must not run")
+    r = session.step(db, 123, Path("unused"), clock=lambda: next(times), collect=forbidden)
+    assert r["counts"]["missed"] == 1

@@ -121,7 +121,11 @@ def validate_history(events):
             if (o["server"] != config["server"] or o["offset"] != config["offset"]
                     or o["symbol"] != config["symbol"] or not scheduled <= o["as_of"] <= scheduled+GRACE
                     or o["frame"]["last_closed_at"] != scheduled//PERIOD*PERIOD
-                    or e["event_time"] > scheduled+GRACE):
+                    or e["event_time"] > scheduled+GRACE
+                    or any(not scheduled <= inp["capture_manifest"][k]["host_utc"] <= o["as_of"]
+                           for k in ("clock_check_before", "clock_check_after"))
+                    or any(not scheduled <= b["received_at"] <= o["as_of"]
+                           for series in inp["perception"]["series"] for b in series["bars"])):
                 raise ValueError("capture not attributable to scheduled slot")
             counts["recorded"] += 1
         else:
@@ -234,6 +238,7 @@ def step(db, login, terminal, *, clock=time.time, sleep=time.sleep, collect=conn
             if before < now:
                 raise ValueError("clock regression")
             if before > scheduled+GRACE:
+                now = before
                 break
             inp["attempts"] = attempt
             outcome, data = collect(config, login, terminal, min(40, max(1, scheduled+GRACE-before+1)))
@@ -284,9 +289,12 @@ def run(db, login, terminal):
     terminal = Path(terminal)
     if not terminal.is_file():
         raise ValueError("explicit terminal executable required")
+    previous = None
     while True:
         state = step(db, login, terminal)
-        print(json.dumps(state, allow_nan=False), flush=True)
+        if state != previous:
+            print(json.dumps(state, allow_nan=False), flush=True)
+            previous = state
         if state["state"] != "PENDING":
             return state
         remaining = state["next_target_utc"]-time.time()

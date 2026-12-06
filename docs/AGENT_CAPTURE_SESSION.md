@@ -9,7 +9,8 @@ is rejected, never silently recreated. Use a separate filename.
 Schedule: up to 96 fixed 15-minute slots at UTC quarter-hour boundaries
 plus ten seconds. A 120-second grace window permits bounded late execution.
 A completed observation must refer to the scheduled M15 close and be archived
-within that window. Expired slots become explicit missed events, never
+within that window, including the clock observations and bar receipt times.
+Expired slots become explicit missed events, never
 retroactively invented observations. A restart resumes the next unconsumed
 slot from verified history, without resetting the window. A successful
 archive and its slot outcome are one journal transaction; existing semantic
