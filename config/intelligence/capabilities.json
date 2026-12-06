@@ -859,6 +859,27 @@
       ],
       "limitations": "Retrospective common-complete R comparison only; no capital allocation, actual P&L, independent prospective validation or order authority.",
       "validation": "Synthetic utility and abstention, final-return isolation, witness binding, matched sample floors, original input digest and exclusive export tests."
+    },
+    {
+      "id": "independent_evidence_attestation",
+      "version": 1,
+      "description": "Offline Ed25519 verification of external receipt statements under exact pinned trust policy and declared forward time bounds",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_independent_evidence_attestation.py"
+      ],
+      "requires": [],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Original artifact bytes",
+        "Out-of-band retained trust policy digest and configured public keys",
+        "External signed receipt list"
+      ],
+      "limitations": "Signature quorum only; no authenticated independence, trusted clock, revocation, RFC 3161 timestamp, semantic reconstruction or trading authority.",
+      "validation": "Ephemeral synthetic signer tests for exact-byte binding, quorum, tampering, time bounds and exclusive output."
     }
   ]
 }
