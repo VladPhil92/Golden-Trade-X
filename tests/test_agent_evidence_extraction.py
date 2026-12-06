@@ -23,13 +23,13 @@ def test_separate_features_and_labels_with_causal_witness(db):
     for i in range(3):
         archive(db, str(i), payload(NOW+900*i))
     m, data = qrl.extract(db.path)
-    f, l = rows(data["features.jsonl"]), rows(data["labels.jsonl"])
-    assert len(f) == len(l) == 3
-    assert f[0]["row_id"] == l[0]["row_id"]
+    f, labels = rows(data["features.jsonl"]), rows(data["labels.jsonl"])
+    assert len(f) == len(labels) == 3
+    assert f[0]["row_id"] == labels[0]["row_id"]
     assert set(qrl.LABELS).isdisjoint(f[0])
-    assert l[0]["status"] == "RESOLVED" and l[0]["directional_hit"] is True
-    assert l[0]["outcome_event_hash"] == db.history()[-1]["event_hash"]
-    assert l[1]["status"] == "PENDING" and l[1]["observed_direction"] is None
+    assert labels[0]["status"] == "RESOLVED" and labels[0]["directional_hit"] is True
+    assert labels[0]["outcome_event_hash"] == db.history()[-1]["event_hash"]
+    assert labels[1]["status"] == "PENDING" and labels[1]["observed_direction"] is None
     assert f[0]["frames"]["H4"]["last_closed_at"] <= f[0]["as_of"]
     assert m["eligible_directional_labels"] == 1 and not m["training_authorized"]
     assert not m["profitability_verified"]
@@ -53,8 +53,8 @@ def test_later_conflict_not_mistaken_for_resolved_label(db):
     archive(db, "b", payload(NOW+1800))
     archive(db, "c", payload(NOW+2700, change_target=True))
     m, data = qrl.extract(db.path)
-    l = rows(data["labels.jsonl"])[0]
-    assert l["status"] == "CONFLICTING_OUTCOME" and not l["eligible_directional_label"]
+    labels = rows(data["labels.jsonl"])[0]
+    assert labels["status"] == "CONFLICTING_OUTCOME" and not labels["eligible_directional_label"]
     assert m["eligible_directional_labels"] == 0
 
 
