@@ -374,7 +374,14 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 12.9 | [Explainable Financial Intelligence](docs/AGENT_EXPLAINABLE_FINANCIAL_INTELLIGENCE.md) — local sensitivity, uncertainty traces and retained utility decomposition |
 | 12.10 | [Adaptive Intelligence Validation](docs/AGENT_ADAPTIVE_INTELLIGENCE_VALIDATION.md) — local adaptive research dossier and cross-report lineage |
 
-GTX 13 — Autonomous Portfolio & Capital Management is the proposed next cycle; no portfolio execution or capital authority is granted.
+### GTX 13 — Autonomous Portfolio & Capital Management (offline research)
+
+| Phase | Development |
+|---|---|
+| 13.1 | [Multi-Asset Intelligence](docs/AGENT_MULTI_ASSET_INTELLIGENCE.md) — pinned common observation and return matrix |
+| 13.2 | Dynamic Capital Allocation — proposed |
+
+No portfolio execution or capital authority is granted.
 
 ## Instalación
 
