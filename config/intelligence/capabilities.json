@@ -944,6 +944,24 @@
       ],
       "limitations": "Local scoped audit only; no test execution, CI attestation, full release identity, independent experimental reconstruction, production authorization or trading authority.",
       "validation": "Synthetic inventory, preservation reconstruction, pipeline verification, model/economics lineage, digest/authority/pin rejection and exclusive output tests."
+    },
+    {
+      "id": "advanced_market_regime",
+      "version": 1,
+      "description": "Causal M15/H1/H4 directional and volatility regime screen, unique-close training quartiles and gap-aware confirmation",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_advanced_market_regime.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified preserved evidence bundle and retained manifest digest",
+        "Original source and two-checkpoint regime request with retained exact-byte digest"
+      ],
+      "limitations": "Descriptive historical screen, not latent-state inference or calibrated prediction; no strategy selection, retraining, execution authority or source attestation.",
+      "validation": "Synthetic unique-close quartiles, degenerate references, persistence, shock, gap and unknown resets, preserved evidence and request binding tests."
     }
   ]
 }
