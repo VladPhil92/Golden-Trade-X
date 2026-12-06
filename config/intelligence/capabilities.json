@@ -600,6 +600,24 @@
       ],
       "limitations": "Historical scenario labels only; no fitting, economic labels, independent clock attestation, model promotion or execution authority.",
       "validation": "Synthetic partition chronology, frozen unresolved labels, conflict rejection, witness binding and exact export verification."
+    },
+    {
+      "id": "advanced_feature_engineering",
+      "version": 1,
+      "description": "Causal multitimeframe features with frozen training-only preprocessing and explicit missingness",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_advanced_feature_engineering.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified stable research journal copy",
+        "Original 10.3 source and chronological dataset request"
+      ],
+      "limitations": "Single instrument, historical scenario labels only, no predictive model fit, independent validation, strategy promotion or execution authority.",
+      "validation": "Synthetic origin binding, arithmetic, contiguous history, frozen preprocessing and exact artifact verification."
     }
   ]
 }
