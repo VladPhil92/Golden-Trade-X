@@ -18,9 +18,11 @@ Phase 6A. No double counting of hypothetical and realized costs.
 The timeline contains a five-second grid from first entry, all admitted
 entry and exit timestamps, and the final sample. If unresolved positions
 remain, sample to the end of the declared window. If the most recent
-quote is too old under the replay gap tolerance or any post-entry quote
-gap has occurred, the whole portfolio mark is unknown; no future quote,
-interpolation or stale valuation is used beyond that tolerance. Censored
+quote exceeds the independent mark-age limit or any post-entry quote
+gap exceeds the replay gap tolerance, the whole portfolio mark is unknown; no future quote,
+interpolation or stale valuation is used beyond the mark-age limit.
+Every admitted entry and resolved exit price is also reconciled with its
+exact quote and each resolved net R with the same cost formula. Censored
 positions remain reserved. Recovered quotes do not erase a post-entry
 gap. Unknown marks do not update the observed peak. Observed drawdown is
 only a lower-bound diagnostic of the sampled model path, not verified
@@ -29,7 +31,12 @@ may miss between-sample shocks or source outages.
 
 Inputs: same five files as Phase 6A plus equity.json containing an explicit
 integer review_drawdown_bps from 1 to 10000. Example for research only:
-{"review_drawdown_bps":100}. This is a design input, not a risk recommendation.
+{"review_drawdown_bps":100,"max_mark_age_seconds":5}. The optional mark-age
+limit defaults to the smaller of five seconds and replay gap tolerance;
+it must be a positive integer no larger than that tolerance. Existing
+one-field configurations remain accepted. This is a design input, not a
+risk recommendation. A complete closed result can coexist with unknown
+intermediate valuations. Version V2 records the effective mark-age limit.
 
     python scripts/agent_dynamic_equity.py --observations shadow.csv --ticks ticks.csv --policy policy.json --provenance provenance.json --limits portfolio-limits.json --equity equity.json --output equity-report.json
 

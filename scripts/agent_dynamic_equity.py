@@ -21,7 +21,8 @@ except ModuleNotFoundError:
     from agent_portfolio_risk import simulation, validate_limits, read, MAX_BYTES, MAX_OBSERVATIONS
     from strategy_shadow_replay import build_report, digest, parse_observations, parse_ticks, ReplayPolicy
 
-VERSION = "SAMPLED_LIQUIDATION_VALUE_V1"
+VERSION = "SAMPLED_LIQUIDATION_VALUE_V2"
+DEFAULT_MARK_AGE_SECONDS = 5
 STEP_MS = 5000
 MAX_SAMPLES = 250000
 MAX_TICKS = 2_000_000
@@ -48,11 +49,21 @@ def liquidation_r(o, entry, tick, p):
     return value
 
 
-def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_bps):
+def mark_age_seconds(p, value=None):
+    if value is None:
+        return min(DEFAULT_MARK_AGE_SECONDS, p.max_tick_gap_seconds)
+    if type(value) is not int or not 0 < value <= p.max_tick_gap_seconds:
+        raise ValueError("invalid mark age: must be a positive integer within replay gap tolerance")
+    return value
+
+
+def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_bps,
+                 max_mark_age_seconds=None):
     if type(threshold_bps) is not int or not 0 < threshold_bps <= 10000:
         raise ValueError("invalid diagnostic equity drawdown threshold")
     if p.window_end-p.window_start > MAX_WINDOW_SECONDS:
         raise ValueError("sampled window exceeds seven days")
+    mark_age_ms = mark_age_seconds(p, max_mark_age_seconds)*1000
     nominal = limits["risk_per_position_bps"]/100
     by_id = {o.identity: o for o in observations}
     rows = {tuple(r["identity"]): r for r in outcomes}
@@ -97,6 +108,24 @@ def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_
         if k == len(ts) or ts[k] != r["entry_ms"]:
             raise ValueError("entry tick not found")
         entry_indexes[i] = k
+        if o.direction not in (-1, 1):
+            raise ValueError("admitted position has no direction")
+        entry_tick = ticks[o.symbol][k]
+        slip = p.slippage_bps_per_side/10000
+        expected_entry = (entry_tick.ask if o.direction == 1 else entry_tick.bid)*(1+o.direction*slip)
+        if not math.isclose(r["entry"], expected_entry, rel_tol=1e-12, abs_tol=0):
+            raise ValueError("entry price reconciliation failed")
+        if r["exit_ms"] is not None:
+            j = bisect_left(ts, r["exit_ms"])
+            if j == len(ts) or ts[j] != r["exit_ms"] or j < k:
+                raise ValueError("exit tick not found")
+            exit_tick = ticks[o.symbol][j]
+            expected_exit = (exit_tick.bid if o.direction == 1 else exit_tick.ask)*(1-o.direction*slip)
+            if not math.isclose(r["exit"], expected_exit, rel_tol=1e-12, abs_tol=0):
+                raise ValueError("exit price reconciliation failed")
+            if not math.isclose(r["net_r"], liquidation_r(o, r["entry"], exit_tick, p),
+                                rel_tol=1e-12, abs_tol=1e-12):
+                raise ValueError("net R reconciliation failed")
     active = set()
     balance = peak = 100.0
     max_dd = 0.
@@ -110,6 +139,8 @@ def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_
         if any(i not in active for i in closing):
             raise ValueError("exit without active admission")
         balance += math.fsum(rows[i]["net_r"]*nominal for i in closing)
+        if not math.isfinite(balance):
+            raise ValueError("nonfinite closed balance")
         active.difference_update(closing)
         marks, issues = [], Counter()
         for i in sorted(active):
@@ -117,7 +148,7 @@ def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_
             ts, gaps = indexes[o.symbol]
             k = bisect_right(ts, stamp)-1
             initial = entry_indexes[i]
-            if k < initial or stamp-ts[k] > gap_ms:
+            if k < initial or stamp-ts[k] > mark_age_ms:
                 issues["MISSING_OR_STALE_QUOTE"] += 1
                 continue
             if gaps[k] != gaps[initial]:
@@ -133,6 +164,8 @@ def sampled_path(observations, ticks, outcomes, admission, p, limits, threshold_
                 raise ValueError("nonfinite reference index")
             peak = max(peak, equity)
             dd = (peak-equity)/peak*10000
+            if not math.isfinite(dd):
+                raise ValueError("nonfinite drawdown")
             max_dd = max(max_dd, dd)
             if first_breach is None and (dd >= threshold_bps or
                     math.isclose(dd, threshold_bps, rel_tol=0, abs_tol=1e-9)):
@@ -164,9 +197,13 @@ def equity_report(obs_raw, tick_raw, policy_raw, provenance_raw, limits_raw, equ
         raise ValueError("sampled window exceeds seven days")
     strict_json(provenance_raw.decode("utf-8"))
     equity = strict_json(equity_raw.decode("utf-8"))
-    if not isinstance(equity, dict) or set(equity) != {"review_drawdown_bps"}:
+    if not isinstance(equity, dict) or set(equity) not in (
+            {"review_drawdown_bps"}, {"review_drawdown_bps", "max_mark_age_seconds"}):
         raise ValueError("invalid equity review contract")
     threshold = equity["review_drawdown_bps"]
+    if "max_mark_age_seconds" in equity and equity["max_mark_age_seconds"] is None:
+        raise ValueError("invalid mark age")
+    max_age = mark_age_seconds(p, equity.get("max_mark_age_seconds"))
     if type(threshold) is not int or not 0 < threshold <= 10000:
         raise ValueError("invalid diagnostic equity drawdown threshold")
     observations, _ = parse_observations(obs_raw)
@@ -189,12 +226,13 @@ def equity_report(obs_raw, tick_raw, policy_raw, provenance_raw, limits_raw, equ
         raise ValueError("estimated replay work budget exceeded")
     replay = build_report(obs_raw, tick_raw, policy_raw, provenance_raw)
     admission = simulation(replay["outcomes"], limits)
-    path = sampled_path(observations, ticks, replay["outcomes"], admission, p, limits, threshold)
+    path = sampled_path(observations, ticks, replay["outcomes"], admission, p, limits, threshold, max_age)
     return {"schema": 1, "model": VERSION, "scope": "OFFLINE_SAMPLED_REFERENCE_INDEX_ONLY",
             "input_provenance": replay["provenance"], "input_provenance_sha256": replay["provenance_sha256"],
             "limits": limits, "limits_sha256": digest(limits_raw),
             "review_drawdown_bps": threshold, "equity_policy_sha256": digest(equity_raw),
-            "sampling_interval_ms": STEP_MS, "admission": admission, "path": path,
+            "sampling_interval_ms": STEP_MS, "max_mark_age_seconds": max_age,
+            "admission": admission, "path": path,
             "source_authentication_verified": False, "historical_clock_verified": False,
             "actual_account_equity_verified": False, "broker_margin_simulated": False,
             "intraday_extrema_verified": False, "equity_based_admission_enabled": False,

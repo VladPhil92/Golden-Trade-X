@@ -2,13 +2,13 @@
 import csv
 import io
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import pytest
 
 from scripts.agent_dynamic_equity import equity_report, liquidation_r, sampled_path
 from scripts.agent_portfolio_risk import simulation
-from scripts.strategy_shadow_replay import OBS_HEADER, STRATEGIES, Tick, digest, parse_observations, ReplayPolicy
+from scripts.strategy_shadow_replay import OBS_HEADER, STRATEGIES, Tick, digest, parse_observations, ReplayPolicy, replay
 
 LIMITS = dict(risk_per_position_bps=50, max_portfolio_risk_bps=100,
               max_symbol_risk_bps=50, max_concurrent_positions=3,
@@ -30,6 +30,8 @@ def inputs(mode="normal"):
             "XM-DEMO,BTCUSD,1807000,99,99.01"]
     if mode == "gap":
         rows.append("XM-DEMO,BTCUSD,1900000,103.5,103.51")
+    elif mode == "sparse":
+        rows.append("XM-DEMO,BTCUSD,1822000,103.5,103.51")
     elif mode != "censored":
         rows.append("XM-DEMO,BTCUSD,1812000,103.5,103.51")
     ticks = ("Server,Symbol,TimeMsc,Bid,Ask\n"+"\n".join(rows)+"\n").encode()
@@ -86,22 +88,53 @@ def test_cost_formula_long_and_short():
 def test_cross_symbol_asof_does_not_use_future_quote():
     o = next(o for o in parse_observations(inputs()[0])[0] if o.direction)
     b = replace(o, symbol="GOLD")
-    rows = []
-    for x, entry, exit_at in [(o, 1802000, 1812000), (b, 1803000, 1813000)]:
-        rows.append(dict(identity=list(x.identity), status="TARGET", entry_ms=entry,
-                         exit_ms=exit_at, entry=100, net_r=1))
     tick_data = {"BTCUSD": [Tick(1802000, 100, 100.01), Tick(1807000, 99, 99.01),
                             Tick(1812000, 103, 103.01)],
                  "GOLD": [Tick(1803000, 100, 100.01), Tick(1808000, 110, 110.01),
                           Tick(1813000, 110, 110.01)]}
+    rows = []
+    for x in (o, b):
+        seq = tick_data[x.symbol]
+        rows.append({"identity": list(x.identity), **asdict(replay(x, seq, [q.time_ms for q in seq], P))})
     admission = simulation(rows, LIMITS)
     path = sampled_path([o, b], tick_data, rows, admission, P, LIMITS, 20)
     s = next(x for x in path["samples"] if x["time_msc"] == 1807000)
-    expected = 100+.5*(liquidation_r(o, 100, tick_data["BTCUSD"][1], P)
-                        +liquidation_r(b, 100, tick_data["GOLD"][0], P))
+    expected = 100+.5*(liquidation_r(o, rows[0]["entry"], tick_data["BTCUSD"][1], P)
+                        +liquidation_r(b, rows[1]["entry"], tick_data["GOLD"][0], P))
     assert s["liquidation_value_index"] == pytest.approx(expected)
 
 
 def test_invalid_review_threshold():
     with pytest.raises(ValueError, match="threshold"):
         equity_report(*inputs()[:-1], b'{"review_drawdown_bps":true}')
+
+
+def test_mark_freshness_independent_of_replay_gap():
+    args = inputs("sparse")
+    report = equity_report(*args)
+    assert report["admission"]["closed"] == 1
+    assert report["max_mark_age_seconds"] == 5
+    assert report["path"]["unknown_samples"] > 0
+    assert not report["path"]["sampled_path_complete"]
+    assert report["path"]["final_reference_index"] > 100
+    relaxed = equity_report(*args[:-1], b'{"review_drawdown_bps":20,"max_mark_age_seconds":30}')
+    assert relaxed["path"]["sampled_path_complete"]
+    assert relaxed["admission"] == report["admission"]
+
+
+@pytest.mark.parametrize("value", [True, None, 0, 61, 1.5])
+def test_invalid_mark_age(value):
+    policy = json.dumps({"review_drawdown_bps": 20, "max_mark_age_seconds": value}).encode()
+    with pytest.raises(ValueError, match="mark age"):
+        equity_report(*inputs()[:-1], policy)
+
+
+@pytest.mark.parametrize("field", ["entry", "exit", "net_r"])
+def test_individual_outcome_reconciliation(field):
+    o = next(o for o in parse_observations(inputs()[0])[0] if o.direction)
+    seq = [Tick(1802000, 100, 100.01), Tick(1812000, 103.5, 103.51)]
+    row = {"identity": list(o.identity), **asdict(replay(o, seq, [q.time_ms for q in seq], P))}
+    row[field] += .1
+    rows = [row]
+    with pytest.raises(ValueError, match="reconciliation failed"):
+        sampled_path([o], {"BTCUSD": seq}, rows, simulation(rows, LIMITS), P, LIMITS, 20)
