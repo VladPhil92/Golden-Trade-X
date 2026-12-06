@@ -112,7 +112,7 @@ def evidence_report(journal: Journal, checkpoint=None):
         h = o["hypothesis"]
         expected = 1 if h == "CONTINUATION_UP" else -1 if h == "CONTINUATION_DOWN" else 0
         row = {k: o[k] for k in ("event_id", "event_hash", "symbol", "server", "as_of",
-                                  "archived_at", "hypothesis", "regimes")}
+                                  "archived_at", "offset", "hypothesis", "regimes")}
         row.update(target_start=start, target_end=end, expected_direction=expected or None,
                    status="PENDING", observed_direction=None, outcome_event_id=None,
                    outcome_available_at=None, target_bar_return=None, directional_hit=None)
@@ -135,17 +135,17 @@ def evidence_report(journal: Journal, checkpoint=None):
                 direction = (change > 0) - (change < 0)
                 row.update(status="RESOLVED" if direction else "FLAT_OUTCOME",
                            observed_direction=direction, outcome_event_id=later["event_id"],
-                           outcome_available_at=b["received_at"], target_bar_return=change,
+                           outcome_available_at=later["archived_at"], target_bar_return=change,
                            directional_hit=(direction == expected) if direction else None)
         rows.append(row)
     groups = defaultdict(list)
     for row in rows:
-        groups[(row["server"], row["symbol"], row["hypothesis"])].append(row)
+        groups[(row["server"], row["symbol"], row["offset"], row["hypothesis"])].append(row)
     metrics = []
-    for (server, symbol, hypothesis), group in sorted(groups.items()):
+    for (server, symbol, offset, hypothesis), group in sorted(groups.items()):
         resolved = [r for r in group if r["status"] == "RESOLVED"]
         hits = sum(r["directional_hit"] for r in resolved)
-        metrics.append({"server": server, "symbol": symbol, "hypothesis": hypothesis,
+        metrics.append({"server": server, "symbol": symbol, "server_offset_seconds": offset, "hypothesis": hypothesis,
                         "observations": len(group), "resolved_nonflat": len(resolved),
                         "hits": hits, "directional_accuracy_descriptive": hits/len(resolved) if resolved else None,
                         "sample_sufficient_for_calibration": False})
