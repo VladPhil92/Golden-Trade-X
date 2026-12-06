@@ -1,0 +1,346 @@
+{
+  "schema": 1,
+  "capabilities": [
+    {
+      "id": "perception",
+      "version": 1,
+      "description": "Market observation and descriptive multi-timeframe state",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_perception.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Normalized closed-bar market inputs"
+      ],
+      "limitations": "Source identity and forecast calibration are not independently verified.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "capture",
+      "version": 1,
+      "description": "MT5 candle/tick collection, session scheduling and read-only margin diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_broker_ticks.py",
+        "scripts/agent_capture_session.py",
+        "scripts/agent_margin_contract.py",
+        "scripts/agent_mt5_capture.py"
+      ],
+      "requires": [],
+      "packages": [
+        "MetaTrader5"
+      ],
+      "inputs": [
+        "Owner-pinned DEMO terminal and explicit read-only session"
+      ],
+      "limitations": "Windows only; writes capture artifacts; never start from registry.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "memory",
+      "version": 1,
+      "description": "Research journal and lifecycle state",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_control.py",
+        "scripts/agent_memory.py",
+        "scripts/agent_runtime.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified SQLite journal and owner policy"
+      ],
+      "limitations": "Some operations mutate a dedicated research journal; no implicit writes.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "semantic",
+      "version": 1,
+      "description": "Semantic memory and evidence extraction",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_evidence_explanations.py",
+        "scripts/agent_evidence_extraction.py",
+        "scripts/agent_semantic_memory.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified copy of the research journal"
+      ],
+      "limitations": "Descriptive labels are not executable returns.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "cognition",
+      "version": 1,
+      "description": "Scenario distribution and research scoring",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_cognition.py"
+      ],
+      "requires": [
+        "perception"
+      ],
+      "packages": [],
+      "inputs": [
+        "Event-time facts and explicit scenario inputs"
+      ],
+      "limitations": "Supplied probabilities are not independently calibrated.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "historical",
+      "version": 1,
+      "description": "Historical market evidence and contextual correlation",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_correlation_intelligence.py",
+        "scripts/agent_historical_market.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Provenance-checked historical inputs"
+      ],
+      "limitations": "Context is not proof of causality or source authenticity.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "comparative",
+      "version": 1,
+      "description": "Matched replay and cost-aware strategy comparison",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_comparative_backtesting.py",
+        "scripts/agent_cost_resilience.py",
+        "scripts/agent_strategy_comparison.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original shadow observations and executable-side quote ticks"
+      ],
+      "limitations": "Exploratory replays are not official OOS or actual fills.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "learning",
+      "version": 1,
+      "description": "Frozen learning, drift and performance diagnostics",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_frozen_learning.py",
+        "scripts/agent_performance_intelligence.py",
+        "scripts/agent_predictive_drift.py",
+        "scripts/agent_regime_adaptation.py"
+      ],
+      "requires": [
+        "semantic"
+      ],
+      "packages": [],
+      "inputs": [
+        "Pinned chronological evidence and frozen artifacts"
+      ],
+      "limitations": "No automatic fitting on holdout or promotion.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "optimization",
+      "version": 1,
+      "description": "Bayesian shadow policy optimization",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_bayesian_optimization.py"
+      ],
+      "requires": [
+        "comparative"
+      ],
+      "packages": [
+        "numpy",
+        "scikit-learn"
+      ],
+      "inputs": [
+        "Separated training and holdout input packages"
+      ],
+      "limitations": "Bounded research only; no preset mutation or promotion.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "quantitative",
+      "version": 1,
+      "description": "Statistical validation, ensemble and integrated evaluation",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_evaluation_registration.py",
+        "scripts/agent_integrated_evaluation.py",
+        "scripts/agent_statistical_validation.py",
+        "scripts/agent_strategy_ensemble.py"
+      ],
+      "requires": [
+        "comparative"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original replay inputs and frozen evaluation plans"
+      ],
+      "limitations": "Descriptive results do not certify an edge.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "stress",
+      "version": 1,
+      "description": "Adversarial quote and capital stress research",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_adversarial_market.py",
+        "scripts/agent_capital_stress.py",
+        "scripts/agent_joint_adversarial_capital.py",
+        "scripts/agent_joint_capital_stress.py"
+      ],
+      "requires": [
+        "comparative"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original replay inputs and explicit stress scenarios"
+      ],
+      "limitations": "Scenario probabilities and real losses are not established.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "capital",
+      "version": 1,
+      "description": "Portfolio risk, allocation and financial simulation",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capital_efficiency.py",
+        "scripts/agent_dynamic_equity.py",
+        "scripts/agent_financial_reporting.py",
+        "scripts/agent_portfolio_allocation.py",
+        "scripts/agent_portfolio_risk.py"
+      ],
+      "requires": [
+        "comparative"
+      ],
+      "packages": [],
+      "inputs": [
+        "Explicit nominal risk limits and simulation inputs"
+      ],
+      "limitations": "No actual account equity, margin or realized P&L inferred.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "execution_rehearsal",
+      "version": 1,
+      "description": "Risk reservation, order reconciliation and simulated execution",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_demo_preflight.py",
+        "scripts/agent_execution_state.py",
+        "scripts/agent_order_reconciliation.py",
+        "scripts/agent_risk_reservation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Dedicated rehearsal ledger and explicit operator evidence"
+      ],
+      "limitations": "Not a broker execution bridge; some commands mutate rehearsal state.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "operations",
+      "version": 1,
+      "description": "System health, backup and incident supervision",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_backup_integrity.py",
+        "scripts/agent_incident_intelligence.py",
+        "scripts/agent_operational_supervisor.py",
+        "scripts/agent_system_health.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified journal copy and explicit local host inputs"
+      ],
+      "limitations": "Host probes and backup operations are operator-run; no automatic recovery.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "interface",
+      "version": 1,
+      "description": "Integrated reports, dialogue and desktop interface",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_command_center.py",
+        "scripts/agent_contextual_dialogue.py",
+        "scripts/agent_conversational_query.py",
+        "scripts/agent_desktop.py",
+        "scripts/agent_intelligence_core.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified evidence and explicit operator query"
+      ],
+      "limitations": "Deterministic reporting, not an LLM or automatic dispatcher.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "registry",
+      "version": 1,
+      "description": "Capability contract, registry and audit infrastructure",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capability_audit.py",
+        "scripts/agent_capability_contracts.py",
+        "scripts/agent_capability_registry.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Trusted repository checkout and explicit policy"
+      ],
+      "limitations": "Metadata planning only; no runtime permission or dispatch.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    },
+    {
+      "id": "official_context",
+      "version": 1,
+      "description": "Bounded public official RSS context capture",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_official_context.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Explicit operator request and approved public source allowlist"
+      ],
+      "limitations": "Network retrieval is operator-run; no automatic schedule, numeric releases or sentiment inference.",
+      "validation": "Source inventory and synthetic contract checks; market validity not established."
+    }
+  ]
+}

@@ -306,6 +306,16 @@ Use original provenance-checked offline inputs. Synthetic CI verifies software
 contracts, not economic viability; official OOS and forward DEMO evidence remain
 separate gates. No changes to the running local capture are required.
 
+## Integrated Financial Intelligence (GTX 9)
+
+| Phase | Capability |
+|---|---|
+| 9.1 | [Skills & Capability Registry](docs/AGENT_CAPABILITY_REGISTRY.md) — metadata inventory and prerequisite planning only |
+| 9.2 | Evidence Gateway — proposed |
+| 9.3 | Intelligence Orchestrator — proposed |
+
+The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
+
 ## Instalación
 
 1. MetaTrader 5 → **Archivo → Abrir carpeta de datos**.

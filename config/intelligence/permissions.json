@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "allowed_planning": [
+    "capital",
+    "cognition",
+    "comparative",
+    "historical",
+    "learning",
+    "optimization",
+    "perception",
+    "quantitative",
+    "semantic",
+    "stress"
+  ],
+  "order_execution": false,
+  "broker_access": false,
+  "journal_mutation": false,
+  "model_promotion": false,
+  "resource_acquisition": false
+}
