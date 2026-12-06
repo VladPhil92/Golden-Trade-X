@@ -149,3 +149,22 @@ def test_invalid_quote_geometry():
     with pytest.raises(ValueError, match="aligned"):
         run(m)
     assert not m.calls
+
+
+def test_different_symbol_contract_rejected():
+    m = FakeMT5()
+    frozen = json.loads(FROZEN)
+    frozen["symbol"] = "GOLD"
+    with pytest.raises(ValueError, match="symbol differs"):
+        run(m, frozen_raw=json.dumps(frozen).encode())
+    assert not m.calls
+
+
+def test_quote_ages_during_calculations():
+    m = FakeMT5()
+    calls = iter([NOW, NOW, NOW+6, NOW+6])
+    def clock():
+        return next(calls)
+    # The after quote is stale despite the initial quote being fresh.
+    with pytest.raises(ValueError, match="quote stale"):
+        run(m, clock=clock)

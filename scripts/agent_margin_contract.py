@@ -124,6 +124,8 @@ def compare_frozen(raw, context):
     frozen = validate_execution_environment(obj)
     if frozen["approved"] is not True or frozen["symbol_contract"] is None:
         raise ValueError("approved environment with symbol contract required")
+    if frozen["symbol"] != context["symbol"]:
+        raise ValueError("frozen environment symbol differs from requested instrument")
     pairs = {k: (frozen[k], context[k]) for k in ("account_company", "account_server",
                                                "symbol", "leverage")}
     pairs["mt5_build"] = (frozen["mt5_build"], str(context["terminal_build"]))
@@ -160,6 +162,7 @@ def diagnose(mt5, *, server, login, symbol, volume, adverse_ticks, offset,
         raise ValueError("volume not aligned to broker step")
     frozen = compare_frozen(frozen_raw, context)
     q = quote(mt5, symbol, offset, clock)
+    verify_terminal(mt5, server, login)
     if q["host_utc"] < before["host_utc"]:
         raise ValueError("host clock regressed")
     tick_size = Decimal(str(spec["trade_tick_size"]))
@@ -195,7 +198,7 @@ def diagnose(mt5, *, server, login, symbol, volume, adverse_ticks, offset,
     timeline = [before["host_utc"], q["host_utc"], q_after["host_utc"], after["host_utc"]]
     if timeline != sorted(timeline) or timeline[-1]-timeline[0] > MAX_DURATION:
         raise ValueError("diagnostic clock regression or duration exceeded")
-    if q_after["raw_time_msc"] < q["raw_time_msc"]:
+    if q_after["raw_time_msc"] < q["raw_time_msc"] or after["raw_tick_time"] < before["raw_tick_time"]:
         raise ValueError("quote clock regressed")
     if timeline[-1]-q["corrected_time_candidate_msc"]//1000 > MAX_AGE:
         raise ValueError("reference quote aged during calculation")

@@ -11,7 +11,8 @@ Compare observed server, company, currency, leverage, build and the existing
 approved symbol contract with an explicitly supplied frozen environment.
 The repository's approved BTCUSD file refers to XMGlobal-MT5 2 / build
 6204, not the observed local XMGlobal-MT5 6 / build 6230. A mismatch is
-reported, never repaired by changing the approved file. Even matching fields
+reported, never repaired by changing the approved file. A different symbol
+in the frozen file is rejected outright. Even matching fields
 do not establish official attestation or order permission.
 
 Read contract size, tick size/value, profit/loss tick values, volume bounds,
@@ -21,8 +22,9 @@ volume and quote increments without rounding the requested size. Check
 explicit DEMO server/login and disabled Python trading before and after
 reads/calculations; reject changed static context. Fresh reference and
 instrument quotes are required, with explicit raw server offset. Instrument
-quote age <=5 whole seconds before and after, reference quote must remain
-fresh at report completion. Host clock is sampled in whole seconds; this
+quote age <=5 whole seconds before and after; the initial instrument quote
+must remain within that age at report completion. Clock-reference quotes
+use the inherited 60-second bound. Host clock is sampled in whole seconds; this
 is a diagnostic, not an atomic broker snapshot. Current offset is not
 historical clock attestation.
 
