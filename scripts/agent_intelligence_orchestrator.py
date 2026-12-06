@@ -10,6 +10,7 @@ from pathlib import Path
 from scripts import agent_capability_registry as registry
 from scripts import agent_capability_contracts as contracts
 from scripts import agent_evidence_gateway as gateway
+from scripts import agent_dynamic_world as dynamic
 from scripts.agent_cognition import MarketFact, PayoffScenario, ResearchCandidate, rank_candidates
 
 MODEL = "GTX_INTELLIGENCE_ORCHESTRATOR_V1"
@@ -135,7 +136,9 @@ def cognition(evidence, rows):
                             "Ranking is within each symbol; no order or strategy selection."]}
 
 
-def run(db, request_raw, assumptions_raw=None):
+def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False):
+    if type(dynamic_world) is not bool:
+        raise ValueError("explicit dynamic world switch required")
     root = registry.ROOT
     catalog_raw = registry.read_config(root / registry.REGISTRY_PATH)
     policy_raw = registry.read_config(root / registry.PERMISSIONS_PATH)
@@ -143,6 +146,9 @@ def run(db, request_raw, assumptions_raw=None):
     rows = None if assumptions_raw is None else assumptions(assumptions_raw, req["symbols"])
     targets = ["perception"] if rows is None else ["cognition"]
     expected = ["perception"] if rows is None else ["perception", "cognition"]
+    if dynamic_world:
+        targets.append("dynamic_world")
+        expected.append("dynamic_world")
     plan = registry.report(root, catalog_raw, policy_raw, targets)
     require_denied(plan)
     if (plan["plan"]["status"] != "METADATA_PLAN_AVAILABLE"
@@ -153,14 +159,24 @@ def run(db, request_raw, assumptions_raw=None):
     if any(not inventory[key]["inventory_ready"] for key in stage_keys):
         raise ValueError("static adapter source inventory not ready")
     fingerprints = {key: inventory[key]["modules"] for key in stage_keys}
-    evidence = gateway.build(db, request_raw)
+    if dynamic_world:
+        evidence, bundle = gateway.build_with_perception(db, request_raw)
+    else:
+        evidence = gateway.build(db, request_raw)
     require_denied(evidence)
     if evidence["status"] != "PINNED_MARKET_EVIDENCE_AVAILABLE":
         raise ValueError("gateway evidence unavailable")
     stages = [{"stage": "perception", "result": perception(evidence)}]
     if rows is not None:
         stages.append({"stage": "cognition", "result": cognition(evidence, rows)})
-    # Both adapters are fixed call sites; no imported names are supplied by JSON.
+    if dynamic_world:
+        state = dynamic.from_verified_bundle(evidence, bundle)
+        if (state["status"] != "DESCRIPTIVE_ONLY"
+                or state["evidence_sha256"] != evidence["evidence_sha256"]):
+            raise ValueError("unexpected dynamic world result")
+        gateway.require_no_authority(state)
+        stages.append({"stage": "dynamic_world", "result": state})
+    # All adapters are fixed call sites; no imported names are supplied by JSON.
     trace = [{"stage": s["stage"], "result_sha256": sha(encoded(s["result"]))} for s in stages]
     result = {"schema": 1, "model": MODEL, "status": "OFFLINE_RESEARCH_CYCLE_COMPLETE",
               "checkpoint": evidence["checkpoint"], "decision_at_utc": evidence["decision_at_utc"],
@@ -193,6 +209,7 @@ def main():
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--assumptions", type=Path)
+    parser.add_argument("--dynamic-world", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -200,7 +217,7 @@ def main():
             raise ValueError("new JSON output required")
         raw = read(args.request, gateway.MAX_REQUEST_BYTES)
         supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
-        result = run(args.db, raw, supplied)
+        result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world)
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": MODEL, "status": result["status"],
