@@ -618,6 +618,28 @@
       ],
       "limitations": "Single instrument, historical scenario labels only, no predictive model fit, independent validation, strategy promotion or execution authority.",
       "validation": "Synthetic origin binding, arithmetic, contiguous history, frozen preprocessing and exact artifact verification."
+    },
+    {
+      "id": "machine_learning_benchmark",
+      "version": 1,
+      "description": "Fixed chronological multiclass and binary probability benchmarks with common evaluation samples",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_ml_benchmark.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Stable verified journal copy",
+        "Original 10.3 chronological dataset request"
+      ],
+      "limitations": "Historical price-path labels only; fixed hyperparameters, no selection, persisted model, independent prospective validation, economic edge or execution authority.",
+      "validation": "Synthetic all-family fit, common samples, label isolation, probability scoring and insufficient evidence tests."
     }
   ]
 }
