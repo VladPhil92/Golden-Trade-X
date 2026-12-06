@@ -180,3 +180,41 @@ def test_hash_corruption_fails_closed(db):
         status(db)
     with pytest.raises(ValueError, match="hash mismatch"):
         reserve(db, "b")
+
+
+def test_concurrent_retries_commit_only_once(db):
+    barrier = Barrier(4)
+    def compete(_):
+        barrier.wait(timeout=10)
+        return reserve(db, "same")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(compete, range(4)))
+    assert sum(not r["idempotent"] for r in results) == 1
+    assert all(r["recorded_event"] == results[0]["recorded_event"] for r in results)
+    assert status(db)["checkpoint"]["seq"] == 2
+
+
+def test_rejected_identity_cannot_be_reused_after_capacity_freed(db):
+    reserve(db, "a")
+    reserve(db, "b")
+    action(db, "CANCEL_HELD", "a")
+    assert reserve(db, "b")["recorded_event"]["output"]["reason"] == "SYMBOL_RISK_LIMIT"
+    with pytest.raises(ValueError, match="already consumed"):
+        reserve(db, "b", event_id="new-b")
+    assert status(db)["usage"]["reserved_bps"] == 0
+
+
+def test_semantic_replay_rejects_validly_hashed_inconsistent_event(db):
+    reserve(db, "a")
+    journal = Journal(db)
+    def inconsistent(config, previous):
+        # Hash-chain integrity alone is insufficient.
+        return dict(previous, usage={"active_count": 0, "reserved_bps": 0,
+                                     "by_symbol_bps": {}})
+    journal.transact("bad", "CYCLE", NOW+1,
+                     {"operation": "MARK_UNCERTAIN", "reservation_id": "a"}, inconsistent)
+    assert len(journal.history()) == 3
+    with pytest.raises(ValueError, match="semantic replay mismatch"):
+        status(db)
+    with pytest.raises(ValueError, match="semantic replay mismatch"):
+        reserve(db, "b")

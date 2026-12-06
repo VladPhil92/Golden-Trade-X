@@ -43,6 +43,9 @@ Crash before commit rolls back; after commit, retry retrieves the existing
 event. Lock timeouts fail without authorization. Use one local filesystem
 with reliable SQLite locking, not a shared/network/sync directory.
 Concurrent tests use independent connections in threads, not broker calls.
+All writers must use this module; the generic Journal interface and direct
+SQL writes are outside the cooperating-writer contract. Scope IDs and symbol
+keys are research labels, not authenticated account or instrument identities.
 
 Example config (hypothetical limits, not trading advice):
 ```json

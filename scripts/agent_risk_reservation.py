@@ -86,7 +86,9 @@ def request_contract(req):
 
 def previous_snapshot(config, previous):
     limits = validate_config(config)
-    if previous.get("reason") == "INITIALIZED_RESEARCH_ONLY":
+    if previous == {"state": "RESEARCH", "action": "NO_TRADE",
+                    "reason": "INITIALIZED_RESEARCH_ONLY",
+                    "new_order_authorized": False, "resource_acquisition_authorized": False}:
         return {}, False
     if (previous.get("model") != VERSION or previous.get("scope_id") != config["scope_id"]
             or type(previous.get("halted")) is not bool
