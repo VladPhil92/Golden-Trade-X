@@ -371,7 +371,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 12.6 | [Controlled Incremental Learning](docs/AGENT_CONTROLLED_INCREMENTAL_LEARNING.md) — additive conditional counts and frozen retention/final comparison |
 | 12.7 | [Experimental Meta-Learning](docs/AGENT_EXPERIMENTAL_META_LEARNING.md) — episodic learning-rule selection and frozen final comparison |
 | 12.8 | [Uncertainty Intelligence](docs/AGENT_UNCERTAINTY_INTELLIGENCE.md) — entropy, model disagreement, empirical sets and selective error review |
-| 12.9 | Explainable Financial Intelligence — proposed |
+| 12.9 | [Explainable Financial Intelligence](docs/AGENT_EXPLAINABLE_FINANCIAL_INTELLIGENCE.md) — local sensitivity, uncertainty traces and retained utility decomposition |
+| 12.10 | Adaptive Intelligence Validation — proposed |
 
 ## Instalación
 
