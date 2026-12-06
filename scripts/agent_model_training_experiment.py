@@ -77,7 +77,8 @@ def compare_with_diagnostics(train,validation,final):
             "environment":{"python":platform.python_version(),
                            **{p:version(p) for p in ("numpy","scikit-learn","xgboost")}}}
 
-    return body,{"reference_predictions":predicted[chosen],"monitor_predictions":final_predictions[chosen]}
+    return body,{"reference_predictions":predicted[chosen],"monitor_predictions":final_predictions[chosen],
+                 "frozen_baseline":baseline,"fitted_candidates":fitted}
 
 
 def compare(train,validation,final):
