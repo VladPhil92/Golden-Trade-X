@@ -815,6 +815,28 @@
       ],
       "limitations": "Host-specific descriptive measurements; no native memory, whole-process RSS, hard timeout, hardware normalization, scalability extrapolation or trading authority.",
       "validation": "Synthetic replay equivalence, work bounds, repeat digests, preserved research stage measurements, blocked audit and trace cleanup tests."
+    },
+    {
+      "id": "model_training_experiment",
+      "version": 1,
+      "description": "Preserved-evidence three-window model training and validation-only candidate selection with final prediction and outcome witness ledger",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_model_training_experiment.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Verified preservation bundle and retained manifest digest",
+        "Original three-checkpoint dataset request and retained exact-byte request digest"
+      ],
+      "limitations": "Retrospective complete-case experiment; no persisted deployment model, independent preregistration attestation, economic validation, promotion or trading authority.",
+      "validation": "Synthetic actual fits, final-label isolation, origin/time separation, insufficient evidence, source/digest binding and exclusive output."
     }
   ]
 }
