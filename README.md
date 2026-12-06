@@ -342,6 +342,13 @@ The registry never executes modules or grants trading permission. Existing local
 
 Audit stable copies after capture; software validation is not proof of economic viability.
 
+## Empirical Integration & Operational Engineering (GTX 11)
+
+| Phase | Capability |
+|---|---|
+| 11.1 | [Capture Recovery & Evidence Preservation](docs/AGENT_CAPTURE_EVIDENCE_PRESERVATION.md) — verified snapshot and reproducible empirical handoff |
+| 11.2 | Unified Empirical Research Pipeline — proposed |
+
 ## Instalación
 
 1. MetaTrader 5 → **Archivo → Abrir carpeta de datos**.
