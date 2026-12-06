@@ -158,8 +158,11 @@ def answer(report, question, *, events=None, event_id=None, symbol=None):
             raise ValueError("explicit event and symbol required")
         if cp != {"seq": events[-1]["seq"], "event_hash": events[-1]["event_hash"]}:
             raise ValueError("explanation checkpoint mismatch")
+        symbol = conversation.checked_symbol(symbol)
         value = explanations.explain_from_verified_events(events, event_id, symbol, report["observed_at_utc"])
         deny_authority(value)
+        if value["research_checkpoint"] != cp:
+            raise ValueError("explanation checkpoint mismatch")
         return dict(result, status=value["status"], answer=value["answer"], evidence=value)
     if event_id is not None:
         raise ValueError("event id is supported only for explanation")

@@ -29,6 +29,6 @@ Optional finance flags are all required together: --financial-observations,
 --financial-ticks, --financial-policy, --financial-provenance,
 --financial-limits, --financial-equity. Exclusive output.
 Use verified copies after the active capture ends. No new dependencies.
-Nine synthetic integration tests. Review dependency PRs #139/#140 before
+Eleven synthetic integration tests. Review dependency PRs #139/#140 before
 integrating this branch. Next: desktop application with explicit read-only
 workflows and no implicit live connection.

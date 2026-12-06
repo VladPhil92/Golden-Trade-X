@@ -126,3 +126,20 @@ def test_unrecognized_question_is_not_execution(db):
 def test_query_filter_requires_question(db):
     with pytest.raises(ValueError, match="question required"):
         build(db, symbol="BTCUSD")
+
+
+def test_explanation_uses_same_checkpoint_and_explicit_symbol(db):
+    r = build(db, question="explica hipotesis", event_id="missing", symbol="btcusd")
+    assert r["query"]["status"] == "INSUFFICIENT_EVIDENCE"
+    assert r["query"]["evidence"]["symbol"] == "BTCUSD"
+    assert r["query"]["evidence"]["research_checkpoint"] == r["research_checkpoint"]
+
+
+def test_authorization_in_component_is_rejected(db, monkeypatch):
+    def prohibited(*args):
+        return {"new_order_authorized": True, "resource_acquisition_authorized": False}
+    monkeypatch.setattr(core.performance, "from_verified_events", prohibited)
+    r = build(db)
+    assert r["performance"]["status"] == "UNVERIFIED"
+    assert r["status"] == "STOP_AND_REVIEW"
+    assert not r["new_order_authorized"]
