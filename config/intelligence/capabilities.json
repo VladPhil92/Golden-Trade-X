@@ -1099,6 +1099,29 @@
       ],
       "limitations": "Historical descriptive uncertainty proxies and empirical sets without coverage guarantee; no identified epistemic decomposition, economic abstention validation, automatic policy or trading authority.",
       "validation": "Synthetic entropy and disagreement, reference quantiles, sparse support, unresolved origins, frozen fit parity, label isolation, retained digest and exclusive output tests."
+    },
+    {
+      "id": "explainable_financial_intelligence",
+      "version": 1,
+      "description": "Bounded local raw-feature replacement sensitivity, reconstructed uncertainty and exact retained economic utility decomposition",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_explainable_financial_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Verified preservation bundle, original dataset request and retained digests",
+        "Retained explanation request binding original experiment and up to eight monitor origin IDs",
+        "Optional original economic report with exact byte digest"
+      ],
+      "limitations": "Local hybrid-input sensitivity, not causal attribution or SHAP; economic decision reconstruction from retained payoff table only, no independent replay, live decisions or trading authority.",
+      "validation": "Six synthetic cases covering raw-field sensitivity, donor selection, utility decomposition, retained report lineage, origin bounds, insufficient evidence and exclusive output."
     }
   ]
 }
