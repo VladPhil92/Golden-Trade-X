@@ -120,3 +120,12 @@ def test_integrated_replay_and_provenance():
     assert not result["scenario_probabilities_estimated"]
     with pytest.raises(ValueError, match="digest mismatch"):
         stress_report(args[0], args[1]+b"\n", *args[2:])
+
+
+def test_no_closed_exposure_is_not_resilience_evidence():
+    r = row(entry=None, exit_at=None, net=None, status="NOT_ELIGIBLE")
+    result = compare_scenarios(reports([r]), LIMITS, STRESS)
+    assert result["status"] == "NO_CLOSED_EXPOSURE"
+    assert not result["any_closed_exposure"]
+    assert result["lowest_final_reference_balance_index"] is None
+    assert result["all_final_indices_available"]

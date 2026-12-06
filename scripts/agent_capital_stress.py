@@ -108,10 +108,11 @@ def compare_scenarios(reports, limits, stress):
                       "scenario_only_admissions": len(ids-baseline_ids),
                       "final_index_delta_vs_base": delta, "simulation": sim})
     complete = all(c["simulation"]["final_reference_balance_index"] is not None for c in cases)
-    worst = min((c["simulation"]["final_reference_balance_index"] for c in cases),
-                default=None) if complete else None
-    return {"status": "DESCRIPTIVE_COMPLETE_CLOSED_STRESS" if complete
-            else "INCOMPLETE_CENSORED_STRESS",
+    has_closed = any(c["simulation"]["closed"] > 0 for c in cases)
+    worst = min(c["simulation"]["final_reference_balance_index"] for c in cases) if complete and has_closed else None
+    status = ("INCOMPLETE_CENSORED_STRESS" if not complete else
+              "DESCRIPTIVE_COMPLETE_CLOSED_STRESS" if has_closed else "NO_CLOSED_EXPOSURE")
+    return {"status": status, "any_closed_exposure": has_closed,
             "all_final_indices_available": complete,
             "lowest_final_reference_balance_index": worst,
             "largest_observed_closed_drawdown_bps": max(

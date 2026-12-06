@@ -30,7 +30,9 @@ scenario-only and actually admitted penalized opportunities. Differences
 are whole-policy simulation comparisons, not paired trade-return estimates.
 Unknown exits retain risk reservations. If any admitted position is censored,
 the worst final index across scenarios is not reported. Maximum observed
-closed drawdown is a partial metric, not marked-to-market risk.
+closed drawdown is a partial metric, not marked-to-market risk. If no scenario
+has any resolved admitted position, the status is NO_CLOSED_EXPOSURE and no
+worst final index is reported as evidence of resilience.
 
 ## Operation
 
