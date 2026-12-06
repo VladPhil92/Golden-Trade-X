@@ -382,7 +382,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 13.2 | [Dynamic Capital Allocation](docs/AGENT_DYNAMIC_CAPITAL_ALLOCATION.md) — causal rolling capped risk weights and matched price-return comparison |
 | 13.3 | [Advanced Position Sizing](docs/AGENT_ADVANCED_POSITION_SIZING.md) — synthetic integer volumes and shared stressed risk budgets |
 | 13.4 | [Leverage & Margin Intelligence](docs/AGENT_LEVERAGE_MARGIN_INTELLIGENCE.md) — synthetic collateral and effective leverage stress review |
-| 13.5 | Portfolio Correlation Intelligence — proposed |
+| 13.5 | [Portfolio Correlation Intelligence](docs/AGENT_PORTFOLIO_CORRELATION_INTELLIGENCE.md) — common covariance, causal risk contributions and dependence shifts |
+| 13.6 | Tail Risk Management — proposed |
 
 No portfolio execution or capital authority is granted.
 
