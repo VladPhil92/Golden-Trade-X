@@ -114,3 +114,104 @@ def test_shutdown_read_only_history(journal):
     assert report["unique_observations"] == 1
     assert not report["new_order_authorized"]
     assert len(journal.history()) == 3
+
+
+def test_performance_pinned_and_resolved(journal, monkeypatch):
+    from scripts.agent_performance_intelligence import report
+    archive(journal, "a", payload(NOW))
+    archive(journal, "b", payload(NOW+900))
+    archive(journal, "c", payload(NOW+1800))
+    before = journal.history()
+    original = Journal.history
+    reads = []
+    def count_reads(self, *args, **kwargs):
+        reads.append(1)
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(Journal, "history", count_reads)
+    r = report(journal.path, NOW+1800)
+    assert reads == [1]
+    m = r["directional"]["segments"][0]["overall"]
+    assert m["resolved_nonflat"] == 1 and m["hits"] == 1
+    assert m["confusion_matrix"]["true_down"] == 1
+    assert m["balanced_accuracy"] is None
+    assert m["same_resolved_windows_baselines"]["always_down_accuracy"] == 1.
+    assert not m["meets_descriptive_sample_floor"]
+    assert r["actual_account_pnl"] is None
+    assert r["separate_cost_replay"]["status"] == "NOT_PROVIDED"
+    assert r["journal_checkpoint"]["event_hash"] == before[-1]["event_hash"]
+    assert original(journal) == before
+    assert not r["new_order_authorized"]
+
+
+def test_performance_conflict_excluded(journal):
+    from scripts.agent_performance_intelligence import report
+    archive(journal, "a", payload(NOW))
+    archive(journal, "b", payload(NOW+1800))
+    archive(journal, "c", payload(NOW+2700, change_target=True))
+    r = report(journal.path, NOW+2700)
+    m = r["directional"]["segments"][0]["overall"]
+    assert m["status_counts"]["CONFLICTING_OUTCOME"] == 1
+    assert m["resolved_nonflat"] == 0 and m["accuracy"] is None
+
+
+def metric_row(start, actual, predicted, server="TEST", regime="TREND_UP"):
+    return {"server": server, "symbol": "BTCUSD", "offset": 0,
+            "target_start": start, "target_end": start+900, "as_of": start-890,
+            "archived_at": start-880, "outcome_available_at": start+910,
+            "observed_direction": actual, "expected_direction": predicted,
+            "directional_hit": actual == predicted, "status": "RESOLVED",
+            "regimes": {"M15": regime, "H1": "TREND_DOWN", "H4": "TREND_DOWN"}}
+
+
+def test_performance_confusion_and_common_baselines():
+    from scripts.agent_performance_intelligence import metrics
+    rows = [metric_row(1440900+i*900, a, p)
+            for i, (a, p) in enumerate([(1, 1), (1, -1), (-1, 1), (-1, -1), (1, 1)])]
+    r = metrics(rows)
+    assert r["confusion_matrix"] == {"true_up": 2, "true_down": 1, "false_up": 1, "false_down": 1}
+    assert r["accuracy"] == .6
+    assert r["balanced_accuracy"] == pytest.approx((2/3+.5)/2)
+    assert r["same_resolved_windows_baselines"]["advantage_vs_always_up"] == 0.
+    assert not r["statistical_significance_verified"]
+
+
+def test_performance_duplicate_targets_quarantined_across_regimes():
+    from scripts.agent_performance_intelligence import summarize
+    rows = [metric_row(1440900, 1, 1), metric_row(1440900, 1, -1, regime="TREND_DOWN"),
+            metric_row(1440900, -1, -1, server="OTHER")]
+    segments = summarize(rows)
+    assert segments[0]["overall"]["hits"] == 1
+    assert segments[1]["overall"]["duplicate_target_rows_excluded"] == 2
+    assert segments[1]["overall"]["accuracy"] is None
+    assert segments[1]["regime_groups"] == []
+
+
+def test_performance_rejects_late_resolved():
+    from scripts.agent_performance_intelligence import metrics
+    row = metric_row(1440900, 1, 1)
+    row["archived_at"] = row["target_start"]
+    with pytest.raises(ValueError, match="directional evidence"):
+        metrics([row])
+
+
+def test_performance_empty_and_future(journal):
+    from scripts.agent_performance_intelligence import report
+    r = report(journal.path, NOW)
+    assert r["directional"]["segments"] == []
+    with pytest.raises(ValueError, match="timestamp"):
+        report(journal.path, NOW-101)
+
+
+def test_performance_replay_separate_and_explicit(monkeypatch):
+    from scripts import agent_performance_intelligence as p
+    with pytest.raises(ValueError, match="four bounded"):
+        p.optional_replay((b"x",))
+    def fake(*args):
+        assert args == (b"a", b"b", b"c", b"d")
+        return {"status": "EXPLORATORY_COST_SENSITIVITY_ONLY", "segments": [],
+                "input_provenance": {}, "input_provenance_sha256": "a"*64,
+                "scenario_inputs": {}, "limitations": []}
+    monkeypatch.setattr(p, "resilience_report", fake)
+    result = p.optional_replay((b"a", b"b", b"c", b"d"))
+    assert not result["linked_to_journal_checkpoint"]
+    assert result["actual_account_pnl"] is None
