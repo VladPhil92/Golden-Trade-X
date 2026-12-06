@@ -509,6 +509,23 @@
       ],
       "limitations": "Retrospective diagnostics only; no automatic retraining, prospective commitment, strategy promotion or trading authority.",
       "validation": "Synthetic chronology, drift, error attribution, frozen challenger and reconciliation tests."
+    },
+    {
+      "id": "execution_intelligence",
+      "version": 1,
+      "description": "Synthetic linear-contract sizing and isolated execution lifecycle drills",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_execution_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Explicit synthetic account, linear contract, intent and nominal risk limits"
+      ],
+      "limitations": "Offline synthetic arithmetic and lifecycle only; no actual margin, lot sizing recommendation, broker connection, persistent ledger or order authority.",
+      "validation": "Synthetic integer sizing, margin/risk rejection, full/partial/unknown/rejected receipt and halt/reconciliation tests."
     }
   ]
 }
