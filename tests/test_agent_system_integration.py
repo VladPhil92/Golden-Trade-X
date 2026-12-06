@@ -1,4 +1,6 @@
 """End-to-end synthetic research workflows, never a connection to an actual broker."""
+import csv
+import io
 import json
 import sqlite3
 from contextlib import closing
@@ -13,11 +15,44 @@ from scripts import agent_desktop as desktop
 from scripts import agent_mt5_capture as capture
 from scripts import agent_system_health as health
 from scripts.agent_memory import Journal
-from test_agent_dynamic_equity import inputs as synthetic_financial_inputs
+from scripts.strategy_shadow_replay import OBS_HEADER, STRATEGIES, digest, ReplayPolicy
 
 START = 1440010
 CONFIG = json.loads((Path(__file__).resolve().parents[1] /
                      "config/research/agent_runtime.example.json").read_text(encoding="utf-8"))
+
+
+LIMITS = dict(risk_per_position_bps=50, max_portfolio_risk_bps=100,
+              max_symbol_risk_bps=50, max_concurrent_positions=3,
+              max_closed_drawdown_bps=100)
+P = ReplayPolicy(1000, 5000, 2, 3, 60, 5, 60, 6, 1, 2, 0)
+
+
+def synthetic_financial_inputs(mode="normal"):
+    f = io.StringIO()
+    writer = csv.writer(f)
+    writer.writerow(OBS_HEADER)
+    for i, strategy in enumerate(STRATEGIES):
+        writer.writerow([1, "XM-DEMO", 1, 1, "BTCUSD", 15, 1800, 1801, 900, strategy,
+                         int(i == 0 and mode != "none"), 1, 1,
+                         "RESEARCH_CANDIDATE" if i == 0 and mode != "none" else "NO_SIGNAL",
+                         100, 1, 102, 98, 100, 99, 100, 100.01, 1801])
+    obs = f.getvalue().encode()
+    rows = ["XM-DEMO,BTCUSD,1802000,100,100.01",
+            "XM-DEMO,BTCUSD,1807000,99,99.01"]
+    if mode == "gap":
+        rows.append("XM-DEMO,BTCUSD,1900000,103.5,103.51")
+    elif mode == "sparse":
+        rows.append("XM-DEMO,BTCUSD,1822000,103.5,103.51")
+    elif mode != "censored":
+        rows.append("XM-DEMO,BTCUSD,1812000,103.5,103.51")
+    ticks = ("Server,Symbol,TimeMsc,Bid,Ask\n"+"\n".join(rows)+"\n").encode()
+    policy = json.dumps(P.__dict__).encode()
+    provenance = json.dumps(dict(schema=1, source_type="synthetic", server="XM-DEMO",
+                                  clock_id="TEST", git_sha="a"*40, preset_sha256="b"*64,
+                                  observation_sha256=digest(obs), tick_sha256=digest(ticks),
+                                  policy_sha256=digest(policy))).encode()
+    return obs, ticks, policy, provenance, json.dumps(LIMITS).encode(), b'{"review_drawdown_bps":20}'
 
 
 class Terminal:
