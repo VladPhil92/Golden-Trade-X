@@ -1164,6 +1164,24 @@
       ],
       "limitations": "Descriptive same-broker price observations, not market completeness, currency-converted or executable returns, portfolio optimization, live capture or order authority.",
       "validation": "Six synthetic tests including real preserved two-symbol archives, missing and skewed slots, late and conflicting duplicates, exact source and bundle binding and exclusive output."
+    },
+    {
+      "id": "dynamic_capital_allocation",
+      "version": 1,
+      "description": "Causal rolling capped inverse-volatility price exposure weights, cash reserve and common matched equal-weight comparison",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_dynamic_capital_allocation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original retained multi-asset request and two to eight verified asset bundles",
+        "Retained allocation request with original matrix report digest, cutoff and basis-point constraints"
+      ],
+      "limitations": "Nonnegative price-return proxy research only; no FX, actual positions, fees, capital compounding, broker execution, turnover or automatic rebalancing.",
+      "validation": "Six synthetic regression cases cover caps and cash, rolling evaluation, recorded availability, future-return isolation, missing outcomes, degenerate history, retained matrix and exclusive output."
     }
   ]
 }

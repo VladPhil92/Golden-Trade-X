@@ -379,7 +379,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | Phase | Development |
 |---|---|
 | 13.1 | [Multi-Asset Intelligence](docs/AGENT_MULTI_ASSET_INTELLIGENCE.md) — pinned common observation and return matrix |
-| 13.2 | Dynamic Capital Allocation — proposed |
+| 13.2 | [Dynamic Capital Allocation](docs/AGENT_DYNAMIC_CAPITAL_ALLOCATION.md) — causal rolling capped risk weights and matched price-return comparison |
+| 13.3 | Advanced Position Sizing — proposed |
 
 No portfolio execution or capital authority is granted.
 
