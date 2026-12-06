@@ -76,10 +76,10 @@ def test_resolved_label_witnesses_and_digests(journal):
            "evaluation_checkpoint":pin(journal),"monitor_checkpoint":None}
     result = run(journal, req)
     part = result["partitions"]["training"]
-    f,l = part["features"][0],part["labels"][0]
-    assert f["row_id"] == l["row_id"]
-    assert f["horizon_end_utc"] <= l["label_available_at_utc"] <= part["cutoff_utc"]
-    assert all(f["origin_seq"] < e["seq"] <= train["seq"] for e in l["outcome_evidence"])
+    feature, label = part["features"][0],part["labels"][0]
+    assert feature["row_id"] == label["row_id"]
+    assert feature["horizon_end_utc"] <= label["label_available_at_utc"] <= part["cutoff_utc"]
+    assert all(feature["origin_seq"] < e["seq"] <= train["seq"] for e in label["outcome_evidence"])
     assert part["features_sha256"] == scenario.sha(part["features"])
     assert part["labels_sha256"] == scenario.sha(part["labels"])
     digest = result.pop("dataset_sha256")
