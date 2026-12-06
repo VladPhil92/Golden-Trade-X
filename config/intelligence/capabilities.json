@@ -437,6 +437,25 @@
       ],
       "limitations": "Historical reconstruction and descriptive reliability only; no prospective commitment, calibrated live predictions, strategy promotion or trading authority.",
       "validation": "Synthetic cohort provenance, conflict, chronological freeze, sample floors and proper scoring tests."
+    },
+    {
+      "id": "strategy_selection",
+      "version": 1,
+      "description": "Historical scenario-conditioned strategy policy comparison using matched bid/ask replay",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_strategy_selection.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified journal copy and pinned chronological checkpoints",
+        "Original complete shadow CSV and executable-side quote ticks",
+        "Explicit source clock mapping, replay policy and byte-bound provenance"
+      ],
+      "limitations": "Historical common-complete research only; no live strategy selection, capital simulation, calibration certification or trading authority.",
+      "validation": "Synthetic matched replay, sample floor, downside utility, abstention, clock and provenance tests."
     }
   ]
 }
