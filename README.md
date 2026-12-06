@@ -330,7 +330,8 @@ The registry never executes modules or grants trading permission. Existing local
 | Phase | Capability |
 |---|---|
 | 10.1 | [Empirical Evidence Audit](docs/AGENT_EMPIRICAL_EVIDENCE_AUDIT.md) — pinned archive, schedule and sample reconciliation |
-| 10.2 | High-Performance Market Replay — proposed |
+| 10.2 | [High-Performance Market Replay](docs/AGENT_HIGH_PERFORMANCE_REPLAY.md) — indexed horizon bounds and shared-direction replay cache |
+| 10.3 | Historical Training Dataset Engineering — proposed |
 
 Audit stable copies after capture; software validation is not proof of economic viability.
 
