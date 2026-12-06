@@ -359,6 +359,25 @@
       ],
       "limitations": "Historical pinned perception only; no live authority, independent source authentication or automatic invocation.",
       "validation": "Synthetic checkpoint, freshness, conflict and provenance contract tests; market validity not established."
+    },
+    {
+      "id": "intelligence_orchestrator",
+      "version": 1,
+      "description": "Static offline perception and supplied-assumption cognition workflow",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_intelligence_orchestrator.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified journal copy",
+        "Pinned evidence request",
+        "Optional explicit scenario assumptions"
+      ],
+      "limitations": "Fixed reviewed adapters only; no automatic scheduler, execution permission, model selection or learned probabilities.",
+      "validation": "Synthetic workflow, authority, evidence binding and scenario contract regression tests."
     }
   ]
 }
