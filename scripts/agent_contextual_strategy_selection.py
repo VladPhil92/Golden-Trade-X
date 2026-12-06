@@ -74,7 +74,9 @@ def context_at(origin,index):
     return item["context"]
 
 
-def fit_payoffs(training,index):
+def fit_payoffs(training,index,*,shrinkage=SHRINKAGE):
+    if type(shrinkage) is not int or not 1<=shrinkage<=100:
+        raise ValueError("invalid contextual shrinkage")
     pooled=sel.payoff_fit(training)
     result={"status":pooled["status"],"pooled":pooled,"contexts":{},
             "context_counts":{},"training_context_sha256":scenario.sha(index)}
@@ -97,9 +99,9 @@ def fit_payoffs(training,index):
                     values=[r["values"][arm] for r in rows if r["label"]==label]
                     n=len(values)
                     table[arm][label]={"count":n,
-                        "mean_net_r":(sum(values)+SHRINKAGE*prior[label]["mean_net_r"])/(n+SHRINKAGE),
+                        "mean_net_r":(sum(values)+shrinkage*prior[label]["mean_net_r"])/(n+shrinkage),
                         "mean_downside_r":(sum(max(0.,-v) for v in values)+
-                                          SHRINKAGE*prior[label]["mean_downside_r"])/(n+SHRINKAGE)}
+                                          shrinkage*prior[label]["mean_downside_r"])/(n+shrinkage)}
         result["contexts"][context]={"class_counts":{k:counts[k] for k in scenario.OUTCOMES},
                                     "resolved_trades":trades,"payoffs":table}
     return result
