@@ -1,0 +1,80 @@
+# GTX 9.3 — Intelligence Orchestrator
+
+A first bounded static offline research workflow. Reuses the 9.1 registry,
+9.2 evidence gateway and existing cognition engine. Not the 7D report
+assembler, a live coordinator, LLM, autonomous service or order dispatcher.
+
+## Workflow
+
+1. Parse exact gateway request and optional scenario-assumption bytes.
+2. Recompute the local registry and permission plan from the trusted checkout.
+   Only the exact perception plan, or perception followed by cognition, is
+   accepted. Gateway and orchestrator source inventory must also be ready.
+3. Recompute pinned evidence directly from a verified local journal copy.
+   Do not accept previously supplied reports or self-declared evidence hashes.
+4. Produce the descriptive perception stage from the verified world model.
+5. Only if explicitly supplied, evaluate scenario assumptions with the existing
+   ResearchCandidate and rank_candidates contracts. Use a causal M15 closed
+   price fact for the same symbol, conservative archive receipt timestamp,
+   and expiry at the earlier of the next M15 boundary or the gateway ceiling.
+6. Bind exact request, assumption, registry and policy hashes, local source
+   fingerprints, stage hashes and full cycle digest in an exclusive JSON report.
+
+No automatic execution follows a metadata plan. Fixed reviewed function calls
+are compiled into this script; no arbitrary task names, callable resolution,
+network, shell, dynamic imports, order submission or journal writes. A rejected
+stage aborts the entire cycle before reporting success. No automatic retries,
+parallel workers, general failure isolation or background scheduler.
+
+## Operator workflow
+
+From a trusted checkout with Python 3.12, use a verified journal copy after
+collection and the explicit pinned request documented in phase 9.2.
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --request evidence-request.json --output cycle-001.json
+
+Optional cognition requires a separate explicit assumptions JSON:
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --request evidence-request.json --assumptions assumptions.json --output cycle-002.json
+
+Assumptions schema (illustrative only, not a market estimate):
+
+    {"schema":1,"candidates":[{"id":"example_long","symbol":"BTCUSD","strategy":"example",
+      "direction":1,"scenarios":[{"id":"gain","probability":0.55,"gross_r":2},
+      {"id":"loss","probability":0.45,"gross_r":-1}],
+      "cost_r":0.1,"uncertainty_r":0.2,"tail_r":0.1}]}
+
+All candidate IDs and strategy IDs are lowercase identifiers. Direction is
+1 or -1. One to 16 candidates, two to eight unique scenarios per candidate;
+probabilities must sum to one. Payoffs are bounded to +/-100 R; costs and
+penalties to 0–100 R. Symbols must match the pinned evidence. These are
+software input limits, not a trading policy. Assumptions are not inferred
+from the market fact, and an exact input hash is not a prospective attestation.
+The ranking compares only supplied scenario distributions within the same
+symbol, without selecting a strategy; the zero-utility abstention reference
+is displayed separately. No claim of calibrated probabilities or positive
+economic edge follows from a positive assumed utility.
+
+Input assumptions <=32 KiB; inherited gateway limits apply. Output body
+<=4 MiB. These limits do not bound the legacy journal verification's memory
+or execution time. Local source fingerprints are not a full dependency
+closure, signed release attestation or sandbox. Trust the checkout and use
+a stable copy of the journal.
+
+Every output denies privileged authority, verified profitability, official
+OOS and live state verification. A historical RESEARCH cycle cannot override
+current protective state. No actual account equity or P&L is calculated.
+
+## Tests and next steps
+
+    python -m pytest tests/test_agent_intelligence_orchestrator.py -q
+
+Thirteen synthetic test cases exercise stage order, exact input and result
+binding, read-only evidence, invalid inputs, registry denial, gateway failure,
+historical prefix isolation, and exclusive output. CI does not establish
+market performance.
+
+The next phase, 9.4 Dynamic World Model, should extend the descriptive state
+with explicitly causal, reproducible multi-dimensional features and validity
+diagnostics, without inventing predictive probabilities. Additional replay,
+macro and account adapters require separate evidence contracts.
