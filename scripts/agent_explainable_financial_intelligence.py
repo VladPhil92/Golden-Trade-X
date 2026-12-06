@@ -94,7 +94,7 @@ def sensitivity(row,reference,preprocessor,chosen,baseline,fitted,original):
     return {"row_id":row["row_id"],"decision_at_utc":row["decision_at_utc"],"prediction":original,
             "feature_sensitivity":details,
             "top_primary_features":[x["feature"] for x in sorted(details,key=lambda d:(-d["mean_absolute_top_probability_change"],d["feature"]))[:5]],
-            "top_expansion_features":[x["feature"] for x in sorted(details,key=lambda d:(-d["mean_absolute_expansion_probability_change"],d["feature"]))[:5]}
+            "top_expansion_features":[x["feature"] for x in sorted(details,key=lambda d:(-d["mean_absolute_expansion_probability_change"],d["feature"]))[:5]]}
 
 
 def utility(primary,payoffs):
