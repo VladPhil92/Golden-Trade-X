@@ -779,6 +779,24 @@
       ],
       "limitations": "Local read-only research orchestration; no automatic checkpoint selection, independently authenticated evidence, same-policy proof or order authority.",
       "validation": "Synthetic shared-stage equivalence, source/pin binding, audit blocking, tamper detection and exclusive output tests."
+    },
+    {
+      "id": "historical_data_expansion",
+      "version": 1,
+      "description": "Retrospective quote coverage ledger and segmented replay candidates bound to retained original export manifests",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_historical_data_expansion.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Original audited MT5 DEMO tick export bundles",
+        "Explicit study window, source/clock/build, gap threshold and retained manifest digests"
+      ],
+      "limitations": "Offline historical quote expansion only; no new acquisition, invented receipt times or observations, independent source attestation, automatic replay provenance or trading authority.",
+      "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits and exclusive publication tests."
     }
   ]
 }
