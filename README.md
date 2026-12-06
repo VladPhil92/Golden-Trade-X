@@ -316,7 +316,8 @@ separate gates. No changes to the running local capture are required.
 | 9.4 | [Dynamic World Model](docs/AGENT_DYNAMIC_WORLD.md) — causal multidimensional closed-bar features |
 | 9.5 | [Scenario Intelligence](docs/AGENT_SCENARIO_INTELLIGENCE.md) — falsifiable unweighted scenario contracts |
 | 9.6 | [Probabilistic Intelligence](docs/AGENT_PROBABILISTIC_INTELLIGENCE.md) — frozen scenario benchmark and historical holdout |
-| 9.7 | Strategy Selection Engine — proposed |
+| 9.7 | [Strategy Selection Engine](docs/AGENT_STRATEGY_SELECTION.md) — matched historical economic policy comparison |
+| 9.8 | Adversarial Intelligence — proposed |
 
 The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
 
