@@ -173,7 +173,7 @@ def research_benchmark(bundle,expected,raw,repeats,memory):
             workload["matrix_columns"]=None if features["preprocessor"] is None else len(features["preprocessor"]["columns"])
             if backup.digest_file(private)!=bound:
                 raise ValueError("private research database changed")
-            del base,features
+            base=features=None
         trained=benchmark["model_training_performed"]
     summarize(store)
     return {"scope":"PRESERVED_JOURNAL_RESEARCH","status":benchmark["status"],
