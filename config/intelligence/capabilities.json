@@ -1122,6 +1122,30 @@
       ],
       "limitations": "Local hybrid-input sensitivity, not causal attribution or SHAP; economic decision reconstruction from retained payoff table only, no independent replay, live decisions or trading authority.",
       "validation": "Six synthetic cases covering raw-field sensitivity, donor selection, utility decomposition, retained report lineage, origin bounds, insufficient evidence and exclusive output."
+    },
+    {
+      "id": "adaptive_intelligence_validation",
+      "version": 1,
+      "description": "Scoped adaptive research dossier with ten-phase local inventory, retained report integrity, preserved source/checkpoint binding and cross-module lineage",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_adaptive_intelligence_validation.py"
+      ],
+      "requires": [],
+      "packages": [
+        "cryptography",
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Trusted repository source",
+        "Optional original and later preservation bundles with retained manifest digests",
+        "Optional original experiment and nine adaptive reports with exact retained byte digests"
+      ],
+      "limitations": "Retained artifact and selected lineage checks only; no experiment rerun, independent scientific acceptance, unified adaptive policy, CI attestation, production approval or execution authority.",
+      "validation": "Six synthetic cases covering local inventory, actual blocked report artifacts, policy and authority denial, anchor lineage, prediction trace and regime consistency, exclusive output."
     }
   ]
 }
