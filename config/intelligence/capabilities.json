@@ -684,6 +684,25 @@
       ],
       "limitations": "Approximate conditional historical uncertainty only; no significance certification, independent forward evidence, profitability or order authority.",
       "validation": "Synthetic paired losses, block resampling, Holm correction, missing folds, dependence diagnostics and exclusive export."
+    },
+    {
+      "id": "capital_efficiency_validation",
+      "version": 1,
+      "description": "Matched frozen-policy nominal capital sensitivity using original and counterfactual stressed quote replay",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capital_efficiency_validation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified stable research journal and 9.7 selection plan",
+        "Original shadow observations, bid/ask ticks, policy and provenance",
+        "Explicit nominal risk profile and portfolio limits plan"
+      ],
+      "limitations": "Closed balance index only; no compounding, broker margin, actual equity, estimated ruin probability, optimal sizing or execution authority.",
+      "validation": "Synthetic capital path, abstention, censored exposure, daily closed diagnostics, binding and work-budget tests."
     }
   ]
 }
