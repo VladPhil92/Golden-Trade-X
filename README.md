@@ -372,7 +372,9 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 12.7 | [Experimental Meta-Learning](docs/AGENT_EXPERIMENTAL_META_LEARNING.md) — episodic learning-rule selection and frozen final comparison |
 | 12.8 | [Uncertainty Intelligence](docs/AGENT_UNCERTAINTY_INTELLIGENCE.md) — entropy, model disagreement, empirical sets and selective error review |
 | 12.9 | [Explainable Financial Intelligence](docs/AGENT_EXPLAINABLE_FINANCIAL_INTELLIGENCE.md) — local sensitivity, uncertainty traces and retained utility decomposition |
-| 12.10 | Adaptive Intelligence Validation — proposed |
+| 12.10 | [Adaptive Intelligence Validation](docs/AGENT_ADAPTIVE_INTELLIGENCE_VALIDATION.md) — local adaptive research dossier and cross-report lineage |
+
+GTX 13 — Autonomous Portfolio & Capital Management is the proposed next cycle; no portfolio execution or capital authority is granted.
 
 ## Instalación
 
