@@ -85,10 +85,19 @@ def build(db, now, *, host, bundle=None):
     """Pin exactly one research snapshot; independently verify the optional backup."""
     if type(now) is not int or now <= 0:
         raise ValueError("invalid supervisor timestamp")
-    events = None
     try:
         events = Journal(db).history()
-        journal = health.inspect_verified_events(events, now)
+    except EXPECTED_ERRORS:
+        events = None
+    return from_verified_events(events, now, host=host, bundle=bundle)
+
+
+def from_verified_events(events, now, *, host, bundle=None):
+    """Internal adapter for a verified snapshot, or None on verification failure."""
+    if type(now) is not int or now <= 0:
+        raise ValueError("invalid supervisor timestamp")
+    try:
+        journal = health.inspect_verified_events(events, now) if events else health.unverified_journal()
     except EXPECTED_ERRORS:
         journal = health.unverified_journal()
     hr = health.assess(host, journal, now)
