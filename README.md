@@ -319,7 +319,8 @@ separate gates. No changes to the running local capture are required.
 | 9.7 | [Strategy Selection Engine](docs/AGENT_STRATEGY_SELECTION.md) — matched historical economic policy comparison |
 | 9.8 | [Adversarial Intelligence](docs/AGENT_ADVERSARIAL_INTELLIGENCE.md) — frozen policy sensitivity and cost stress |
 | 9.9 | [Decision Intelligence](docs/AGENT_DECISION_INTELLIGENCE.md) — explainable historical evidence review |
-| 9.10 | Experience & Learning Engine — proposed |
+| 9.10 | [Experience & Learning Engine](docs/AGENT_EXPERIENCE_LEARNING.md) — historical feedback and separate probability challenger window |
+| 9.11 | Execution Intelligence — proposed |
 
 The registry never executes modules or grants trading permission. Existing local capture remains unchanged.
 
