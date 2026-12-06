@@ -837,6 +837,28 @@
       ],
       "limitations": "Retrospective complete-case experiment; no persisted deployment model, independent preregistration attestation, economic validation, promotion or trading authority.",
       "validation": "Synthetic actual fits, final-label isolation, origin/time separation, insufficient evidence, source/digest binding and exclusive output."
+    },
+    {
+      "id": "model_economic_integration",
+      "version": 1,
+      "description": "Retained model experiment reconstruction, training-only class payoff estimation and paired final economic replay comparison",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_model_economic_integration.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Verified preserved journal, original three-window dataset request and retained experiment report digest",
+        "Original selection plan, shadow observations, quotes, replay policy and provenance"
+      ],
+      "limitations": "Retrospective common-complete R comparison only; no capital allocation, actual P&L, independent prospective validation or order authority.",
+      "validation": "Synthetic utility and abstention, final-return isolation, witness binding, matched sample floors, original input digest and exclusive export tests."
     }
   ]
 }
