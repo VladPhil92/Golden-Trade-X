@@ -19,6 +19,11 @@ from pathlib import Path
 from statistics import mean
 from typing import Iterable
 
+try:
+    from scripts.agent_memory import strict_json
+except ModuleNotFoundError:
+    from agent_memory import strict_json
+
 STRATEGIES = ("TREND_CONTINUATION_V1", "RANGE_BREAKOUT_V1",
               "MEAN_REVERSION_V1", "LIQUIDITY_SWEEP_V1")
 OBS_HEADER = ("Schema,Server,Account,Magic,Symbol,Timeframe,DecisionBar,ObservedAt,"
@@ -226,7 +231,7 @@ def replay(o: Observation, ticks: list[Tick], times: list[int], p: ReplayPolicy)
     if i == len(ticks) or ticks[i].time_ms > earliest + p.entry_timeout_seconds * 1000:
         return Outcome("ENTRY_MISSING")
     first = ticks[i]
-    mid = (first.bid + first.ask) / 2
+    mid = first.bid + (first.ask - first.bid) / 2
     if (first.ask - first.bid) / mid * 10000 > p.max_spread_bps:
         return Outcome("SPREAD_REJECTED")
     side = o.direction
@@ -240,6 +245,11 @@ def replay(o: Observation, ticks: list[Tick], times: list[int], p: ReplayPolicy)
         return Outcome("INVALID_GEOMETRY")
     stop = entry - side * risk
     take = entry + side * target
+    # Positive ATR distances can still round to the entry at float precision.
+    # Do not treat a zero-width stop or target as an executable geometry.
+    if not (math.isfinite(stop) and math.isfinite(take) and 0 < min(stop, take)
+            and side*(entry-stop) > 0 and side*(take-entry) > 0):
+        return Outcome("INVALID_GEOMETRY")
     deadline = first.time_ms + p.hold_seconds * 1000
     previous = first.time_ms
     for index in range(i, len(ticks)):
@@ -298,13 +308,13 @@ def summarize(outcomes: Iterable[tuple[Observation, Outcome]]) -> dict:
 
 
 def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_raw: bytes) -> dict:
-    provenance = json.loads(provenance_raw)
+    provenance = strict_json(provenance_raw.decode('utf-8'))
     if not isinstance(provenance, dict) or set(provenance) != {
         "schema", "source_type", "server", "clock_id", "git_sha", "preset_sha256",
         "observation_sha256", "tick_sha256", "policy_sha256"
     }:
         raise ValueError("invalid provenance contract")
-    if provenance["schema"] != 1 or provenance["source_type"] not in ("demo", "strategy_tester", "synthetic"):
+    if type(provenance["schema"]) is not int or provenance["schema"] != 1 or provenance["source_type"] not in ("demo", "strategy_tester", "synthetic"):
         raise ValueError("unrecognized provenance source")
     for key, length in (("git_sha", 40), ("preset_sha256", 64)):
         value = provenance[key]
@@ -317,7 +327,10 @@ def build_report(obs_raw: bytes, tick_raw: bytes, policy_raw: bytes, provenance_
             raise ValueError("provenance digest mismatch: " + key)
     if not isinstance(provenance["clock_id"], str) or not provenance["clock_id"].strip():
         raise ValueError("missing broker clock identity")
-    policy = ReplayPolicy(**json.loads(policy_raw))
+    policy_data = strict_json(policy_raw.decode('utf-8'))
+    if not isinstance(policy_data, dict):
+        raise ValueError('invalid replay policy contract')
+    policy = ReplayPolicy(**policy_data)
     policy.validate()
     observations, duplicates = parse_observations(obs_raw)
     if provenance["server"] != observations[0].server:

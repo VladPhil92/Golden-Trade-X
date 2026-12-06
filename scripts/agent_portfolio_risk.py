@@ -126,6 +126,8 @@ def simulation(outcomes, limits):
                 raise ValueError("nonfinite reference balance")
             peak_balance = max(peak_balance, balance)
             dd = (peak_balance-balance)/peak_balance*10000
+            if not math.isfinite(dd):
+                raise ValueError("nonfinite closed drawdown")
             max_dd = max(max_dd, dd)
             if not tripped and (dd >= limits["max_closed_drawdown_bps"]
                                 or math.isclose(dd, limits["max_closed_drawdown_bps"], abs_tol=1e-9)):
