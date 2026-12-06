@@ -1,6 +1,7 @@
 """Verified backup regression tests, no actual account or trading."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -37,7 +38,7 @@ def test_roundtrip_preserves_original_and_checkpoint(db, tmp_path):
 
 
 def test_committed_wal_is_included(db, tmp_path):
-    with sqlite3.connect(db) as con:
+    with closing(sqlite3.connect(db)) as con:
         assert con.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
         con.execute("PRAGMA wal_autocheckpoint=0")
         Journal(db).transact("observation", "CYCLE", NOW+1, {},
@@ -91,7 +92,7 @@ def test_valid_different_database_not_accepted(db, tmp_path):
 
 
 def test_missing_trigger_rejected(db, tmp_path):
-    with sqlite3.connect(db) as con:
+    with closing(sqlite3.connect(db)) as con:
         con.execute("DROP TRIGGER events_no_update")
     with pytest.raises(ValueError, match="schema"):
         backup.create(db, tmp_path/"backup", NOW)
@@ -153,3 +154,20 @@ def test_incomplete_bundle_not_accepted(tmp_path):
     directory.mkdir()
     with pytest.raises(FileNotFoundError):
         backup.verify(directory)
+
+
+def test_schema_prefix_cannot_hide_extra_table(db, tmp_path):
+    with closing(sqlite3.connect(db)) as con:
+        con.execute("CREATE TABLE sqliteXunexpected (value TEXT)")
+    with pytest.raises(ValueError, match="schema"):
+        backup.create(db, tmp_path/"backup", NOW)
+
+
+def test_external_prefix_allows_later_committed_events(db, tmp_path):
+    first = Journal(db).history()[0]
+    Journal(db).transact("later", "CYCLE", NOW+1, {},
+                         lambda c, p: session.output("SYNTHETIC_TEST"))
+    expected = (first["seq"], first["event_hash"])
+    m = backup.create(db, tmp_path/"backup", NOW+2, expected)
+    assert m["checkpoint"]["seq"] == 2
+    assert backup.verify(tmp_path/"backup", expected) == m

@@ -57,7 +57,7 @@ def checkpoint_check(events, expected):
 def schema_rows(conn):
     return [tuple(row) for row in conn.execute(
         "SELECT type,name,tbl_name,sql FROM sqlite_master "
-        "WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")]
+        "WHERE substr(name,1,7) != 'sqlite_' ORDER BY type,name")]
 
 
 def check_schema(conn):
