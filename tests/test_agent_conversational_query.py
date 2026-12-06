@@ -116,3 +116,21 @@ def test_limits_and_control_characters():
     for value in ("BTC USD", "../a/b", "a"*65):
         with pytest.raises(ValueError):
             checked_symbol(value)
+
+
+def test_old_market_observation_not_described_as_recent(db):
+    d = build_dashboard(db, NOW)
+    d["market"] = [{"symbol": "BTCUSD", "server": "A", "stale": True}]
+    r = answer(d, "mercado")
+    assert "observaciones recientes" not in r["answer"]
+    assert r["evidence"]["rows"][0]["stale"] is True
+    assert answer(d, "calidad de datos")["evidence"]["stale_market_rows"] == 1
+
+
+def test_stopped_state_not_described_as_running(db):
+    d = build_dashboard(db, NOW)
+    d["state"] = "SHUTDOWN"
+    d["reason"] = "OWNER_SHUTDOWN"
+    r = answer(d, "por qué no operas")
+    assert "SHUTDOWN" in r["answer"]
+    assert not r["new_order_authorized"]

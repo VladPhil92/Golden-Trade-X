@@ -88,7 +88,7 @@ def answer(report, question, symbol=None):
             status = "INSUFFICIENT_EVIDENCE"
             message = "No hay observaciones validas para el instrumento o alcance solicitado."
         else:
-            message = ("Hay "+str(len(rows))+" observaciones recientes por fuente, desfase e instrumento. "
+            message = ("Hay "+str(len(rows))+" últimas observaciones válidas por fuente, desfase e instrumento. "
                        "Son registros archivados, no precios ni conexion en tiempo real.")
     elif intent == "memory":
         fields = {k: semantic[k] for k in ("unique_observations", "accepted_symbol_observations",
@@ -128,7 +128,7 @@ def answer(report, question, symbol=None):
     elif intent == "execution":
         fields = {"state": report["state"], "reason": report["reason"],
                   "new_order_authorized": False, "live_connection_verified": False}
-        message = ("El agente funciona en investigacion. El motivo registrado es "+report["reason"]+
+        message = ("Estado registrado: "+report["state"]+". El motivo registrado es "+report["reason"]+
                    ". Este motor no habilita operaciones.")
     elif intent == "quality":
         fields = bounded(report["rejected_archives"])
