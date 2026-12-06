@@ -456,6 +456,24 @@
       ],
       "limitations": "Historical common-complete research only; no live strategy selection, capital simulation, calibration certification or trading authority.",
       "validation": "Synthetic matched replay, sample floor, downside utility, abstention, clock and provenance tests."
+    },
+    {
+      "id": "adversarial_intelligence",
+      "version": 1,
+      "description": "Frozen historical policy ambiguity, class shift and quote cost stress diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_adversarial_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Pinned research journal and original shadow/tick replay inputs",
+        "Exact selection plan and replay provenance"
+      ],
+      "limitations": "Counterfactual research only; no policy reselection, actual account risk, calibration certification or order authority.",
+      "validation": "Synthetic total variation, quote stress, incomplete paths and frozen policy tests."
     }
   ]
 }
