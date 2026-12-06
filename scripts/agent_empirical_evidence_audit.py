@@ -165,6 +165,10 @@ def audit(events, req):
         flags.append("LATE_ARCHIVES")
     if schedule["mode"] != "DURABLE_SESSION":
         flags.append("LEGACY_ATTEMPTS_NOT_VERIFIED")
+    if any(s["status"] in ("CAPTURE_SLOT_MISSED", "CAPTURE_IPC_EXHAUSTED", "CAPTURE_SESSION_BLOCKED",
+                           "UNRECORDED_AFTER_BLOCK", "UNRECORDED_AT_CHECKPOINT",
+                           "NO_MATCHING_ARCHIVE_AT_CHECKPOINT") for s in schedule["slots"]):
+        flags.append("SCHEDULE_INTERVALS_REQUIRE_REVIEW")
     if not rows:
         flags.append("NO_SELECTED_ARCHIVES")
     readiness = None
@@ -180,6 +184,8 @@ def audit(events, req):
                      "additional_span_seconds_to_floor": max(0, prob.MIN_SPAN-stats["span_seconds"]),
                      "class_count_deficits": {k: max(0, prob.MIN_TRAIN_CLASS-v)
                                               for k,v in stats["class_counts"].items()},
+                     "expansion_count_deficits": {"expanded": max(0, prob.MIN_TRAIN_CLASS-stats["expansion_count"]),
+                         "not_expanded": max(0, prob.MIN_TRAIN_CLASS-(len(resolved)-stats["expansion_count"]))},
                      "holdout_verified": False, "cohort_sha256": scenario.sha(data)}
         if not stats["passes_minimum"]:
             flags.append("INSUFFICIENT_SCENARIO_TRAINING_SCREEN")
@@ -204,7 +210,8 @@ def audit(events, req):
                                  "conflict_examples": [{"key": list(k), **v} for k,v in sorted(conflicts.items())[:100]]},
             "schedule": schedule, "scenario_readiness": readiness, "review_flags": sorted(flags),
             "local_chain_verified": True, "source_authentication_verified": False,
-            "capture_attempt_history_verified": schedule["schedule_semantically_verified"],
+            "durable_slot_history_verified": schedule["schedule_semantically_verified"],
+            "actual_capture_attempt_history_verified": False,
             "historical_clock_independently_verified": False, "economic_viability_verified": False,
             "profitability_verified": False, "calibration_verified": False, "official_oos": False,
             "new_order_authorized": False, "resource_acquisition_authorized": False,
