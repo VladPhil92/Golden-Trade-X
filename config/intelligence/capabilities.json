@@ -880,6 +880,25 @@
       ],
       "limitations": "Signature quorum only; no authenticated independence, trusted clock, revocation, RFC 3161 timestamp, semantic reconstruction or trading authority.",
       "validation": "Ephemeral synthetic signer tests for exact-byte binding, quorum, tampering, time bounds and exclusive output."
+    },
+    {
+      "id": "research_worker_guard",
+      "version": 1,
+      "description": "One-shot fixed offline research pipeline subprocess with reduced environment, direct worker timeout and verified exclusive output publication",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_research_worker_guard.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Preserved evidence bundle and retained manifest digest",
+        "Optional original dataset and walk-forward requests",
+        "Explicit timeout and new attempt directory"
+      ],
+      "limitations": "Not an OS sandbox, watchdog, process-tree kill guarantee, hard memory/disk quota or live capture supervisor; no automatic retry, restore or order authority.",
+      "validation": "Synthetic real subprocess, timeout/nonzero/missing output, tamper blocking, environment and disk preflight, exclusive publication tests."
     }
   ]
 }

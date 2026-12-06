@@ -353,7 +353,8 @@ Audit stable copies after capture; software validation is not proof of economic 
 | 11.5 | [Model Training & Comparative Evaluation](docs/AGENT_MODEL_TRAINING_EXPERIMENT.md) — three-window selection and frozen final forecast ledger |
 | 11.6 | [Model-to-Strategy Economic Integration](docs/AGENT_MODEL_ECONOMIC_INTEGRATION.md) — frozen model forecasts and paired economic replay |
 | 11.7 | [Independent Evidence Attestation](docs/AGENT_INDEPENDENT_EVIDENCE_ATTESTATION.md) — pinned external Ed25519 receipt verification |
-| 11.8 | Operational Security & Fault Tolerance — proposed |
+| 11.8 | [Operational Security & Fault Tolerance](docs/AGENT_RESEARCH_WORKER_GUARD.md) — fixed isolated research worker and verified publication |
+| 11.9 | Prospective Shadow Campaign — proposed |
 
 ## Instalación
 
