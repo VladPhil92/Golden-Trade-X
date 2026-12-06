@@ -97,12 +97,18 @@ def reconcile(data,reg,reg_raw,plan,policy_raw,registration_receipts,index_raw,*
         report=attest.report(artifact_raw,"FORWARD_PREDICTION",policy_raw,policy_sha,
                              scenario.encoded(entry["receipts"]))
         ready.bind(report)
-        signed.append({"origin_checkpoint":artifact["origin_checkpoint"],"status":report["status"],
+        # A claimed receipt must also be no earlier than the archived origin.
+        eligible_witnesses=sum(w["eligible_for_declared_quorum"] and
+                               w["claimed_received_at_utc"]>=event["event_time"] for w in report["witnesses"])
+        quorum=eligible_witnesses>=report["required_witnesses"]
+        signed.append({"origin_checkpoint":artifact["origin_checkpoint"],
+                       "status":"PINNED_WITNESS_SIGNATURE_QUORUM" if quorum else "INSUFFICIENT_WITNESS_QUORUM",
                        "attestation_sha256":report["report_sha256"],
                        "verified_signatures":report["verified_signatures"],
-                       "eligible_witnesses":report["eligible_witnesses"],
+                       "eligible_witnesses":eligible_witnesses,
+                       "origin_archive_time_utc":event["event_time"],
                        "witnesses":report["witnesses"]})
-        if report["declared_signature_quorum_met"]:
+        if quorum:
             retained[row["seq"]]={"origin_checkpoint":entry["origin_checkpoint"],
                                   "prediction_sha256":entry["prediction_sha256"]}
     result=forward.reconcile(data,reg,reg_sha,retained)
@@ -129,6 +135,8 @@ def report(bundle,expected,request_raw,registration_raw,campaign_raw,expected_ca
     pin=forward.pin_check(evaluation_pin)
     attest.trust_policy(policy_raw,plan["trust_policy_sha256"])
     index(index_raw)
+    if not isinstance(forward.parse(registration_receipts,attest.MAX_RECEIPTS),list):
+        raise ValueError("invalid registration receipts")
     manifest=preserve.verify(bundle,expected)
     anchor=manifest["snapshot"]["checkpoint"]
     bound=(manifest["snapshot"]["db_bytes"],manifest["snapshot"]["db_sha256"])
@@ -166,7 +174,7 @@ def report(bundle,expected,request_raw,registration_raw,campaign_raw,expected_ca
             "prediction_index_sha256":preserve.digest(index_raw),
             "witness_independence_verified":False,"trusted_timestamp_authority_verified":False,
             "trust_policy_externally_authenticated":False,"capture_completeness_verified":False,
-            "actual_account_pnl":None,"campaign_started":False,**dict.fromkeys(ready.DENIED,False),
+            "actual_account_pnl":None,"campaign_start_authorized":False,**dict.fromkeys(ready.DENIED,False),
             "limitations":["Signed claimed times are not certified timestamps or proof of prospective existence.",
                            "Reconstructs the GTX 9.6 frozen statistical model, not the 11.5 ML candidate.",
                            "All eligible observed origins remain in the denominator; unobserved opportunities are unknown.",
