@@ -1,0 +1,31 @@
+# GTX-FIO Phase 4C — Official publication context
+
+One-shot, optional public RSS ingestion from the Federal Reserve monetary-policy press-release feed and BLS CPI/employment situation feeds. Source registry is fixed to the official published HTTPS URLs:
+- https://www.federalreserve.gov/feeds/press_monetary.xml (listed at https://www.federalreserve.gov/feeds/feeds.htm)
+- https://www.bls.gov/feed/cpi.rss
+- https://www.bls.gov/feed/empsit.rss (listed at https://www.bls.gov/feed/)
+
+No accounts, keys, subscriptions, external model inference or broker access. This module is not a scheduler and has no order interface. Existing MT5 capture, journal and approved historical calendar are unchanged. It does not affect the running Windows research session.
+
+## Operation
+
+Run manually from the project root, after testing the module. Use new paths; existing outputs are never overwritten.
+
+    python scripts/agent_official_context.py capture --output-dir official-context-001
+    python scripts/agent_official_context.py report --snapshot-dir official-context-001 --as-of UTC_EPOCH_SECONDS --output official-context-report.json
+    python scripts/agent_official_context.py enrich --snapshot-dir official-context-001 --market-bundle NEW_CAPTURE/market-bundle.json --as-of CAPTURE_EPOCH_SECONDS --output enriched-world-report.json
+    python scripts/agent_official_context.py calendar-status --contract config/economic_calendar.v1.json --as-of UTC_EPOCH_SECONDS --output calendar-status.json
+
+Replace the placeholder epochs with actual Unix seconds. Capture the context first, then obtain fresh market data. The as-of time must be at or after the completed news snapshot, with fresh market series and receipt times no later than as-of. Do not attach newly retrieved news to an earlier archived decision. The enriched output is a separate research artifact; do not overwrite an existing market-bundle, world-report or capture manifest. This phase does not automatically write the enriched output to the episodic journal or semantic evaluator.
+
+## Evidence and quality
+
+Each response is retrieved with normal HTTPS certificate validation, no redirects, a 10-second socket timeout and a 1 MB response limit. The fixed registry rejects other item origins; article URLs are metadata, never followed. Raw response bytes and hashes, receipt times and parser counts are retained; manifest is written last. Incomplete folders are not valid snapshots. Reparse and verify on read. XML is UTF-8, RSS 2-style; DTD/entities and unsupported formats fail closed. A provider may change its format or deny access. No live provider response is asserted by unit tests. Source failures and malformed individual items are represented separately. Each feed may be stale after an hour; older publication metadata expires after seven days. An empty feed is not evidence of absence of news, and even three healthy feeds do not prove coverage.
+
+The feed timestamp is a publication time, not the date of the underlying economic observation or a proven original release vintage. The event_at field represents publication of the announcement itself. RSS headlines and article URLs are retained separately from context entries. No external text is executed, no inferred sentiment or economic surprise is produced, and no number is inferred from a headline. This module exports NEWS_EVENT entries in the existing perception schema with null values. It cannot attest historical release vintages, source authenticity against a local writer, or live sentiment. A fixed headline classification does not change price-based hypotheses. Revisions may have new identities; do not count different publications as statistically independent.
+
+Calendar status checks the approved contract's declared coverage, not schedule authenticity or upcoming announcements. The existing 2021–2025 contract is historical; no extrapolation or schedule fabrication. New verified calendar snapshots require the existing review/freeze workflow. No changes to official campaign contracts.
+
+## Next gates
+
+Verify actual provider responses from the operator environment, add release-specific numerical parsing with vintage and revision provenance, obtain a current future calendar via official sources, add source freshness and cross-source conflict monitoring, and integrate a separately versioned context observation into the memory pipeline. Then use causally aligned features for frozen out-of-sample calibration. No trading permission, model training or automatic promotion is implemented.
