@@ -15,6 +15,7 @@ from pathlib import Path
 
 from scripts import agent_backup_integrity as backup
 from scripts import agent_empirical_evidence_audit as audit
+from scripts import agent_evidence_gateway as gateway
 from scripts import agent_capture_session as session
 from scripts import agent_probabilistic_intelligence as prob
 from scripts import agent_prospective_demo_validation as forward
@@ -160,6 +161,8 @@ def publish(private,directory,artifacts):
     directory = Path(directory)
     directory.mkdir(mode=0o700,exist_ok=False)
     backup.copy_bounded(private,directory/DB)
+    if backup.digest_file(directory/DB)!=backup.digest_file(private):
+        raise ValueError("published database digest mismatch")
     # The manifest is the last publication marker; never replace paths.
     for name in (REQUEST,AUDIT_REQUEST,AUDIT,MANIFEST):
         with (directory/name).open("xb") as stream:
@@ -182,7 +185,7 @@ def create(source,directory,raw,created):
 
 def verify(directory,expected):
     directory = Path(directory)
-    if not isinstance(expected,str) or not audit.gateway.HASH.fullmatch(expected):
+    if not isinstance(expected,str) or not gateway.HASH.fullmatch(expected):
         raise ValueError("externally retained manifest SHA-256 required")
     if directory.is_symlink() or not directory.is_dir() or {p.name for p in directory.iterdir()}!=set(FILES):
         raise ValueError("unexpected or incomplete preservation bundle")
