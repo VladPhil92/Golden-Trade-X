@@ -1020,6 +1020,29 @@
       ],
       "limitations": "Retrospective fixed-grid selection; no online optimization, independent statistical confirmation, model deployment, automatic parameter changes or order authority.",
       "validation": "Synthetic fixed-grid and default parity, validation gating, baseline ties, final-return isolation, preserved evidence and exclusive output tests."
+    },
+    {
+      "id": "champion_challenger",
+      "version": 1,
+      "description": "Paired later-window champion/challenger review using reconstructed original model fits, fixed selection and calendar-block stability diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_champion_challenger.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Original and later verified preservation bundles with retained manifest digests",
+        "Original 11.5 dataset request with retained digest",
+        "Retained comparison contract binding original experiment report digest and later checkpoint"
+      ],
+      "limitations": "Historical predictive review only; no statistical significance, independent preregistration, saved model, economic validation, automatic promotion or order authority.",
+      "validation": "Synthetic fixed pair, paired losses, calendar-block review criteria, actual model fits, future-label isolation, preserved evidence and exclusive export tests."
     }
   ]
 }
