@@ -23,7 +23,7 @@ MIN_TEST_CLASS = 20
 MIN_SPAN = 7 * 86400
 EMBARGO = 86400
 SHRINKAGE = 20
-MAX_ARTIFACT = 2 * 1024 * 1024
+MAX_ARTIFACT = contracts.MAX_CONFIG_BYTES
 
 
 def source_contract(source):
@@ -195,7 +195,10 @@ def read(path):
         raw = stream.read(MAX_ARTIFACT+1)
     if len(raw) > MAX_ARTIFACT:
         raise ValueError("artifact byte budget exceeded")
-    return contracts.parse(raw)  # strict JSON; inherited 128 KiB parser ceiling
+    obj = contracts.parse(raw)
+    if not isinstance(obj, dict):
+        raise ValueError("artifact must be a JSON object")
+    return obj
 
 
 def main():
@@ -226,7 +229,7 @@ def main():
         result = freeze(events, pin, req["source"]) if args.action == "freeze" else evaluate(
             events, read(args.frozen), pin)
         data = scenario.encoded(result)
-        if len(data) > MAX_ARTIFACT:
+        if len(data) + 1 > MAX_ARTIFACT:
             raise ValueError("artifact byte budget exceeded")
         with args.output.open("xb") as stream:
             stream.write(data + b"\n")
