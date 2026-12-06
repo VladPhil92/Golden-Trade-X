@@ -30,7 +30,7 @@ POLICY = {"candidates":list(ml.MODELS),
           "sample_policy":prob.policy()}
 
 
-def compare(train,validation,final):
+def compare_with_diagnostics(train,validation,final):
     """Internal adapter over freshly reconstructed resolved matrix rows."""
     seen=set()
     previous=None
@@ -68,7 +68,7 @@ def compare(train,validation,final):
              "probabilities":{k:{"primary":dict(zip(ml.CLASSES,final_predictions[k][i][0],strict=True)),
                                  "expansion":final_predictions[k][i][1]} for k in policies}}
             for i,r in enumerate(final)]
-    return {"selection":selection,"final_metrics":scores,"final_predictions":ledger,
+    body={"selection":selection,"final_metrics":scores,"final_predictions":ledger,
             "final_predictions_sha256":scenario.sha(ledger),
             "final_resolved_rows_sha256":scenario.sha(final),
             "final_loss_reduction_vs_references":{k:{metric:scores[k][metric]-scores[chosen][metric]
@@ -77,8 +77,14 @@ def compare(train,validation,final):
             "environment":{"python":platform.python_version(),
                            **{p:version(p) for p in ("numpy","scikit-learn","xgboost")}}}
 
+    return body,{"reference_predictions":predicted[chosen],"monitor_predictions":final_predictions[chosen]}
 
-def experiment(base,features,req):
+
+def compare(train,validation,final):
+    return compare_with_diagnostics(train,validation,final)[0]
+
+
+def experiment_with_diagnostics(base,features,req):
     if features["base_dataset_body_sha256"]!=scenario.sha(base):
         raise ValueError("dataset feature binding mismatch")
     parts=features["partitions"]
@@ -89,10 +95,10 @@ def experiment(base,features,req):
             "preprocessor":features["preprocessor"],"comparison":None,
             "model_training_performed":False}
     if not sufficient:
-        return result
+        return result,None
     columns=features["preprocessor"]["columns"]
     rows=[ml.resolved_rows(parts[k],columns) for k in dataset.PARTITIONS]
-    comparison=compare(*rows)
+    comparison,diagnostics=compare_with_diagnostics(*rows)
     # Bind each prediction to the original causal scenario horizon and later label
     # without putting that metadata or label into the model input matrix.
     origins={r["row_id"]:r for r in base["partitions"]["monitor"]["features"]}
@@ -113,10 +119,14 @@ def experiment(base,features,req):
     comparison["checkpoints"]={k:req[k+"_checkpoint"] for k in dataset.PARTITIONS}
     result.update(status="HISTORICAL_THREE_WINDOW_EXPERIMENT_SCORED",comparison=comparison,
                   model_training_performed=True)
-    return result
+    return result,{**diagnostics,"reference_rows":rows[1],"monitor_rows":rows[2]}
 
 
-def report(bundle,expected,raw,expected_request):
+def experiment(base,features,req):
+    return experiment_with_diagnostics(base,features,req)[0]
+
+
+def report_with_diagnostics(bundle,expected,raw,expected_request):
     if (not isinstance(expected_request,str) or not gateway.HASH.fullmatch(expected_request)
             or not isinstance(raw,bytes) or preserve.digest(raw)!=expected_request):
         raise ValueError("retained dataset request digest mismatch")
@@ -136,6 +146,7 @@ def report(bundle,expected,raw,expected_request):
             raise ValueError("snapshot does not end at anchor")
         for name in dataset.PARTITIONS:
             ready.bound_prefix(events,req[name+"_checkpoint"],req["source"],manifest["source"])
+        diagnostics=None
         if manifest["status"]=="PRESERVED_REVIEW_REQUIRED":
             body={"status":"BLOCKED_BY_ANCHOR_AUDIT","samples":None,"comparison":None,
                   "model_training_performed":False}
@@ -143,7 +154,9 @@ def report(bundle,expected,raw,expected_request):
             prefix=ready.bound_prefix(events,req["monitor_checkpoint"],req["source"],manifest["source"])
             base=dataset.build(prefix,req)
             features=eng.build_from_dataset(prefix,req,base)
-            body=experiment(base,features,req)
+            body,diagnostics=experiment_with_diagnostics(base,features,req)
+            if diagnostics is not None:
+                diagnostics["features"]=features
         if backup.digest_file(private)!=bound:
             raise ValueError("private research database changed")
     result={"schema":1,"model":MODEL,**body,
@@ -167,7 +180,11 @@ def report(bundle,expected,raw,expected_request):
     result["report_sha256"]=scenario.sha(result)
     if len(preserve.encoded(result))>MAX_OUTPUT:
         raise ValueError("model experiment output exceeds budget")
-    return result
+    return result,diagnostics
+
+
+def report(bundle,expected,raw,expected_request):
+    return report_with_diagnostics(bundle,expected,raw,expected_request)[0]
 
 
 def main():
