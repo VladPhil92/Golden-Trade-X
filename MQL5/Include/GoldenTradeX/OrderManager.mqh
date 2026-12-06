@@ -70,10 +70,15 @@ private:
       return code == OM_RETCODE_REQUOTE       ||
              code == OM_RETCODE_PRICE_CHANGED ||
              code == OM_RETCODE_PRICE_OFF     ||
-             code == OM_RETCODE_TOO_MANY_REQ  ||
-             code == OM_RETCODE_CONNECTION    ||
-             code == OM_RETCODE_TIMEOUT       ||
-             code == OM_RETCODE_LOCKED;
+             code == OM_RETCODE_TOO_MANY_REQ;
+     }
+
+   bool IsAmbiguous(uint code)
+     {
+      return code == OM_RETCODE_CONNECTION ||
+             code == OM_RETCODE_TIMEOUT ||
+             code == OM_RETCODE_LOCKED ||
+             code == OM_RETCODE_PLACED;
      }
 
    bool IsFatal(uint code)
@@ -210,11 +215,11 @@ public:
      {
       if(code == OM_RETCODE_DONE)         return OM_RESULT_SUCCESS;
       if(code == OM_RETCODE_DONE_PARTIAL) return OM_RESULT_PARTIAL_SUCCESS;
+      if(IsAmbiguous(code))                return OM_RESULT_UNKNOWN;
       if(IsRetryable(code))                return OM_RESULT_RETRYABLE;
       if(IsFatal(code))                    return OM_RESULT_FATAL;
       if(code == OM_RETCODE_INVALID_STOPS || code == OM_RETCODE_MARKET_CLOSED ||
-         code == OM_RETCODE_FROZEN || code == OM_RETCODE_PLACED ||
-         code == OM_RETCODE_NO_CHANGES)
+         code == OM_RETCODE_FROZEN || code == OM_RETCODE_NO_CHANGES)
          return OM_RESULT_REJECTED;
       return OM_RESULT_UNKNOWN;
      }
@@ -227,7 +232,9 @@ public:
    bool ValidateInitialStops(ENUM_ORDER_TYPE type, double price,
                              double sl, double tp)
      {
-      if(price <= 0 || sl == 0 || tp == 0) return false;
+      if(!MathIsValidNumber(price) || !MathIsValidNumber(sl) || !MathIsValidNumber(tp))
+         return false;
+      if(price <= 0 || sl <= 0 || tp <= 0) return false;
       if(type == ORDER_TYPE_BUY)
          return sl < price && tp > price;
       if(type == ORDER_TYPE_SELL)
@@ -243,12 +250,21 @@ public:
 
       if(!ValidateInitialStops(type, price, sl, tp))
         {
+         m_lastResultClass = OM_RESULT_REJECTED;
          Print("OrderManager: REJECTED — geometría inicial SL/TP inválida.");
          return false;
         }
 
       EnforceStopsLevel(symbol, type, sl, tp);
       int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+      sl = NormalizeDouble(sl, digits);
+      tp = NormalizeDouble(tp, digits);
+      if(!ValidateInitialStops(type, price, sl, tp))
+        {
+         m_lastResultClass = OM_RESULT_REJECTED;
+         Print("OrderManager: REJECTED — geometría ajustada SL/TP inválida.");
+         return false;
+        }
 
       for(int attempt = 1; attempt <= m_maxRetries + 1; attempt++)
         {
@@ -261,6 +277,9 @@ public:
                                              comment);
          uint code = m_trade.ResultRetcode();
          m_lastResultClass = ClassifyRetcode(code);
+         // Preserve returned identities even when execution is unconfirmed.
+         m_lastOrderTicket = m_trade.ResultOrder();
+         m_lastDealTicket = m_trade.ResultDeal();
          LogAttempt("OPEN", attempt, basicOk, code);
 
          if(IsOpenServerConfirmed(code, symbol))
@@ -277,6 +296,13 @@ public:
                   " position_ticket=", m_lastPositionTicket,
                   " exec=", execPrice, " slip=", m_lastSlippage, "pts");
             return true;
+           }
+
+         if(IsDealExecutionCode(code) || code == OM_RETCODE_NO_CHANGES)
+           {
+            // A server execution code without confirmed identity is not a
+            // confirmed rejection. Never resend this request.
+            m_lastResultClass = OM_RESULT_UNKNOWN;
            }
 
          if(IsFatal(code))
@@ -376,7 +402,7 @@ public:
      }
 
    bool LastErrorIsFatal()
-     { return IsFatal(m_trade.ResultRetcode()); }
+     { return m_lastResultClass == OM_RESULT_FATAL; }
 
    ulong GetLastOrderTicket()        const { return m_lastOrderTicket; }
    ulong GetLastDealTicket()         const { return m_lastDealTicket; }

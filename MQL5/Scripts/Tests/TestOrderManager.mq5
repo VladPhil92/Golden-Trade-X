@@ -37,9 +37,12 @@ void OnStart()
    Assert(om.ClassifyRetcode(10020) == OM_RESULT_RETRYABLE, "PRICE_CHANGED => RETRYABLE");
    Assert(om.ClassifyRetcode(10021) == OM_RESULT_RETRYABLE, "PRICE_OFF => RETRYABLE");
    Assert(om.ClassifyRetcode(10024) == OM_RESULT_RETRYABLE, "TOO_MANY_REQUESTS => RETRYABLE");
-   Assert(om.ClassifyRetcode(10031) == OM_RESULT_RETRYABLE, "CONNECTION => RETRYABLE");
-   Assert(om.ClassifyRetcode(10012) == OM_RESULT_RETRYABLE, "TIMEOUT => RETRYABLE");
-   Assert(om.ClassifyRetcode(10028) == OM_RESULT_RETRYABLE, "LOCKED => RETRYABLE");
+   Assert(om.ClassifyRetcode(10031) == OM_RESULT_UNKNOWN, "CONNECTION => UNKNOWN; no automatic retry");
+   Assert(!om.IsRetryableCode(10031), "CONNECTION must not be resent automatically");
+   Assert(om.ClassifyRetcode(10012) == OM_RESULT_UNKNOWN, "TIMEOUT => UNKNOWN; no automatic retry");
+   Assert(!om.IsRetryableCode(10012), "TIMEOUT must not be resent automatically");
+   Assert(om.ClassifyRetcode(10028) == OM_RESULT_UNKNOWN, "LOCKED => UNKNOWN; no automatic retry");
+   Assert(!om.IsRetryableCode(10028), "LOCKED must not be resent automatically");
 
    Assert(om.ClassifyRetcode(10019) == OM_RESULT_FATAL, "NO_MONEY => FATAL");
    Assert(om.ClassifyRetcode(10017) == OM_RESULT_FATAL, "TRADE_DISABLED => FATAL");
@@ -49,7 +52,8 @@ void OnStart()
    Assert(om.ClassifyRetcode(10016) == OM_RESULT_REJECTED, "INVALID_STOPS => REJECTED");
    Assert(om.ClassifyRetcode(10018) == OM_RESULT_REJECTED, "MARKET_CLOSED => REJECTED");
    Assert(om.ClassifyRetcode(10029) == OM_RESULT_REJECTED, "FROZEN => REJECTED");
-   Assert(om.ClassifyRetcode(10008) == OM_RESULT_REJECTED, "PLACED is not confirmed execution");
+   Assert(om.ClassifyRetcode(10008) == OM_RESULT_UNKNOWN, "PLACED requires reconciliation");
+   Assert(!om.IsRetryableCode(10008), "PLACED must not be resent automatically");
 
    Assert(om.IsRetryableCode(10004), "REQUOTE retryable helper");
    Assert(!om.IsRetryableCode(10016), "INVALID_STOPS not retryable");
@@ -79,6 +83,10 @@ void OnStart()
           "SELL TP above price rejected");
    Assert(om.ValidateInitialStops(ORDER_TYPE_SELL, price, 2010, 1970),
           "SELL valid SL/TP accepted");
+   Assert(!om.ValidateInitialStops(ORDER_TYPE_BUY, price, -1, 2030),
+          "Negative BUY SL rejected");
+   Assert(!om.ValidateInitialStops(ORDER_TYPE_SELL, price, 2010, -1),
+          "Negative SELL TP rejected");
    Assert(!om.ValidateInitialStops(ORDER_TYPE_BUY, 0, 1990, 2030),
           "Non-positive entry price rejected");
 
