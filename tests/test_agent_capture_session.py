@@ -158,3 +158,87 @@ def test_forward_clock_jump_before_first_read_marks_slot_missed(db):
         raise AssertionError("connector must not run")
     r = session.step(db, 123, Path("unused"), clock=lambda: next(times), collect=forbidden)
     assert r["counts"]["missed"] == 1
+
+
+def test_incident_report_empty_schedule_not_zero_success_rate(db):
+    from scripts.agent_incident_intelligence import report
+    r = report(db, START-1)
+    assert r["metrics"]["recorded_of_finalized_percent"] is None
+    assert r["metrics"]["recorded_of_due_or_finalized_percent"] is None
+    assert r["schedule"]["not_yet_due_or_finalized"] == 3
+    assert r["metrics"]["recording_delay"]["median_seconds"] is None
+    assert not r["uptime_verified"]
+
+
+def test_incident_report_missed_and_unknown_due_separate(db):
+    from scripts.agent_incident_intelligence import report
+    advance(db, START+121)
+    before = Journal(db).history()
+    r = report(db, START+900+121)
+    assert r["metrics"]["counts"]["missed"] == 1
+    assert r["schedule"]["expired_without_outcome"] == 1
+    assert r["schedule"]["not_yet_due_or_finalized"] == 1
+    assert len(r["incidents"]) == 1
+    assert r["gap_runs"][0]["recovery"] is None
+    assert r["metrics"]["recorded_of_due_or_finalized_percent"] == 0.
+    assert r["checkpoint"]["event_hash"] == before[-1]["event_hash"]
+    assert Journal(db).history() == before
+
+
+def test_incident_report_recovery_and_attempt_counts(db):
+    from scripts.agent_incident_intelligence import report
+    advance(db, START+121)
+    advance(db, START+900, lambda *args: ("IPC_INITIALIZATION", None))
+    now = START+1800+20
+    responses = iter([("IPC_INITIALIZATION", None), ("OK", sample_capture(now))])
+    advance(db, now, lambda *args: next(responses))
+    r = report(db, now)
+    assert r["schedule"]["state"] == "COMPLETE"
+    assert r["metrics"]["recorded_of_finalized_percent"] == 33.3333
+    assert r["metrics"]["recorded_attempts"] == 5
+    assert r["metrics"]["recorded_extra_attempts"] == 3
+    assert r["metrics"]["successful_slots_after_multiple_attempts"] == 1
+    assert r["metrics"]["longest_recorded_failure_run_slots"] == 2
+    assert r["gap_runs"][0]["recovery"]["scheduled_seconds_to_next_recorded_slot"] == 1800
+    assert r["metrics"]["observed_gap_recovery_proxy"]["median_seconds"] == 1820
+    assert r["metrics"]["recording_delay"]["median_seconds"] == 20
+    assert not r["root_cause_verified"] and not r["automatic_recovery_authorized"]
+
+
+def test_incident_report_blocked_not_completed(db):
+    from scripts.agent_incident_intelligence import report
+    advance(db, START, lambda *args: ("CONNECTOR_REJECTED", None))
+    r = report(db, START+2000)
+    assert r["schedule"]["state"] == "BLOCKED"
+    assert r["schedule"]["next_target_utc"] is None
+    assert r["schedule"]["expired_without_outcome"] == 2
+    assert r["incidents"][0]["classification"] == "CONNECTOR_REJECTION_UNSPECIFIED"
+    assert r["gap_runs"][0]["recovery"] is None
+
+
+def test_incident_report_finalized_before_deadline(db):
+    from scripts.agent_incident_intelligence import report
+    advance(db, START, lambda *args: ("OK", sample_capture(START)))
+    r = report(db, START)
+    assert r["schedule"]["expired_slots"] == 0
+    assert r["schedule"]["due_or_finalized_slots"] == 1
+    assert r["metrics"]["recorded_of_due_or_finalized_percent"] == 100.
+    assert r["metrics"]["recorded_of_full_schedule_percent"] == 33.3333
+
+
+def test_incident_report_legacy_no_inferred_schedule(tmp_path):
+    from scripts.agent_incident_intelligence import report
+    legacy = tmp_path/"legacy.sqlite"
+    Journal(legacy).initialize(CONFIG, START)
+    r = report(legacy, START)
+    assert r["status"] == "NO_PERSISTENT_SCHEDULE"
+    assert r["metrics"] is None and r["schedule"] is None
+
+
+def test_incident_report_rejects_bad_history_and_future_checkpoint(db):
+    from scripts.agent_incident_intelligence import report
+    with pytest.raises(ValueError, match="regressed"):
+        report(db, START-11)
+    Journal(db).transact("wrong", "CYCLE", START, {}, lambda c, p: session.output("CAPTURE_SLOT_MISSED"))
+    with pytest.raises(ValueError, match="slot sequence"):
+        report(db, START)
