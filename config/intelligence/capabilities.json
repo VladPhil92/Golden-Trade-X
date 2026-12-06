@@ -899,6 +899,27 @@
       ],
       "limitations": "Not an OS sandbox, watchdog, process-tree kill guarantee, hard memory/disk quota or live capture supervisor; no automatic retry, restore or order authority.",
       "validation": "Synthetic real subprocess, timeout/nonzero/missing output, tamper blocking, environment and disk preflight, exclusive publication tests."
+    },
+    {
+      "id": "prospective_shadow_campaign",
+      "version": 1,
+      "description": "Reconstructed frozen shadow campaign, retained trust policy and registration, signed prediction receipt quorum and complete observed-origin scoring gate",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_prospective_shadow_campaign.py"
+      ],
+      "requires": [],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Verified preserved evidence and evaluation checkpoint",
+        "Original forward request, registration and retained campaign digest",
+        "Pinned trust policy and external registration/prediction receipts"
+      ],
+      "limitations": "Offline local signed-claim reconciliation only; no independent timestamp or witness independence certification, actual campaign activation, capture completeness, ML candidate deployment, or order authority.",
+      "validation": "Synthetic complete signed cohort, missing receipt and registration quorum, timing, tamper, retained identity and insufficient real-journal fixture tests."
     }
   ]
 }
