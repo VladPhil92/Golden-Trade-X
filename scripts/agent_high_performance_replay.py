@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from bisect import bisect_left
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from scripts import agent_scenario_intelligence as scenario
@@ -84,10 +85,13 @@ def report(obs_raw, tick_raw, policy_raw, provenance_raw, *, verify_reference=Fa
                                         for o in observations))
         if scenario.encoded(expected) != scenario.encoded(original):
             raise ValueError("indexed replay differs from reference")
+    outcomes_by_symbol = defaultdict(list)
+    for o, outcome in zip(observations, original["outcomes"], strict=True):
+        outcomes_by_symbol[o.symbol].append(outcome)
     coverage = {}
     for symbol,series in sorted(ticks.items()):
         gaps = [b.time_ms-a.time_ms for a,b in zip(series,series[1:])]
-        subset = [r for o,r in zip(observations, original["outcomes"], strict=True) if o.symbol == symbol]
+        subset = outcomes_by_symbol[symbol]
         counts = Counter(r["status"] for r in subset)
         coverage[symbol] = {"tick_count": len(series), "first_tick_ms": series[0].time_ms,
                             "last_tick_ms": series[-1].time_ms, "largest_observed_tick_gap_ms": max(gaps, default=None),
@@ -137,7 +141,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(scenario.encoded(result)+b"\n")
         print(json.dumps({"status": result["status"], "work": result["work"], "new_order_authorized": False}))
-    except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError, csv.Error) as exc:
         parser.exit(2, "Indexed market replay rejected: "+str(exc)+"\n")
 
 
