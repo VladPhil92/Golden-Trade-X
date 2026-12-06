@@ -153,6 +153,7 @@ def analyze(model,diag):
     ref=diag["reference_rows"]
     ref_predictions=ml.predictions(ref,baseline,fitted)
     frozen=reference(ref,ref_predictions,chosen)
+    ref_ledger=screen(ref,ref_predictions,frozen,baseline)
     # Score every causal monitor origin including unresolved labels.
     monitor=causal_rows(diag["features"]["partitions"]["monitor"])
     if {r["row_id"] for r in ref}&{r["row_id"] for r in monitor} or min(r["decision_at"] for r in monitor)<=max(r["decision_at"] for r in ref):
@@ -171,7 +172,8 @@ def analyze(model,diag):
     if {r["row_id"] for r in retained}!={r["row_id"] for r in diag["monitor_rows"]}:
         raise ValueError("uncertainty retained outcome population mismatch")
     return {"status":"HISTORICAL_UNCERTAINTY_SCREEN","reference":frozen,"monitor_ledger":ledger,
-            "monitor_ledger_sha256":scenario.sha(ledger),"evaluation":assess(ledger,diag["monitor_rows"])}
+            "monitor_ledger_sha256":scenario.sha(ledger),"reference_diagnostics":assess(ref_ledger,ref),
+            "evaluation":assess(ledger,diag["monitor_rows"])}
 
 
 def report(bundle,expected,raw,expected_request,expected_experiment):
@@ -180,7 +182,7 @@ def report(bundle,expected,raw,expected_request,expected_experiment):
     model,diag=experiment.report_with_diagnostics(bundle,expected,raw,expected_request)
     if ready.bind(model)!=expected_experiment:
         raise ValueError("retained experiment digest mismatch")
-    body={"status":"BLOCKED_BY_MODEL_EXPERIMENT","reference":None,"monitor_ledger":None,"evaluation":None}
+    body={"status":"BLOCKED_BY_MODEL_EXPERIMENT","reference":None,"reference_diagnostics":None,"monitor_ledger":None,"evaluation":None}
     if diag is not None:
         body=analyze(model,diag)
     result={"schema":1,"model":MODEL,**body,"policy":POLICY,"source":model["source"],
