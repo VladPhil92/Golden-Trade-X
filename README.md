@@ -364,7 +364,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | Phase | Development |
 |---|---|
 | 12.1 | [Advanced Market Regime Detection](docs/AGENT_ADVANCED_MARKET_REGIME.md) — frozen volatility reference and causal multi-timeframe context |
-| 12.2 | Predictive Model Drift Detection — proposed |
+| 12.2 | [Predictive Model Drift Detection](docs/AGENT_PREDICTIVE_MODEL_DRIFT.md) — same-candidate distribution and predictive loss review |
+| 12.3 | Contextual Strategy Selection — proposed |
 
 ## Instalación
 

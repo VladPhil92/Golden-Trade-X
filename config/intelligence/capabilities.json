@@ -962,6 +962,28 @@
       ],
       "limitations": "Descriptive historical screen, not latent-state inference or calibrated prediction; no strategy selection, retraining, execution authority or source attestation.",
       "validation": "Synthetic unique-close quartiles, degenerate references, persistence, shock, gap and unknown resets, preserved evidence and request binding tests."
+    },
+    {
+      "id": "predictive_model_drift",
+      "version": 1,
+      "description": "Same-candidate historical validation-to-final distribution, missingness, outcome and predictive loss drift review",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_predictive_model_drift.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Verified preservation bundle and original three-window dataset request with retained digests",
+        "Retained 11.5 canonical experiment report digest"
+      ],
+      "limitations": "Retrospective descriptive alerts, not statistically confirmed drift, online monitoring, automatic retraining, economic validation or trading authority.",
+      "validation": "Synthetic reference bins, constant and missingness shifts, prediction/outcome separation, same-fit parity, insufficient evidence and exclusive output."
     }
   ]
 }
