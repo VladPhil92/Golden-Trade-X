@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize(
     "module_name",
-    ["requests", "xgboost", "sklearn", "yfinance", "dotenv"],
+    ["requests", "xgboost", "sklearn", "yfinance", "dotenv", "cryptography"],
 )
 def test_runtime_dependency_imports(module_name: str) -> None:
     """Cross-platform runtime dependencies must import after a clean install."""
