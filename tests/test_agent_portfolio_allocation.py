@@ -5,7 +5,7 @@ import pytest
 
 from scripts import agent_portfolio_allocation as qrl
 from scripts.agent_portfolio_risk import simulation
-from scripts.strategy_shadow_replay import STRATEGIES, digest
+from scripts.strategy_shadow_replay import STRATEGIES
 from tests.test_agent_portfolio_risk import row, LIMITS, inputs
 from tests.test_agent_dynamic_equity import P
 
