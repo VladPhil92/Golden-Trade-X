@@ -182,6 +182,7 @@
       "mode": "offline",
       "maturity": "experimental",
       "modules": [
+        "scripts/agent_evaluation_registration.py",
         "scripts/agent_integrated_evaluation.py",
         "scripts/agent_statistical_validation.py",
         "scripts/agent_strategy_ensemble.py"
