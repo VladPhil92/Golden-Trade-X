@@ -127,7 +127,11 @@ def optional_replay(inputs):
 
 
 def report(db, now, *, replay_inputs=None):
-    events = Journal(db).history()
+    return from_verified_events(Journal(db).history(), now, replay_inputs=replay_inputs)
+
+
+def from_verified_events(events, now, *, replay_inputs=None):
+    """Internal adapter for a single already hash-verified history."""
     if type(now) is not int or now <= 0 or now < events[-1]["event_time"]:
         raise ValueError("invalid report timestamp")
     pinned = PinnedHistory(events)
