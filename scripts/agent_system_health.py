@@ -202,8 +202,6 @@ def inspect_verified_events(events, now):
         if any(e["event_id"] == "session-open" or (
                 isinstance(e["input"], dict) and e["input"].get("model") == SESSION_MODEL)
                for e in events[1:]):
-        if len(events) >= 2 and (events[1]["event_id"] == "session-open"
-                                 or events[1]["input"].get("model") == SESSION_MODEL):
             config, counts, blocked = validate_history(events)
             consumed = len(events)-2
             pending = not blocked and consumed < config["slots"]
@@ -223,10 +221,6 @@ def inspect_verified_events(events, now):
     except (ValueError, TypeError, KeyError, AttributeError, OSError, sqlite3.Error, OverflowError):
         # Do not publish local paths or exception payloads.
         return unverified_journal()
-        return {"verification": "UNVERIFIED", "checkpoint": None, "state": None,
-                "event_count": None, "last_event_age_seconds": None,
-                "last_valid_observation_age_seconds": None, "accepted_symbol_observations": None,
-                "rejected_archives": None, "session": None}
 
 
 def assess(host, journal, now):
