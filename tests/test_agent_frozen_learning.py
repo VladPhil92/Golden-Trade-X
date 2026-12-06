@@ -63,6 +63,7 @@ def test_frozen_model_and_heldout_baselines(experiment):
     other = next(g for g in result["groups"] if g["server"] == "OTHER")
     assert other["status"] == "NO_FROZEN_MODEL" and other["metrics"] is None
     assert len(result["predictions"]) == 100
+    assert result["training_rows_rechecked"] == 200
     assert not result["calibration_verified"] and not result["new_order_authorized"]
 
 
@@ -113,3 +114,28 @@ def test_real_empty_journal_read_only(tmp_path):
     assert model["groups"] == []
     assert len(j.history()) == 1
     assert not model["new_order_authorized"]
+
+
+@pytest.mark.parametrize("revision", ["conflict", "changed_direction", "missing", "changed_receipt"])
+def test_later_revision_invalidates_frozen_evaluation(experiment, monkeypatch, revision):
+    events, train, test = experiment
+    model = learning.freeze(events, train)
+    original = learning.evidence_report
+
+    def revised(journal):
+        report = copy.deepcopy(original(journal))
+        if len(journal.history()) == 3:
+            row = report["outcomes"][0]
+            if revision == "conflict":
+                row["status"] = "CONFLICTING_OUTCOME"
+            elif revision == "changed_direction":
+                row["observed_direction"] *= -1
+            elif revision == "changed_receipt":
+                row["outcome_available_at"] += 1
+            else:
+                report["outcomes"].pop(0)
+        return report
+
+    monkeypatch.setattr(learning, "evidence_report", revised)
+    with pytest.raises(ValueError, match="training evidence changed"):
+        learning.evaluate(events, model, test)

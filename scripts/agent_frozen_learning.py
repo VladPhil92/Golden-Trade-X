@@ -147,6 +147,25 @@ def scores(predictions):
                              for p, y in predictions)/n}
 
 
+def verify_training_evidence(training_rows, later_rows):
+    """Fail closed if later evidence revises or invalidates any training row."""
+    def identity(row):
+        return (*key(row), row["event_id"], row["event_hash"])
+
+    later = {}
+    for row in later_rows:
+        ident = identity(row)
+        if ident in later:
+            raise ValueError("ambiguous later observation identity")
+        later[ident] = row
+    for row in training_rows:
+        current = later.get(identity(row))
+        if current is None or canonical(current) != canonical(row):
+            raise ValueError("training evidence changed; reconcile journal before evaluation: "
+                             + row["event_id"])
+    return len(training_rows)
+
+
 def evaluate(events, model, evaluation_checkpoint):
     # Reproduce the frozen artifact using ONLY its training prefix.
     frozen = freeze(events, model["training_checkpoint"])
@@ -158,6 +177,9 @@ def evaluate(events, model, evaluation_checkpoint):
     cutoff = model["training_cutoff"]
     end = holdout[-1]["event_time"]
     evidence = evidence_report(Prefix(holdout))
+    training_evidence = evidence_report(Prefix(prefix(events, model["training_checkpoint"])))
+    checked = verify_training_evidence(resolved(training_evidence["outcomes"], cutoff),
+                                       evidence["outcomes"])
     # Exclude observations made during training or embargo; archive time alone
     # cannot turn a retrospectively imported observation into a forecast.
     eligible = [r for r in evidence["outcomes"] if r["as_of"] >= cutoff+EMBARGO_SECONDS
@@ -205,6 +227,7 @@ def evaluate(events, model, evaluation_checkpoint):
             "evaluation_checkpoint": checkpoint(holdout), "training_cutoff": cutoff,
             "eligible_from": cutoff+EMBARGO_SECONDS, "evaluation_cutoff": end,
             "groups": summaries, "predictions": predictions,
+            "training_rows_rechecked": checked,
             "rejected_evaluation_archives": len(evidence["rejected_archives"]),
             "scope": "RETROSPECTIVE_FROZEN_PREFIX_BENCHMARK_NOT_PROSPECTIVE_ATTESTATION",
             "calibration_verified": False, "profitability_verified": False,

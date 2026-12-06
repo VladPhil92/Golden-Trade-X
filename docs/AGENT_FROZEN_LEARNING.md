@@ -43,8 +43,10 @@ These counts do not establish effective independent sample size. Overlapping
 market contexts (particularly H4), label selection and serial dependence remain.
 A prefix chosen retrospectively does not prove a prospective experiment; choose
 and preserve a checkpoint externally before collecting new holdout observations.
-Do not repeatedly tune on this holdout. A later evaluation may reveal data
-conflicts in old observations; provenance reconciliation remains necessary.
+Do not repeatedly tune on this holdout. A later evaluation rechecks every resolved training row against the evaluation
+prefix and rejects scoring if an original row is missing, revised, or conflicting.
+Reconcile provenance and preserve the original frozen artifact; do not silently
+refit using the holdout. The report discloses the number of training rows rechecked.
 The training model is frozen and cannot be automatically promoted. Scores,
 if available, are descriptive; calibration and profitability flags remain false.
 
