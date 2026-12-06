@@ -36,3 +36,6 @@ reuse their quote shocks, outage semantics and risk-time accounting in a
 joint matrix with a global work budget. Neither stage estimates scenario
 probabilities, broker margin, real account P&L, risk of ruin, or profitability.
 No official OOS claim. Keep the current local capture unchanged.
+
+Audit hardening: reuse the 8B.8 valuation and plan contract; preserve the
+8B.9A output schema and add a 30 million global tick-index visit budget.

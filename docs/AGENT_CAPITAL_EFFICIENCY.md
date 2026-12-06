@@ -34,3 +34,5 @@ liquidation model, risk-of-ruin probability or optimal allocation.
 No actual P&L, live activity, promotion, journal writes or broker
 connection. Compare separately under adverse scenarios in later work;
 this module does not silently combine or optimize stress parameters.
+
+Audit hardening: 30 million conservative tick-index visits across all profiles and arms.
