@@ -545,6 +545,25 @@
       ],
       "limitations": "Historical and synthetic scopes remain separate; no live service, broker, order, mutation or promotion authority.",
       "validation": "Synthetic composition, evidence binding, missing inputs, HTML escaping, read-only and exclusive output tests."
+    },
+    {
+      "id": "empirical_evidence_audit",
+      "version": 1,
+      "description": "Pinned archive reconciliation, declared legacy or durable slot audit and scenario sample screening",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_empirical_evidence_audit.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified stable journal copy",
+        "Explicit checkpoint and source",
+        "Optional operator-declared legacy schedule"
+      ],
+      "limitations": "Local historical audit only; no inferred attempt outcomes, source attestation, official holdout, profitability or trading authority.",
+      "validation": "Synthetic duplicate, gap, conflict, rejected archive, durable session and checkpoint tests."
     }
   ]
 }
