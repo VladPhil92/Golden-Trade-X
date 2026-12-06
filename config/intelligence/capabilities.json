@@ -582,6 +582,24 @@
       ],
       "limitations": "Isolated historical replay; no measured speedup, completeness attestation, account P&L or trading authority.",
       "validation": "Synthetic exact reference parity, real reuse counts, horizon bounds, censoring and input budget tests."
+    },
+    {
+      "id": "historical_training_dataset",
+      "version": 1,
+      "description": "Reproducible pinned scenario feature and label partitions with chronological embargo",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_historical_training_dataset.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Stable verified journal copy",
+        "Exact source and training/evaluation checkpoints; optional monitor checkpoint"
+      ],
+      "limitations": "Historical scenario labels only; no fitting, economic labels, independent clock attestation, model promotion or execution authority.",
+      "validation": "Synthetic partition chronology, frozen unresolved labels, conflict rejection, witness binding and exact export verification."
     }
   ]
 }
