@@ -112,7 +112,7 @@ def simulation(outcomes, limits):
             reserved -= nominal
             symbol_used[ident[3]] -= nominal
             net = rows[ident]["net_r"]
-            change = net*nominal/100
+            change = net*(nominal/100)
             if not math.isfinite(change):
                 raise ValueError("nonfinite reference balance change")
             batch.append(change)
