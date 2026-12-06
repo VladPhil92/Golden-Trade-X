@@ -116,7 +116,7 @@ def daily_closed(curve, start, end, offset, complete):
             raise ValueError("closed result outside capital window")
         changes[day].append((current-previous)/100.)
         previous = current
-    values = [math.fsum(changes[d]) for d in range(first,last+1)]
+    values = [math.fsum(changes.get(d, ())) for d in range(first,last+1)]
     avg = mean(values)
     std = pstdev(values)
     downside = math.sqrt(mean(min(0.,x)**2 for x in values))
@@ -197,7 +197,7 @@ def case(ledger,indexed,name,policy,limits,floor,offset):
             "nonannualized_return_to_closed_drawdown":change/(dd/100) if change is not None and dd else None,
             "exposure":exp,"daily_closed_diagnostics":daily_closed(curve,policy.window_start,policy.window_end,offset,complete),
             "recovery":recovery(curve,policy.window_start,policy.window_end) if complete else None,
-            "observed_closed_balance_floor_breach":floor_breach,
+            "observed_closed_balance_floor_breach":floor_breach if floor_breach or complete else None,
             "review_flags":sorted(flags),"admission_sha256":scenario.sha(admission),
             "actual_margin_verified":False,"risk_of_ruin_estimated":False}
 
