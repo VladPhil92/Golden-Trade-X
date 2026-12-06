@@ -398,6 +398,25 @@
       ],
       "limitations": "Descriptive features only; no executable quotes, liquidity attestation or predictive probabilities.",
       "validation": "Synthetic gap, causal window, alignment, correlation and integration tests."
+    },
+    {
+      "id": "scenario_intelligence",
+      "version": 1,
+      "description": "Falsifiable unweighted market hypotheses with fixed closed-bar outcome contracts",
+      "mode": "offline",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_scenario_intelligence.py"
+      ],
+      "requires": [
+        "dynamic_world"
+      ],
+      "packages": [],
+      "inputs": [
+        "Freshly recomputed dynamic world and pinned gateway evidence"
+      ],
+      "limitations": "No fitted probabilities, future evidence in generation, strategy selection or trading authority. Pure label rule is not a provenance verifier.",
+      "validation": "Synthetic scenario partition, temporal horizon, gap and integration tests."
     }
   ]
 }
