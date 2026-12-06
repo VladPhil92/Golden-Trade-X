@@ -1077,6 +1077,28 @@
       ],
       "limitations": "Single-source historical learning-rule comparison, not neural meta-learning, cross-market transfer, online adaptation, economic validation or order authority.",
       "validation": "Synthetic model normalization and fallback, immutable history, meta-test label isolation, final-test selection isolation, sample and chronology gates, preserved evidence and exclusive output tests."
+    },
+    {
+      "id": "uncertainty_intelligence",
+      "version": 1,
+      "description": "Frozen six-model predictive entropy, normalized Jensen-Shannon disagreement, reference prediction sets and selective error diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_uncertainty_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [
+        "numpy",
+        "scikit-learn",
+        "xgboost"
+      ],
+      "inputs": [
+        "Verified preservation bundle and original three-window dataset request with retained digests",
+        "Retained 11.5 canonical experiment report digest"
+      ],
+      "limitations": "Historical descriptive uncertainty proxies and empirical sets without coverage guarantee; no identified epistemic decomposition, economic abstention validation, automatic policy or trading authority.",
+      "validation": "Synthetic entropy and disagreement, reference quantiles, sparse support, unresolved origins, frozen fit parity, label isolation, retained digest and exclusive output tests."
     }
   ]
 }
