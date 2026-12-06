@@ -417,6 +417,26 @@
       ],
       "limitations": "No fitted probabilities, future evidence in generation, strategy selection or trading authority. Pure label rule is not a provenance verifier.",
       "validation": "Synthetic scenario partition, temporal horizon, gap and integration tests."
+    },
+    {
+      "id": "probabilistic_intelligence",
+      "version": 1,
+      "description": "Pinned nonoverlapping scenario cohort reconstruction and frozen multiclass probability benchmarking",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_probabilistic_intelligence.py",
+        "scripts/agent_scenario_cohort.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Verified stable research journal copy",
+        "Exact server, symbol, offset and training checkpoint",
+        "Later evaluation checkpoint and separately retained frozen artifact"
+      ],
+      "limitations": "Historical reconstruction and descriptive reliability only; no prospective commitment, calibrated live predictions, strategy promotion or trading authority.",
+      "validation": "Synthetic cohort provenance, conflict, chronological freeze, sample floors and proper scoring tests."
     }
   ]
 }
