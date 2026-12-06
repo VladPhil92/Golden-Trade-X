@@ -1,12 +1,13 @@
 """Portfolio risk replay regressions. No broker or live account access."""
 import copy
+import csv
+import io
 import json
 
 import pytest
 
 from scripts.agent_portfolio_risk import simulation, validate_limits, portfolio_report
-from scripts.strategy_shadow_replay import STRATEGIES
-from tests.test_agent_cost_resilience import inputs
+from scripts.strategy_shadow_replay import STRATEGIES, OBS_HEADER, digest
 
 
 LIMITS = dict(risk_per_position_bps=50, max_portfolio_risk_bps=100,
@@ -68,7 +69,8 @@ def test_admission_not_ranked_by_future_return():
     changed = copy.deepcopy(rows)
     changed[0]["net_r"], changed[1]["net_r"] = 100, -3
     later = simulation(changed, LIMITS)
-    admitted = lambda r: [x["identity"] for x in r["audit"] if x["event"] == "ADMITTED_SIMULATION"]
+    def admitted(r):
+        return [x["identity"] for x in r["audit"] if x["event"] == "ADMITTED_SIMULATION"]
     assert admitted(first) == admitted(later)
 
 
@@ -81,6 +83,27 @@ def test_invalid_limits_and_outcomes():
         simulation([row(), row()], LIMITS)
     with pytest.raises(ValueError, match="invalid resolved"):
         simulation([row(net=float("nan"))], LIMITS)
+
+
+def inputs():
+    f = io.StringIO()
+    writer = csv.writer(f)
+    writer.writerow(OBS_HEADER)
+    for i, strategy in enumerate(STRATEGIES):
+        writer.writerow([1, "XM-DEMO", 1, 1, "BTCUSD", 15, 1800, 1801, 900, strategy,
+                         int(i == 0), 1, 1, "RESEARCH_CANDIDATE" if i == 0 else "NO_SIGNAL",
+                         100, 1, 102, 98, 100, 99, 100, 100.01, 1801])
+    obs = f.getvalue().encode()
+    ticks = b"Server,Symbol,TimeMsc,Bid,Ask\nXM-DEMO,BTCUSD,1802000,100,100.01\nXM-DEMO,BTCUSD,1803000,103.5,103.51\n"
+    policy = json.dumps(dict(window_start=1000, window_end=5000, sl_atr=2, tp_atr=3,
+                             hold_seconds=60, entry_timeout_seconds=5, max_tick_gap_seconds=60,
+                             max_spread_bps=6, slippage_bps_per_side=1,
+                             commission_bps_roundtrip=2, financing_bps_roundtrip=0)).encode()
+    provenance = json.dumps(dict(schema=1, source_type="synthetic", server="XM-DEMO",
+                                  clock_id="TEST", git_sha="a"*40, preset_sha256="b"*64,
+                                  observation_sha256=digest(obs), tick_sha256=digest(ticks),
+                                  policy_sha256=digest(policy))).encode()
+    return obs, ticks, policy, provenance
 
 
 def test_full_existing_quote_replay_and_hash_validation():
