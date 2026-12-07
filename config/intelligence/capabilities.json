@@ -1385,6 +1385,27 @@
       ],
       "limitations": "No live collection, partitioning, training, source attestation, economic labels, broker orders or execution authority.",
       "validation": "Eleven synthetic regression tests cover deduplication, prefix reuse, cutoff, tampering, exclusive output, retrospective reference isolation, cross-campaign outcomes, late conflicts and ambiguous origins."
+    },
+    {
+      "id": "integrated_decision_engine",
+      "version": 1,
+      "description": "Offline cutoff-bound integrated research hypotheses using verified multi-campaign scenario cohorts and frozen probability alternatives",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_integrated_decision_engine.py"
+      ],
+      "requires": [
+        "causal_data_intelligence",
+        "probabilistic_intelligence"
+      ],
+      "packages": [],
+      "inputs": [
+        "Retained preservation bundle digests and pinned decision request",
+        "Explicit training cutoff, exact decision origin and fixed embargo"
+      ],
+      "limitations": "No cost-adjusted expectancy, economic policy approval, calibrated trade probabilities, live or DEMO actions, prospective commitment or orders. Shadow action always NO_TRADE.",
+      "validation": "Eight synthetic tests exercise original preservation, exact cutoffs, late revision, actual frozen probability fitting, alternative hypotheses, exclusive output and full-path sufficient-sample reconstruction."
     }
   ]
 }
