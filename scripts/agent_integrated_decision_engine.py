@@ -156,14 +156,15 @@ def build(directories, raw, retained):
         flags.append("NO_ELIGIBLE_ORIGIN_AT_EXACT_DECISION_TIME")
     if not sample["passes_minimum"]:
         flags.append("INSUFFICIENT_TRAINING_EVIDENCE")
+    # Freeze the fit solely from training evidence. Decision-time conflicts
+    # can veto its use, but must not change the earlier model's identity.
     fit = None
-    alternatives = None
-    # A conflict is a review blocker, even when the conflicted bar might
-    # otherwise be excluded from a particular feature vector.
-    if not flags:
+    if sample["passes_minimum"] and train["status"] != "REVIEW_REQUIRED":
         fit = prob.fit(rows)
         if fit["status"] != "FROZEN_RESEARCH_MODEL":
             raise ValueError("inconsistent training screen")
+    alternatives = None
+    if not flags and fit is not None:
         alternatives = candidates(origin, fit)
     frozen = {"training_cutoff_utc": req["training_cutoff_utc"],
               "source": req["source"], "training_feature_sha256": train["features_sha256"],
