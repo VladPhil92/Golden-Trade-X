@@ -131,3 +131,80 @@ def test_cli_no_overwrite_or_input_mutation(evidence, tmp_path, monkeypatch):
         decision.main()
     assert exc.value.code == 2 and output.read_bytes() == saved
     assert [(p/preserve.DB).read_bytes() for p in paths] == before
+
+
+def outcome_payload(origin, label):
+    """Synthetic future bars, explicitly separated from origin observations."""
+    data = payload(origin+4500)
+    historical = payload(origin)["perception"]["series"][0]["bars"]
+    lower = min(historical[-1]["close"], min(b["low"] for b in historical[-21:-1]))
+    upper = max(historical[-1]["close"], max(b["high"] for b in historical[-21:-1]))
+    middle = (lower+upper)/2
+    start = (origin//scenario.PERIOD+1)*scenario.PERIOD
+    bars = [b for b in data["perception"]["series"][0]["bars"]
+            if start <= b["start"] < start+4*scenario.PERIOD]
+    assert len(bars) == 4
+    for i, bar in enumerate(bars):
+        close = {"UP_BREAKOUT": upper+2, "DOWN_BREAKOUT": lower-2,
+                 "FAILED_BREAKOUT": upper+1 if i == 0 else middle,
+                 "INSIDE_RANGE": middle}[label]
+        bar.update(open=close, close=close, high=close+.05, low=close-.05)
+        if label in ("UP_BREAKOUT", "DOWN_BREAKOUT"):
+            bar.update(high=max(close+.05, upper+1), low=min(close-.05, lower-1))
+    from scripts.agent_perception import build_world
+    data["original_report"] = build_world(data["perception"], origin+4500)
+    data["capture_manifest"]["bundle_sha256"] = data["original_report"]["input_sha256"]
+    return data
+
+
+def test_full_preservation_to_sufficient_integrated_hypothesis(tmp_path):
+    """Exercise real journals, preservation, 14.2 labels and 9.6 fit end to end.
+
+    Independent synthetic sessions intentionally have gaps. No test doubles
+    for cohort generation, sample thresholds, probability fit or verification.
+    Twenty small bundles keep journal verification work bounded.
+    """
+    items = []
+    classes = ("DOWN_BREAKOUT", "DOWN_BREAKOUT", "UP_BREAKOUT",
+               "FAILED_BREAKOUT", "INSIDE_RANGE")
+    for group in range(20):
+        j = journal(tmp_path, f"train-{group}")
+        for local in range(10):
+            index = group*10+local
+            when = NOW+index*43200
+            archive(j, f"origin-{index}", payload(when))
+            archive(j, f"outcome-{index}", outcome_payload(when, classes[index % 5]))
+        dest = tmp_path/f"retained-{group}"
+        _, pin = preserve.create(j.path, dest, req(SOURCE), when+4501)
+        items.append((dest, pin))
+    train_cutoff = when+4500
+    decision_at = train_cutoff+prob.EMBARGO
+    j = journal(tmp_path, "decision")
+    event = archive(j, "decision", payload(decision_at))["event"]
+    # Retain a later event in the same bundle. It must not supply the
+    # requested origin's outcome at its earlier decision cutoff.
+    archive(j, "future", outcome_payload(decision_at, "UP_BREAKOUT"))
+    dest = tmp_path/"retained-decision"
+    _, pin = preserve.create(j.path, dest, req(SOURCE), decision_at+4501)
+    items.append((dest, pin))
+    obj = {"schema": 1, "source": SOURCE, "training_cutoff_utc": train_cutoff,
+           "decision_at_utc": decision_at, "origin_event_sha256": event["event_hash"],
+           "preservation_manifest_sha256": sorted(pin for _, pin in items)}
+    paths = [path for path, _ in items]
+    result = run(paths, obj)
+    assert result["training_sample"]["count"] == 200
+    assert result["training_sample"]["class_counts"] == {
+        "DOWN_BREAKOUT": 80, "UP_BREAKOUT": 40,
+        "FAILED_BREAKOUT": 40, "INSIDE_RANGE": 40}
+    assert result["training_sample"]["passes_minimum"]
+    assert result["status"] == "RESEARCH_HYPOTHESIS_AVAILABLE"
+    assert result["training_performed"]
+    assert result["research_hypothesis"] == "SHORT"
+    assert result["candidate_analysis"]["conditional_bucket_training_count"] == 200
+    assert result["origin"]["row_id"] == event["event_hash"]
+    assert result["shadow_action"] == "NO_TRADE"
+    assert result["cost_adjusted_expectancy_r"] is None
+    assert not result["new_order_authorized"] and not result["profitability_verified"]
+    assert not result["prospective_commitment_verified"]
+    assert result["reason_codes"] == ["MATCHED_SAME_POLICY_EXECUTION_COST_EVIDENCE_NOT_PROVIDED"]
+    assert result["frozen_model_sha256"] == scenario.sha(result["frozen_research_model"])

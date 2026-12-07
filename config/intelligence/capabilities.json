@@ -1405,7 +1405,7 @@
         "Explicit training cutoff, exact decision origin and fixed embargo"
       ],
       "limitations": "No cost-adjusted expectancy, economic policy approval, calibrated trade probabilities, live or DEMO actions, prospective commitment or orders. Shadow action always NO_TRADE.",
-      "validation": "Seven synthetic tests exercise original preservation, exact cutoffs, late revision, actual frozen probability fitting, alternative hypotheses and exclusive output."
+      "validation": "Eight synthetic tests exercise original preservation, exact cutoffs, late revision, actual frozen probability fitting, alternative hypotheses, exclusive output and full-path sufficient-sample reconstruction."
     }
   ]
 }

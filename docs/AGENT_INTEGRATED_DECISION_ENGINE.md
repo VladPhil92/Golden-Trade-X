@@ -54,3 +54,17 @@ insufficient evidence, exact origin/embargo, late label revision, real
 probability fitting, directional ties and exclusive CLI output. Tests
 are not proof of real broker performance. CI, independent review and
 actual evidence remain required.
+
+
+### Full-path synthetic integration regression
+
+The sufficient-sample regression builds 200 nonoverlapping resolved
+origins from twenty independently preserved synthetic session journals
+(80 DOWN_BREAKOUT and 40 of each other class). Original retained inputs
+are verified and both temporal cutoffs reconstructed without mocking
+the 14.2 cohort, 9.6 sample floors or fit. The separate decision bundle
+also contains a post-decision archive, outside the decision cutoff.
+The test expects a descriptive SHORT hypothesis with a still-blocked
+NO_TRADE shadow action, no cost estimate and no authority. These
+deliberately generated prices and class counts validate integration,
+not actual predictive skill or market performance.
