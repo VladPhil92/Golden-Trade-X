@@ -62,3 +62,9 @@ by this implementation. Do not use for execution of trades.
 
 Next: GTX 14.2 — Real-Time & Historical Data Intelligence after
 dependency review.
+
+Maintenance: cross-session chronological verification rejects a successor
+initialized before its predecessor closes, even if both journals pass
+R1 verification independently. The catalog also requires the bundle
+creation time to equal the catalog's local creation time. Neither check
+constitutes independent timestamp attestation.

@@ -1317,7 +1317,7 @@
       "modules": [
         "scripts/agent_capital_preservation.py"
       ],
-      "requires": [],
+      "requires": ["memory","execution_rehearsal","leverage_margin_intelligence"],
       "packages": [],
       "inputs": [
         "New dedicated synthetic journal and fixed owner policy",
@@ -1335,7 +1335,7 @@
       "modules": [
         "scripts/agent_portfolio_stress_validation.py"
       ],
-      "requires": [],
+      "requires": ["capital_preservation","execution_optimization","leverage_margin_intelligence"],
       "packages": [],
       "inputs": [
         "Exact checkpoint of stable synthetic preservation journal",
@@ -1353,9 +1353,7 @@
       "modules": [
         "scripts/agent_acquisition_runtime.py"
       ],
-      "requires": [
-        "capture_orchestrator"
-      ],
+      "requires": ["capture_orchestrator","capture_evidence_preservation"],
       "packages": [],
       "inputs": [
         "Pinned D1 campaign plan and terminal session journals",
