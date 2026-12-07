@@ -1450,6 +1450,30 @@
       ],
       "limitations": "Retrospective descriptive matched comparison with hypothetical costs; no actual fills, official OOS, execution authorization, shadow orders or profitability verification.",
       "validation": "Nine synthetic regression cases exercise real fit and quote replay, unknown paths, preserved evidence, provenance/window/work boundaries, full-path frozen model parity and retrospective signal-close consistency."
+    },
+    {
+      "id": "integrated_campaign_registration",
+      "version": 1,
+      "description": "Offline frozen 14.3 campaign registration and signed decision-envelope binding to the same model, policy and window",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_integrated_campaign_registration.py"
+      ],
+      "requires": [
+        "integrated_signed_decision_parity",
+        "integrated_decision_engine",
+        "independent_evidence_attestation"
+      ],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Pinned campaign request, preserved training and decision bundles, exact decision and registration artifacts",
+        "Pinned external trust policy and registration/envelope receipts"
+      ],
+      "limitations": "Declared receipt-time signature screens only; no actual preregistration certification, complete campaign reconciliation, economic parity, broker access, execution or profitability.",
+      "validation": "Four synthetic tests include full 200-scenario frozen-model binding and signed campaign envelopes, insufficient training, future checkpoints, and strict time/digest guards."
     }
   ]
 }
