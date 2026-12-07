@@ -41,3 +41,23 @@ session requires review and cannot be reset. Keep Windows awake. The native
 terminal may still be unavailable; no guarantee of continuous coverage,
 historical offset verification, actual broker authentication or profitability.
 Synthetic tests do not demonstrate Windows/MT5 integration.
+
+
+## Clock rejection diagnostics (14.1 corrective maintenance)
+
+The session now categorizes exact allowlisted read-only connector
+diagnostics when exit code is 2 and the child did not publish a capture
+directory. Exhausted one-second reference retries, stale/offset rejection,
+missing reference quote and reported clock regression have distinct
+journal incident codes. These remain terminal blocked slots, not IPC
+failures and not additional retry opportunities. Unknown, modified or
+partially published errors remain generic connector rejections.
+Raw child stderr is never retained. The incident report exposes the
+recorded class, not a verified root cause.
+
+All existing slot and incident codes remain valid; historical generic
+rejections are not retroactively reclassified. No journal migration,
+permission changes, timing tolerance or automatic recovery. The existing
+strict connector retry policy is unchanged. Eleven synthetic cases
+exercise exact classification, preservation round-trip, rejection
+fallback and original IPC retry behavior. No local terminal was used.

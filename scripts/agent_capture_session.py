@@ -30,6 +30,18 @@ GRACE = 120
 MAX_SLOTS = 96
 MAX_ATTEMPTS = 3
 IPC_ERROR = "agent_mt5_capture.py: error: MT5 IPC initialization failed; confirm terminal and Python installation"
+# Exact, allowlisted diagnostics emitted by the read-only capture CLI.
+# Unknown or partially published failures remain generic and fail closed.
+CLOCK_ERRORS = {
+    "GTX connection rejected: clock reference ahead by one second after bounded retries":
+        "CLOCK_REFERENCE_EXHAUSTED",
+    "GTX connection rejected: clock reference stale or offset incorrect; verify fresh BTCUSD tick and PC clock":
+        "CLOCK_REFERENCE_AGE_REJECTED",
+    "GTX connection rejected: clock reference quote unavailable":
+        "CLOCK_REFERENCE_UNAVAILABLE",
+    "GTX connection rejected: host clock regressed during reference retry": "CLOCK_REGRESSION",
+    "GTX connection rejected: host clock regressed during capture": "CLOCK_REGRESSION",
+}
 CAPTURE_SCRIPT = Path(__file__).resolve().with_name("agent_mt5_capture.py")
 
 
@@ -143,7 +155,9 @@ def validate_history(events):
                 counts["ipc_exhausted"] += 1
             elif reason == "CAPTURE_SESSION_BLOCKED" and incident in (
                     "CONNECTOR_REJECTED", "CONNECTOR_TIMEOUT", "INVALID_ARTIFACT",
-                    "WINDOW_EXPIRED_DURING_CAPTURE", "CLOCK_REGRESSION"):
+                    "WINDOW_EXPIRED_DURING_CAPTURE", "CLOCK_REGRESSION",
+                    "CLOCK_REFERENCE_EXHAUSTED", "CLOCK_REFERENCE_AGE_REJECTED",
+                    "CLOCK_REFERENCE_UNAVAILABLE"):
                 if attempts == 0:
                     raise ValueError("missing blocked attempt")
                 blocked = True
@@ -199,8 +213,13 @@ def connector(config, login, terminal, timeout):
         except subprocess.TimeoutExpired:
             return "CONNECTOR_TIMEOUT", None
         if result.returncode:
-            if result.returncode == 2 and result.stderr.strip().splitlines()[-1:] == [IPC_ERROR] and not dest.exists():
-                return "IPC_INITIALIZATION", None
+            if result.returncode == 2 and not dest.exists():
+                lines = result.stderr.strip().splitlines()
+                if lines:
+                    if lines[-1] == IPC_ERROR:
+                        return "IPC_INITIALIZATION", None
+                    if lines[-1] in CLOCK_ERRORS:
+                        return CLOCK_ERRORS[lines[-1]], None
             return "CONNECTOR_REJECTED", None
         try:
             return "OK", {"perception": read(dest/"market-bundle.json"),

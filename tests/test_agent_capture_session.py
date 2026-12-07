@@ -1,5 +1,6 @@
 """Bounded session scheduler tests, no broker access."""
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -242,3 +243,75 @@ def test_incident_report_rejects_bad_history_and_future_checkpoint(db):
     Journal(db).transact("wrong", "CYCLE", START, {}, lambda c, p: session.output("CAPTURE_SLOT_MISSED"))
     with pytest.raises(ValueError, match="slot sequence"):
         report(db, START)
+
+
+@pytest.mark.parametrize("message,incident,classification", [
+    ("clock reference ahead by one second after bounded retries",
+     "CLOCK_REFERENCE_EXHAUSTED", "CLOCK_REFERENCE_RETRY_EXHAUSTED_REPORTED"),
+    ("clock reference stale or offset incorrect; verify fresh BTCUSD tick and PC clock",
+     "CLOCK_REFERENCE_AGE_REJECTED", "CLOCK_REFERENCE_AGE_OR_OFFSET_REJECTED_REPORTED"),
+    ("clock reference quote unavailable",
+     "CLOCK_REFERENCE_UNAVAILABLE", "CLOCK_REFERENCE_QUOTE_UNAVAILABLE_REPORTED"),
+    ("host clock regressed during reference retry", "CLOCK_REGRESSION", "CLOCK_REGRESSION_REPORTED"),
+    ("host clock regressed during capture", "CLOCK_REGRESSION", "CLOCK_REGRESSION_REPORTED"),
+])
+def test_clock_connector_incident_blocks_and_preserves(db, tmp_path, monkeypatch, message, incident, classification):
+    from scripts.agent_incident_intelligence import report
+    from scripts import agent_capture_evidence_preservation as preserve
+    from tests.test_agent_capture_evidence_preservation import req
+
+    calls = []
+    def fail(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 2, "", "private diagnostic\nGTX connection rejected: "+message+"\n")
+
+    monkeypatch.setattr(session.subprocess, "run", fail)
+    state = advance(db, START, session.connector)
+    assert len(calls) == 1 and state["state"] == "BLOCKED"
+    assert not state["new_order_authorized"]
+    event = Journal(db).history()[-1]
+    assert event["input"]["attempts"] == 1
+    assert event["input"]["incident"] == incident
+    assert event["output"]["reason"] == "CAPTURE_SESSION_BLOCKED"
+    assert "private diagnostic" not in json.dumps(event)
+    assert advance(db, START+900) == state
+    diagnostic = report(db, START)
+    assert diagnostic["incidents"][0]["classification"] == classification
+    assert not diagnostic["root_cause_verified"]
+    assert not diagnostic["automatic_recovery_authorized"]
+    dest = tmp_path/"preserved"
+    manifest, pin = preserve.create(db, dest, req(), START+1)
+    assert preserve.verify(dest, pin) == manifest
+    assert manifest["summary"]["unique_decisions"] == 0
+
+
+@pytest.mark.parametrize("returncode,stderr,partial", [
+    (1, "GTX connection rejected: clock reference quote unavailable", False),
+    (2, "GTX connection rejected: clock reference quote unavailable: additional detail", False),
+    (2, "GTX connection rejected: clock reference quote unavailable\nother failure", False),
+    (2, "GTX connection rejected: clock reference quote unavailable", True),
+    (2, "", False),
+])
+def test_unknown_or_partial_connector_failures_remain_generic(db, monkeypatch, returncode, stderr, partial):
+    def fail(cmd, **kwargs):
+        if partial:
+            Path(cmd[cmd.index("--output-dir")+1]).mkdir()
+        return subprocess.CompletedProcess(cmd, returncode, "", stderr)
+
+    monkeypatch.setattr(session.subprocess, "run", fail)
+    state = advance(db, START, session.connector)
+    assert state["state"] == "BLOCKED"
+    assert Journal(db).history()[-1]["input"]["incident"] == "CONNECTOR_REJECTED"
+
+
+def test_exact_ipc_connector_diagnostic_keeps_original_retry_contract(db, monkeypatch):
+    calls = []
+    def fail(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 2, "", session.IPC_ERROR+"\n")
+
+    monkeypatch.setattr(session.subprocess, "run", fail)
+    state = advance(db, START, session.connector)
+    assert len(calls) == 3
+    assert state["state"] == "PENDING"
+    assert state["counts"]["ipc_exhausted"] == 1
