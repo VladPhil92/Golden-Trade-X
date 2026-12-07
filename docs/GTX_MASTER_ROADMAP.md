@@ -1,10 +1,10 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
-**Versión del plan:** 1.0 · **Fecha de referencia:** 2026-12-06 (Colombia)  
+**Versión del plan:** 2.0 · **Fecha de referencia:** 2026-12-06 (Colombia)  
 **Horizonte cerrado:** GTX 15.10 · **Responsable de aprobación:** propietario del proyecto  
 **Estado:** investigación experimental; validación financiera y autorización operativa pendientes.
 
-Este documento establece la secuencia única de desarrollo de la primera generación de GTX. Es la fuente de referencia para la planificación futura, no una certificación de rentabilidad, una autorización de ejecución ni una modificación de los controles técnicos vigentes. La numeración GTX identifica fases del roadmap y no versiones del EA.
+Este documento establece el horizonte único y la ruta crítica de validación progresiva de la primera generación de GTX. Es la fuente de referencia para la planificación futura, no una certificación de rentabilidad, una autorización de ejecución ni una modificación de los controles técnicos vigentes. La numeración GTX identifica fases del roadmap y no versiones del EA.
 
 ## 1. Mandato y alcance
 
@@ -20,7 +20,7 @@ El objetivo es consolidar un sistema de investigación, inteligencia financiera 
 
 ## 2. Línea base y estado de implementación
 
-Corte de referencia: commit [6de45f9](https://github.com/VladPhil92/Golden-Trade-X/commit/6de45f9f6e7cca63345de3714d24474da69b731f), con GTX 13.7 integrado. Los nombres resumidos de los primeros ciclos describen su alcance; no implican que cada obligación histórica esté resuelta.
+Corte histórico v1: commit [6de45f9](https://github.com/VladPhil92/Golden-Trade-X/commit/6de45f9f6e7cca63345de3714d24474da69b731f), con GTX 13.7 integrado. Los nombres resumidos de los primeros ciclos describen su alcance; no implican que cada obligación histórica esté resuelta.
 
 | Ciclo | Alcance | Estado de implementación al corte |
 |---|---|---|
@@ -35,9 +35,9 @@ Corte de referencia: commit [6de45f9](https://github.com/VladPhil92/Golden-Trade
 | GTX 13.1–13.7 | Cartera, capital, sizing, margen, dependencia, colas, liquidez | Integrados [#199](https://github.com/VladPhil92/Golden-Trade-X/pull/199)–[#205](https://github.com/VladPhil92/Golden-Trade-X/pull/205) |
 | GTX 13.8–15.10 | Consolidación restante | 23 subfases principales pendientes al corte |
 
-GTX D1 ([#206](https://github.com/VladPhil92/Golden-Trade-X/pull/206)) es un aporte auxiliar abierto, no una fase principal nueva. Las cuatro verificaciones del PR consultadas al corte reportan éxito; ello no acredita operación en Windows/MT5. Su incorporación requiere revisión de cambios, compatibilidad con main y evidencia del proceso de integración. No se presenta como fusionado.
+GTX D1 ([#206](https://github.com/VladPhil92/Golden-Trade-X/pull/206)) es un aporte auxiliar, no una fase principal nueva. Las cuatro verificaciones del PR consultadas al corte reportan éxito; ello no acredita operación en Windows/MT5. Su incorporación requiere revisión de cambios, compatibilidad con main y evidencia del proceso de integración. Al corte v2 está fusionado, sin evidencia operativa local.
 
-**Siguiente fase principal: GTX 13.8.** La secuencia acordada sitúa Liquidity & Execution Optimization en 13.8 y Capital Preservation Engine en 13.9. Esto sustituye explícitamente la referencia anticipada a Capital Preservation como 13.8 en la documentación de liquidez. No altera el contenido de las fases ya integradas.
+**Siguiente integración: GTX 13.8–14.1, en orden de dependencia.** La secuencia acordada sitúa Liquidity & Execution Optimization en 13.8 y Capital Preservation Engine en 13.9. Esto sustituye explícitamente la referencia anticipada a Capital Preservation como 13.8 en la documentación de liquidez. No altera el contenido de las fases ya integradas.
 
 ## 3. Estados y definición de terminado
 
@@ -115,7 +115,7 @@ D1–D8 son identificadores históricos de requisitos auxiliares, no nuevos hito
 
 | Requisito | Fase propietaria | Estado inicial y actuación |
 |---|---|---|
-| D1 Coordinación continua | 14.1 | PR #206 abierto; revisar e integrar como dependencia auxiliar, no como siguiente ciclo |
+| D1 Coordinación continua | 14.1 | PR #206 integrado; verificar compatibilidad y entorno como dependencia auxiliar, no como siguiente ciclo |
 | D2 Supervisión de continuidad | 14.7 | Reutilizar R1–R5 y resolver brechas verificadas |
 | D3 Catálogo multi-campaña | 14.1 | Inventario y preservación por sesión; no fusionar cadenas originales |
 | D4 Dataset multi-campaña | 14.2 | Derivación causal con lineage y conflictos explícitos |
@@ -130,7 +130,7 @@ Los requisitos imprescindibles pueden atenderse como PR auxiliares vinculados a 
 
 | Línea | Actuación | Restricción |
 |---|---|---|
-| Ingeniería | GTX 13.8 → 13.9 → 13.10 → 14.1–14.10 → 15.1–15.10 | No saltar dependencias; implementación no equivale a aceptación |
+| Ingeniería | Integrar 13.8–14.1; priorizar 14.2–14.8 y validación temprana 15.3/15.4 | Respetar dependencias; paralelizar actividades independientes; implementación no equivale a aceptación |
 | Evidencia | Captura prospectiva, preservación, expansión retrospectiva y catálogo | No alterar base activa; no rellenar intervalos perdidos; no confundir retrospectiva con prospectiva |
 | Validación | Auditoría, experimentos, pruebas DEMO y revisión económica | No aprobar con evidencia insuficiente; política/build/versiones congelados |
 
@@ -161,7 +161,66 @@ Antes de abrir un PR de desarrollo, indicar fase propietaria, objetivo verificab
 
 Los defectos bloqueantes pueden corregirse dentro de la fase afectada. Las mejoras no indispensables se registran en backlog, sin ampliar la numeración. Cambios de alcance o de criterio requieren justificación, impacto y aprobación expresa del propietario mediante PR documental; nunca pueden relajar controles ni alterar resultados retrospectivamente. No se abre GTX 16 automáticamente.
 
-La siguiente acción de ingeniería, tras incorporar este documento, es revisar la integración de D1 como requisito 14.1 y continuar GTX 13.8. La adquisición local continúa sin modificaciones. En GTX 15.10 se documenta la decisión final, incluso si es NO-GO o DEFERRED. Si la evidencia impide completar un gate, se conserva el estado y el trabajo correctivo necesario bajo la fase correspondiente, sin simular aprobación ni iniciar otro roadmap.
+La siguiente acción es ejecutar el Sprint 0 de la sección 15; revisar e integrar #208–211 en orden y avanzar en evidencia en paralelo. La adquisición local continúa sin modificaciones. En GTX 15.10 se documenta la decisión final, incluso si es NO-GO o DEFERRED. Si la evidencia impide completar un gate, se conserva el estado y el trabajo correctivo necesario bajo la fase correspondiente, sin simular aprobación ni iniciar otro roadmap.
+
+## 11. Ruta crítica y puertas de madurez v2
+
+Corte v2: main [e1168ad](https://github.com/VladPhil92/Golden-Trade-X/commit/e1168ada93b40f95261b3d3ba2e58b57569d3bbf). D1 #206 y plan v1 #207 fusionados. PR [#208](https://github.com/VladPhil92/Golden-Trade-X/pull/208) (13.8), [#209](https://github.com/VladPhil92/Golden-Trade-X/pull/209) (13.9), [#210](https://github.com/VladPhil92/Golden-Trade-X/pull/210) (13.10), [#211](https://github.com/VladPhil92/Golden-Trade-X/pull/211) (14.1) abiertos y apilados en ese orden. Actualizar estado desde GitHub antes de cada acción. No confundir CI con prueba empírica. Secciones 1–10 conservan todos los criterios y restricciones; la ruta v2 reorganiza trabajo independiente, no elimina dependencias ni gates.
+
+| Hito | Fases propietarias | Ventana objetivo desde aprobación | Puerta de aceptación y autoridad máxima |
+|---|---|---|---|
+| G1 Research | 13.8–14.2; experimentos tempranos 15.3/15.4 | días 1–15 | Evidencia preservada, dataset causal, auditoría de muestras, benchmark y replay económico reproducibles. Solo offline/read-only. |
+| G2 Shadow | 14.3–14.4 | días 7–30 | Política congelada, decisiones LONG/SHORT/NO_TRADE y rechazos registrados antes del outcome, paridad y bloqueo ante datos obsoletos. Sin órdenes. |
+| G3 Demo técnica | 14.5–14.8 | días 15–35 | G2 y preflight DEMO, reserva, reconciliación, idempotencia y parada probadas. Permiso separado del dueño para ensayos técnicos acotados, no campaña de rentabilidad. Sin capital real. |
+| G4 Validated | 14.9–14.10, 15.1–15.6 | días 30–75+ | G3, filtros predictivos/económicos preliminares, gate oficial de entrada y permiso DEMO; OOS, robustez, forward formal de la misma política, auditoría independiente. |
+| G5 Production Candidate | 15.7–15.10 | días 65–90+ | Paquete, rollback, aceptación 15.9 y ocho gates de sección 9. Dictamen GO para revisión, NO-GO o DEFERRED; nunca habilitación automática live. |
+
+Las ventanas son objetivos, no garantías. El día 1 comienza al aprobar el PR documental. Si no hay evidencia suficiente se aplaza el gate, no se amplían permisos. La campaña oficial EA y el agente son líneas distintas; demostrar la misma política mediante fingerprint de build, datos, decisión, parámetros, riesgo y ejecución, no mediante la mera agregación de informes. Investigación temprana 15.3/15.4 no equivale al cierre de esas fases. Ningún resultado exploratorio permite seleccionar retrospectivamente el holdout.
+
+## 12. Requisitos adicionales sin módulos redundantes
+
+| Requisito | Fase propietaria | Entregable verificable |
+|---|---|---|
+| Strategy discovery | 14.3 / 15.3 | Comparar baseline EA, reglas simples, abstención y candidatos complejos en ventanas cronológicas comunes; seleccionar solo en IS; registrar universo de pruebas. |
+| Ablación y contribución | 15.1 / 15.4 | Evaluar componente activado/desactivado con mismo universo, costes y política; retener mejoras y regresiones; no exigir módulos sin beneficio demostrable. |
+| Oportunidades y abstenciones | 14.3 | Registrar candidatos aceptados y rechazados con motivos, incertidumbre y coste; outcomes posteriores separados; sin cuotas de trading. |
+| Paridad end-to-end | 14.3–14.8 | Replay, shadow y DEMO con fixtures y fingerprints comunes; discrepancias cuantificadas y explicadas; bloquear diferencias críticas. |
+| Calidad de ejecución | 14.5–14.6 | Medir latencia, spread, slippage, rechazos, parciales, duplicados y resultados desconocidos; reconciliar con broker y retener reservas inciertas. |
+| Escalamiento controlado | 15.9–15.10 | Protocolo separado de autorización, límites, suspensión y rollback; no escalamiento autónomo, no live. |
+
+Universo piloto propuesto: GOLD y BTCUSD del broker objetivo, símbolos exactos verificados y evaluados por separado. Comenzar con un candidato mínimo viable; conservar arquitectura multi-activo sin exigir expansión. Reutilizar herramientas existentes. Aplazar meta-learning operativo, optimización automática en producción, nuevos brokers, infraestructura distribuida y mejoras visuales no críticas; no aplazar seguridad, calidad de datos, controles de riesgo, reconciliación ni validación.
+
+## 13. Evidencia, criterios cuantitativos y decisiones
+
+Iniciar desde día 1 exportación histórica y campaña oficial de Strategy Tester usando ticks reales cuando aplique; separar retrospectiva, entrenamiento, selección, holdout y observación prospectiva. Preregistrar cobertura, splits, purga/embargo, número de candidatos, política de costes, tamaño efectivo de muestra, límites y reglas de rechazo antes de abrir holdout. Conservar datos originales, hashes y versiones. No reutilizar holdout para optimización. La campaña formal exige controles y permisos vigentes; no convertir templates DRAFT en aprobados por cambio de etiqueta.
+
+Umbrales **propuestos**, pendientes de preregistro y revisión independiente, sin sustituir ni relajar las políticas oficiales: Profit Factor neto >= 1.30; expectativa neta positiva con incertidumbre y dependencia evaluadas; Sharpe anualizado >= 1.0 y Sortino >= 1.5 solo con frecuencia y duración adecuadas; drawdown máximo <= 10% sujeto a límites vigentes más estrictos; 200 escenarios no solapados como filtro inicial (no prueba de suficiencia); forward DEMO 30–60 días como ventana inicial, prolongable por insuficiencia. Cero duplicados o posiciones desprotegidas atribuibles al sistema, reconciliación del 100% de operaciones o bloqueo hasta resolver, cero defectos críticos abiertos. Reportar P&L neto, costes, exposición, estabilidad por régimen y sensibilidad. Si el intervalo de incertidumbre no permite defender la ventaja, DEFERRED o NO-GO; jamás garantizar retornos. La propuesta no modifica archivos de configuración ni aprueba umbrales.
+
+## 14. Automatización de ingeniería y gobierno
+
+El desarrollador automatizado puede consultar main, PR, checks y roadmap, corregir defectos, implementar la siguiente tarea elegible, escribir pruebas y documentación y abrir PR acotados. En cada ejecución:
+1. Leer el roadmap aprobado en main y comprobar estado, dependencias, PR existentes y gates del SHA exacto.
+2. Priorizar un bloqueo crítico o una tarea elegible de la ruta crítica. No duplicar ramas/PR ni iniciar nuevas fases dependientes sobre cambios sin integrar salvo dependencia expresamente aprobada.
+3. Reutilizar código, mantener controles e incluir pruebas positivas, negativas, regresión, trazabilidad y criterios pendientes. No afirmar pruebas no ejecutadas.
+4. Publicar PR, informar resultados y bloqueos. Integrar solo cuando las revisiones requeridas e independientes y protecciones del repositorio lo permitan; no autoaprobar ni saltar checks. No modificar workflow/protecciones para obtener PASS.
+5. Detener la tarea dependiente ante fallo, datos ausentes, permisos, intervención del operador o gate pendiente. Puede avanzar una tarea offline independiente compatible. No operar MT5 local ni modificar capturas activas, secretos, cuenta, límites o permisos. No emitir órdenes DEMO o reales. No abrir GTX 16. Al cerrar 15.10, detener nuevos desarrollos y presentar dictamen.
+
+Registro por tarea: fase, prioridad, base/head SHA, PR, dependencias, CI y revisión, evidencia/artefactos, estado implementación y validación, bloqueo, próximo paso. Las automatizaciones programadas pueden revisar periódicamente; no garantizan acceso a GitHub/Windows ni tiempo de ejecución. Los cambios de alcance y autorización requieren decisión del propietario. No relajar gates para cumplir calendario.
+
+## 15. Sprint 0 y cronograma de ejecución
+
+| Orden | Responsable | Acción | Evidencia de cierre |
+|---|---|---|---|
+| 1 | Propietario | Aprobar Plan Maestro 2.0 mediante PR documental | Merge registrado |
+| 2 | Ingeniería | Revisar #208–211 en orden; verificar checks exactos y dependencias; resolver conflictos | PR integrados con revisiones exigidas |
+| 3 | Operador local | Preservar sesión de 96 slots finalizada y aportar manifiesto, digest, auditoría y conteos (sin credenciales); no alterar captura activa | Bundle 11.1 verificable |
+| 4 | Ingeniería + operador | Validar 14.1 en Windows/MT5 DEMO read-only, iniciar nueva campaña autorizada después de preservar la anterior | Catálogo, logs, continuidad, procedencia |
+| 5 | Investigación | Exportar histórico, auditar calidad, preparar 11.2/11.3 y materializar contratos de campaña oficial | Dataset, features, benchmark, manifest y preflight, estados explícitos |
+| 6 | Ingeniería | Implementar 14.2 y 14.3; prueba de paridad y baseline | Decisiones trazables y replay reproducible |
+| 7 | Ingeniería + operador | Preregistrar shadow, integrar 14.4–14.8, preparar DEMO técnica sin habilitarla | Gates G2/G3 y permiso separado |
+| 8 | Revisor independiente | Evaluar campaña oficial y política congelada; completar GTX 15 según evidencia | Dossier y dictamen final |
+
+Cadencia: días 1–7 consolidar evidencia e iniciar experimentos; días 7–30 shadow condicionado; días 15–35 DEMO técnica condicionada; días 30–75+ forward formal condicionado; días 65–90+ auditoría y candidato. Revisar semanalmente calidad, bloqueos, contribución, costes, defectos y avance por gates; no porcentaje global. Si la ventaja no se demuestra, priorizar diagnóstico y un nuevo experimento preregistrado con datos independientes bajo fase existente, o cerrar NO-GO. El horizonte 15.10 permanece fijo.
 
 ## Referencias normativas y técnicas
 
