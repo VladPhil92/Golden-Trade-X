@@ -1365,7 +1365,7 @@
     {
       "id": "causal_data_intelligence",
       "version": 1,
-      "description": "Cutoff-bound offline multi-bundle observed closed-bar evidence with conflict quarantine and isolated retrospective reference",
+      "description": "Cutoff-bound offline multi-bundle observed bars and unpartitioned scenario cohort with conflict quarantine and isolated retrospective reference",
       "mode": "operator_only",
       "maturity": "experimental",
       "modules": [
@@ -1375,14 +1375,15 @@
         "acquisition_runtime",
         "capture_evidence_preservation",
         "evidence_gateway",
-        "historical_data_expansion"
+        "historical_data_expansion",
+        "historical_training_dataset"
       ],
       "packages": [],
       "inputs": [
         "Preserved session bundles and independently retained digests",
         "Explicit source and archived cutoff; optional historical expansion reference"
       ],
-      "limitations": "No live collection, labels, scenario dataset, training, source attestation, broker orders or execution authority.",
+      "limitations": "No live collection, partitioning, training, source attestation, economic labels, broker orders or execution authority.",
       "validation": "Six synthetic regression cases for duplicate evidence, preserved prefixes, conflict timing, late archive, tamper and exclusive output."
     }
   ]

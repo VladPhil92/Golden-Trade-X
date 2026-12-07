@@ -5,15 +5,18 @@ import argparse
 import json
 import sqlite3
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from scripts import agent_backup_integrity as backup
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_evidence_gateway as gateway
 from scripts import agent_historical_data_expansion as historical
+from scripts import agent_historical_training_dataset as dataset
 from scripts import agent_probabilistic_intelligence as prob
 from scripts import agent_prospective_demo_validation as forward
 from scripts import agent_scenario_intelligence as scenario
+from scripts import agent_scenario_cohort as cohort
 from scripts.agent_memory import Journal
 from scripts.agent_semantic_memory import archived_observations
 
@@ -227,12 +230,117 @@ def build(directories, raw, historical_directory=None):
     return result
 
 
+
+def scenario_dataset(directories, raw, historical_directory=None):
+    """Derive an offline origin cohort across verified independent session chains."""
+    req = request(raw)
+    source, cutoff = req["source"], req["cutoff_utc"]
+    events, summaries = collect(directories, req)
+    clean, quarantine, witnesses = bars_as_of(events, source, cutoff)
+
+    def key(row):
+        return (row["symbol"], row["timeframe"], row["start_utc"], row["end_utc"])
+
+    clean_by_key = {key(row): row for row in clean}
+    conflicts = {key(row): row["conflict_known_at_utc"] for row in quarantine}
+    time_counts = Counter(e["event_time"] for e, _ in events.values())
+    exclusions = Counter()
+    features, labels = [], []
+    reserved_until = 0
+    for event, pins in sorted(events.values(), key=lambda item: (
+            item[0]["event_time"], item[0]["event_hash"])):
+        decision = event["event_time"]
+        # Independent local journals cannot establish ordering inside the same
+        # timestamp. Exclude all ambiguous origins, not a hash-selected winner.
+        if time_counts[decision] != 1:
+            exclusions["AMBIGUOUS_ORIGIN_TIME"] += 1
+            continue
+        origin_keys = {gateway.bar_key(series, bar)
+                       for series in event["input"]["perception"]["series"]
+                       if series["symbol"] == source["symbol"] for bar in series["bars"]}
+        if any(conflicts.get(k, cutoff+1) <= decision for k in origin_keys):
+            exclusions["CONFLICT_KNOWN_AT_ORIGIN"] += 1
+            continue
+        # Reuse the existing origin feature and scenario rules on this verified
+        # archive alone; its journal-local sequence is never a global sequence.
+        single = cohort.collect([event], source)
+        exclusions.update(single["exclusions"])
+        if not single["rows"]:
+            continue
+        origin = single["rows"][0]
+        contract = origin["contract"]
+        start, end = contract["horizon"]["start_utc"], contract["horizon"]["end_utc"]
+        if start < reserved_until:
+            exclusions["OVERLAPPING_HORIZON"] += 1
+            continue
+        # Selection must not depend on eventual labels, missing bars or later
+        # conflicts. Retain the origin and reserve the complete horizon.
+        reserved_until = end
+        feature = dataset.feature_row(origin)
+        feature["origin_manifest_sha256"] = sorted(pins)
+        features.append(feature)
+        label = {"row_id": feature["row_id"], "status": "UNRESOLVED",
+                 "primary_class": None, "volatility_expansion": None,
+                 "label_available_at_utc": None, "outcome_evidence": []}
+        labels.append(label)
+        if any(k in conflicts for k in origin_keys):
+            label["status"] = "ORIGIN_CONFLICT_DISCOVERED_LATER"
+            continue
+        horizon_keys = [(source["symbol"], "M15", t, t+scenario.PERIOD)
+                        for t in range(start, end, scenario.PERIOD)]
+        if any(k in conflicts for k in horizon_keys):
+            label["status"] = "CONFLICTING_OUTCOME"
+            continue
+        path = [clean_by_key.get(k) for k in horizon_keys]
+        if end > cutoff or any(row is None or row["first_archived_at_utc"] <= decision for row in path):
+            continue
+        raw_bars = [{"start": row["start_utc"], "end": row["end_utc"],
+                     "received_at": row["first_received_at_utc"], **row["values"]} for row in path]
+        available = max(row["first_archived_at_utc"] for row in path)
+        classified = scenario.classify_complete_path(contract, raw_bars, available)
+        label.update(status="RESOLVED", primary_class=classified["primary_outcome"],
+                     volatility_expansion=classified["volatility_expansion"],
+                     label_available_at_utc=available,
+                     outcome_evidence=[{"event_hash": row["event_hash"],
+                                        "origin_seq": row["origin_seq"],
+                                        "preservation_manifest_sha256": row["preservation_manifest_sha256"],
+                                        "archived_at_utc": row["first_archived_at_utc"],
+                                        "bar_sha256": scenario.sha(bar)}
+                                       for row, bar in zip(path, raw_bars)])
+    counts = Counter(row["status"] for row in labels)
+    result = {"schema": 1, "model": "GTX_MULTI_CAMPAIGN_SCENARIO_DATASET_V1",
+              "status": "REVIEW_REQUIRED" if quarantine else
+                        "RESEARCH_COHORT_AVAILABLE" if counts["RESOLVED"] else "INSUFFICIENT",
+              "request_sha256": preserve.digest(raw), "source": source, "cutoff_utc": cutoff,
+              "preserved_campaign_inputs": summaries, "archive_event_count": len(events),
+              "bar_witness_count": witnesses, "quarantined_bar_count": len(quarantine),
+              "feature_schema": list(dataset.FEATURES), "features": features, "labels": labels,
+              "features_sha256": scenario.sha(features), "labels_sha256": scenario.sha(labels),
+              "exclusions": dict(sorted(exclusions.items())), "label_counts": dict(sorted(counts.items())),
+              "historical_reference": historical_reference(
+                  historical_directory, req["historical_expansion_sha256"], source, cutoff),
+              "partitioned": False, "training_authorized": False, "training_performed": False,
+              "source_authentication_verified": False, "independent_timestamp_verified": False,
+              "prospective_commitment_verified": False, "economic_labels_available": False,
+              "profitability_verified": False, "official_oos": False, "new_order_authorized": False,
+              "resource_acquisition_authorized": False,
+              "limitations": ["Journal sequence numbers are local, never merged.",
+                              "Same-time origins are excluded; future conflicts invalidate labels, not selection.",
+                              "Retrospective quote references never supply features or labels.",
+                              "No train/evaluation split, sufficiency claim, model promotion or trading authority."]}
+    result["report_sha256"] = scenario.sha(result)
+    if len(preserve.encoded(result)) > MAX_OUTPUT:
+        raise ValueError("causal dataset output budget exceeded")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", action="append", required=True, type=Path)
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--historical-expansion", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--scenario-dataset", action="store_true")
     args = parser.parse_args()
     try:
         out = args.output.resolve()
@@ -241,7 +349,8 @@ def main():
             inputs.append(args.historical_expansion)
         if any(Path(p).resolve() == out or Path(p).resolve() in out.parents for p in inputs):
             raise ValueError("output must be outside retained evidence")
-        result = build(args.bundle, preserve.read(args.request, MAX_REQUEST), args.historical_expansion)
+        derive = scenario_dataset if args.scenario_dataset else build
+        result = derive(args.bundle, preserve.read(args.request, MAX_REQUEST), args.historical_expansion)
         with args.output.open("xb") as stream:
             stream.write(preserve.encoded(result))
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],

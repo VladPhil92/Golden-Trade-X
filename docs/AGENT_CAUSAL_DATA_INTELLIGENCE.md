@@ -25,9 +25,9 @@ manifest digest are paired. The published artifact bytes are verified,
 source and end-window checked; only a reference and coverage metadata
 are included, separately from observed bars. This does not reconstruct
 original exports or invent observation/receipt times. The existing
-exporter's 24-hour lookback remains unchanged. Historical acquisition
-extension and scenario feature/label derivation remain open work in
-14.2, with later 15.3 training and holdout validation unchanged.
+exporter's 24-hour lookback remains unchanged. Historical acquisition extension remains open work in 14.2; see the
+separate scenario dataset mode below. Later 15.3 training and holdout
+validation remain unchanged.
 
 Request schema 1: source (server, symbol, offset_seconds), cutoff_utc,
 preservation_manifest_sha256 (sorted unique array), and
@@ -44,3 +44,35 @@ No model training, labels, orders, live permissions or capture changes.
 Six synthetic regression cases cover deduplication, prefix reuse,
 time-cutoff conflicts, delayed availability, tampering, and exclusive
 publication. Actual broker/Windows evidence and exact-head CI required.
+
+## Multi-campaign scenario dataset (D4)
+
+Use the same pinned request and verified original bundles with a new
+output path and the additional flag:
+
+    python -m scripts.agent_causal_data_intelligence --scenario-dataset --bundle preserved-a --bundle preserved-b --request request.json --output scenario-dataset.json
+
+The dataset reuses 10.3 normalized features and the existing scenario
+contract and label rule. It never merges journal sequences. Event hashes
+and original preservation digests identify origin and outcome witnesses.
+Origin features use only the selected archived perception at its own
+local decision time. Independently archived events with the same
+timestamp cannot be ordered reliably and are excluded as origins.
+An origin with a conflict already known at its decision is excluded.
+Nonoverlapping horizons are selected before outcomes; a later conflict
+does not remove an already selected origin or free its reserved horizon.
+It invalidates the label instead. A label requires all four exact M15
+future bars archived after the origin and by the explicit cutoff.
+Missing or conflicting paths remain unresolved or explicitly flagged.
+The retrospective tick expansion is a reference only, never a substitute
+for archived bars. A later report can contain additional lineage and
+conflict information, not evidence of an earlier external commitment.
+
+This is an unpartitioned research cohort, not a drop-in input to the
+10.3 single-journal trainer. Purged chronological partitions, minimum
+samples, actual evidence, independent validation and training remain
+separate gates. The CLI output is exclusive and the original capture
+is unchanged. Three additional synthetic tests cover cross-journal
+outcomes and cutoff, late conflict without origin deletion, and
+same-time ambiguous origins. The historical reference positive test
+also checks the actual 11.3 create/verify boundary. CI is required.

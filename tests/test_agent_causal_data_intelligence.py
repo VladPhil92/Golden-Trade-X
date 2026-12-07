@@ -169,3 +169,56 @@ def test_verified_retrospective_reference_is_not_observed_evidence(tmp_path):
     segment.write_bytes(segment.read_bytes()+b" ")
     with pytest.raises(ValueError, match="artifact digest mismatch"):
         data.build([item[0]], raw, destination)
+
+def test_cross_campaign_scenario_labels_and_causal_cutoff(tmp_path):
+    a, b = journal(tmp_path, "a"), journal(tmp_path, "b")
+    archive(a, "a", payload(NOW))
+    archive(b, "b", payload(NOW+4500))
+    one = bundle(tmp_path, "one", a)
+    path = tmp_path/"two"
+    _, pin = preserve.create(b.path, path, req(SOURCE), NOW+7200)
+    items = [one, (path, pin)]
+    paths = [p for p, _ in items]
+    early = data.scenario_dataset(paths, request(items, NOW))
+    later = data.scenario_dataset(paths, request(items, NOW+4500))
+    assert early["labels"][0]["status"] == "UNRESOLVED"
+    assert later["features"][0] == early["features"][0]
+    label = later["labels"][0]
+    assert label["status"] == "RESOLVED"
+    assert label["label_available_at_utc"] == NOW+4500
+    assert len(label["outcome_evidence"]) == 4
+    assert all(e["preservation_manifest_sha256"] == [pin] for e in label["outcome_evidence"])
+    assert all(e["origin_seq"] == later["features"][0]["origin_seq"] for e in label["outcome_evidence"])
+    assert later == data.scenario_dataset(paths[::-1], request(items, NOW+4500))
+    assert not later["partitioned"] and not later["training_authorized"]
+
+
+def test_scenario_later_conflict_preserves_origin(tmp_path):
+    a, b = journal(tmp_path, "a"), journal(tmp_path, "b")
+    archive(a, "a", payload(NOW))
+    changed = copy.deepcopy(payload(NOW+1))
+    changed["perception"]["series"][0]["bars"][-1]["tick_volume"] += 1
+    changed["original_report"] = build_world(changed["perception"], NOW+1)
+    changed["capture_manifest"]["bundle_sha256"] = changed["original_report"]["input_sha256"]
+    archive(b, "b", changed)
+    items = [bundle(tmp_path, "one", a), bundle(tmp_path, "two", b)]
+    paths = [p for p, _ in items]
+    early = data.scenario_dataset(paths, request(items, NOW))
+    later = data.scenario_dataset(paths, request(items))
+    assert later["features"] == early["features"]
+    assert later["status"] == "REVIEW_REQUIRED"
+    assert later["labels"][0]["status"] == "ORIGIN_CONFLICT_DISCOVERED_LATER"
+    assert later["labels"][0]["primary_class"] is None
+    assert later["exclusions"]["CONFLICT_KNOWN_AT_ORIGIN"] == 1
+
+
+def test_same_timestamp_independent_origins_are_not_hash_selected(tmp_path):
+    a, b = journal(tmp_path, "a"), journal(tmp_path, "b")
+    archive(a, "a", payload(NOW))
+    archive(b, "b", payload(NOW))
+    items = [bundle(tmp_path, "one", a), bundle(tmp_path, "two", b)]
+    result = data.scenario_dataset([p for p, _ in items], request(items))
+    assert result["archive_event_count"] == 2
+    assert result["exclusions"]["AMBIGUOUS_ORIGIN_TIME"] == 2
+    assert result["features"] == result["labels"] == []
+    assert result["status"] == "INSUFFICIENT"
