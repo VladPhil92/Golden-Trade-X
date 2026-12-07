@@ -72,7 +72,7 @@ This is an unpartitioned research cohort, not a drop-in input to the
 10.3 single-journal trainer. Purged chronological partitions, minimum
 samples, actual evidence, independent validation and training remain
 separate gates. The CLI output is exclusive and the original capture
-is unchanged. Three additional synthetic tests cover cross-journal
-outcomes and cutoff, late conflict without origin deletion, and
-same-time ambiguous origins. The historical reference positive test
+is unchanged. Four additional synthetic tests cover cross-journal
+outcomes and cutoff, late origin or outcome conflict without origin
+deletion, and same-time ambiguous origins. The historical reference positive test
 also checks the actual 11.3 create/verify boundary. CI is required.

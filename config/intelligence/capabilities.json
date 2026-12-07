@@ -1384,7 +1384,7 @@
         "Explicit source and archived cutoff; optional historical expansion reference"
       ],
       "limitations": "No live collection, partitioning, training, source attestation, economic labels, broker orders or execution authority.",
-      "validation": "Six synthetic regression cases for duplicate evidence, preserved prefixes, conflict timing, late archive, tamper and exclusive output."
+      "validation": "Eleven synthetic regression tests cover deduplication, prefix reuse, cutoff, tampering, exclusive output, retrospective reference isolation, cross-campaign outcomes, late conflicts and ambiguous origins."
     }
   ]
 }

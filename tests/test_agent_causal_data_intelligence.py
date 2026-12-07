@@ -222,3 +222,27 @@ def test_same_timestamp_independent_origins_are_not_hash_selected(tmp_path):
     assert result["exclusions"]["AMBIGUOUS_ORIGIN_TIME"] == 2
     assert result["features"] == result["labels"] == []
     assert result["status"] == "INSUFFICIENT"
+
+def test_later_outcome_conflict_invalidates_label_without_reselection(tmp_path):
+    a, b, c = (journal(tmp_path, name) for name in ("a", "b", "c"))
+    archive(a, "a", payload(NOW))
+    archive(b, "b", payload(NOW+4500))
+    changed = copy.deepcopy(payload(NOW+4501))
+    changed["perception"]["series"][0]["bars"][-1]["tick_volume"] += 1
+    changed["original_report"] = build_world(changed["perception"], NOW+4501)
+    changed["capture_manifest"]["bundle_sha256"] = changed["original_report"]["input_sha256"]
+    archive(c, "c", changed)
+    items = []
+    for name, j in (("one", a), ("two", b), ("three", c)):
+        dest = tmp_path/name
+        _, pin = preserve.create(j.path, dest, req(SOURCE), NOW+7200)
+        items.append((dest, pin))
+    paths = [p for p, _ in items]
+    before = data.scenario_dataset(paths, request(items, NOW+4500))
+    after = data.scenario_dataset(paths, request(items, NOW+4501))
+    assert before["labels"][0]["status"] == "RESOLVED"
+    assert before["features"] == after["features"]
+    assert after["labels"][0]["status"] == "CONFLICTING_OUTCOME"
+    assert after["labels"][0]["primary_class"] is None
+    assert after["labels"][0]["outcome_evidence"] == []
+    assert after["status"] == "REVIEW_REQUIRED"
