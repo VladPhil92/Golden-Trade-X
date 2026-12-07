@@ -136,14 +136,29 @@ def candidates(feature, fitted):
     }
 
 
+def freeze_training(train, req):
+    """Identical frozen model for single decisions and matched economic replay."""
+    rows = training_rows(train)
+    sample = prob.summary(rows, prob.MIN_TRAIN, prob.MIN_TRAIN_CLASS)
+    fit = None
+    if sample["passes_minimum"] and train["status"] != "REVIEW_REQUIRED":
+        fit = prob.fit(rows)
+        if fit["status"] != "FROZEN_RESEARCH_MODEL":
+            raise ValueError("inconsistent training screen")
+    return {"training_cutoff_utc": req["training_cutoff_utc"],
+            "source": req["source"], "training_feature_sha256": train["features_sha256"],
+            "training_label_sha256": train["labels_sha256"], "fit": fit,
+            "sample": sample, "probability_policy": prob.policy()}
+
+
 def build(directories, raw, retained):
     req = request(raw, retained)
     # Reconstruct both cutoffs from original retained bytes; do not import
     # arbitrary model reports or let the evaluation prefix fit the model.
     train = causal.scenario_dataset(directories, cohort_request(req, req["training_cutoff_utc"]))
     current = causal.scenario_dataset(directories, cohort_request(req, req["decision_at_utc"]))
-    rows = training_rows(train)
-    sample = prob.summary(rows, prob.MIN_TRAIN, prob.MIN_TRAIN_CLASS)
+    frozen = freeze_training(train, req)
+    sample, fit = frozen["sample"], frozen["fit"]
     flags = reconciliation_flags(train, current)
     if train["status"] == "REVIEW_REQUIRED":
         flags.append("TRAINING_EVIDENCE_CONFLICT")
@@ -156,20 +171,7 @@ def build(directories, raw, retained):
         flags.append("NO_ELIGIBLE_ORIGIN_AT_EXACT_DECISION_TIME")
     if not sample["passes_minimum"]:
         flags.append("INSUFFICIENT_TRAINING_EVIDENCE")
-    # Freeze the fit solely from training evidence. Decision-time conflicts
-    # can veto its use, but must not change the earlier model's identity.
-    fit = None
-    if sample["passes_minimum"] and train["status"] != "REVIEW_REQUIRED":
-        fit = prob.fit(rows)
-        if fit["status"] != "FROZEN_RESEARCH_MODEL":
-            raise ValueError("inconsistent training screen")
-    alternatives = None
-    if not flags and fit is not None:
-        alternatives = candidates(origin, fit)
-    frozen = {"training_cutoff_utc": req["training_cutoff_utc"],
-              "source": req["source"], "training_feature_sha256": train["features_sha256"],
-              "training_label_sha256": train["labels_sha256"], "fit": fit,
-              "sample": sample, "probability_policy": prob.policy()}
+    alternatives = candidates(origin, fit) if not flags and fit is not None else None
     result = {
         "schema": 1, "model": MODEL, "request_sha256": retained,
         "policy": POLICY, "policy_sha256": scenario.sha(POLICY),

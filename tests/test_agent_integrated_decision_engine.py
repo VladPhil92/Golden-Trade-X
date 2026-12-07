@@ -157,7 +157,7 @@ def outcome_payload(origin, label):
     return data
 
 
-def test_full_preservation_to_sufficient_integrated_hypothesis(tmp_path):
+def sufficient_evidence(tmp_path):
     """Exercise real journals, preservation, 14.2 labels and 9.6 fit end to end.
 
     Independent synthetic sessions intentionally have gaps. No test doubles
@@ -190,6 +190,11 @@ def test_full_preservation_to_sufficient_integrated_hypothesis(tmp_path):
     obj = {"schema": 1, "source": SOURCE, "training_cutoff_utc": train_cutoff,
            "decision_at_utc": decision_at, "origin_event_sha256": event["event_hash"],
            "preservation_manifest_sha256": sorted(pin for _, pin in items)}
+    return items, obj
+
+
+def test_full_preservation_to_sufficient_integrated_hypothesis(tmp_path):
+    items, obj = sufficient_evidence(tmp_path)
     paths = [path for path, _ in items]
     result = run(paths, obj)
     assert result["training_sample"]["count"] == 200
@@ -201,7 +206,7 @@ def test_full_preservation_to_sufficient_integrated_hypothesis(tmp_path):
     assert result["training_performed"]
     assert result["research_hypothesis"] == "SHORT"
     assert result["candidate_analysis"]["conditional_bucket_training_count"] == 200
-    assert result["origin"]["row_id"] == event["event_hash"]
+    assert result["origin"]["row_id"] == obj["origin_event_sha256"]
     assert result["shadow_action"] == "NO_TRADE"
     assert result["cost_adjusted_expectancy_r"] is None
     assert not result["new_order_authorized"] and not result["profitability_verified"]
