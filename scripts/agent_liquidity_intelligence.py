@@ -19,6 +19,7 @@ from scripts import strategy_shadow_replay as replay
 
 MODEL = "GTX_RETAINED_QUOTE_LIQUIDITY_SCREEN_V1"
 MAX_BYTES = 64*1024**2
+MAX_TOTAL_BYTES = 128*1024**2
 MAX_OUTPUT = 8*1024**2
 MAX_MANIFEST = 32768
 GRID_MS = 5000
@@ -219,6 +220,8 @@ def report(raw,expected,artifacts):
     req=request(raw,expected)
     if set(artifacts)!={a["source"]["symbol"] for a in req["assets"]}:
         raise ValueError("exact quote artifact inventory required")
+    if sum(len(v) for triplet in artifacts.values() for v in triplet if v is not None)>MAX_TOTAL_BYTES:
+        raise ValueError("quote artifact aggregate budget exceeded")
     results={}
     for asset in req["assets"]:
         s=asset["source"]
@@ -271,11 +274,15 @@ def main():
                 or any(p.resolve() in args.output.resolve().parents for p in folders.values())):
             raise ValueError("new JSON outside quote artifacts required")
         artifacts={}
+        remaining=MAX_TOTAL_BYTES
         for s,p in folders.items():
-            manifest=preserve.read(p/"tick-manifest.json",MAX_MANIFEST)
-            projection=preserve.read(p/"raw-quote-projection.csv",MAX_BYTES)
+            manifest=preserve.read(p/"tick-manifest.json",min(MAX_MANIFEST,remaining))
+            remaining-=len(manifest)
+            projection=preserve.read(p/"raw-quote-projection.csv",min(MAX_BYTES,remaining))
+            remaining-=len(projection)
             tick_path=p/"ticks.csv"
-            ticks=preserve.read(tick_path,MAX_BYTES) if tick_path.exists() else None
+            ticks=preserve.read(tick_path,min(MAX_BYTES,remaining)) if tick_path.exists() else None
+            remaining-=len(ticks) if ticks is not None else 0
             artifacts[s]=(manifest,projection,ticks)
         result=report(raw,args.expected_request_sha256,artifacts)
         with args.output.open("xb") as stream:
