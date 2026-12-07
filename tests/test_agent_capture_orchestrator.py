@@ -104,3 +104,36 @@ def test_wrong_journal_and_gap_rejected(campaign):
     plan = dict(plan, offset=3600)
     with pytest.raises(ValueError, match="differs"):
         d1.inspect(folder, plan, START-1)
+
+
+def overlapping_sessions(folder):
+    """Each journal is individually valid, but day two opened too early."""
+    from scripts.agent_memory import Journal
+
+    first = d1.journal_path(folder, 1)
+    second = d1.journal_path(folder, 2)
+    r1.initialize(first, CONFIG, now=START-30, start=START, slots=96,
+                  server="TEST", login=123, offset=0)
+    next_start = START+d1.DAY
+    r1.initialize(second, CONFIG, now=next_start-30, start=next_start,
+                  slots=96, server="TEST", login=123, offset=0)
+    # All expired slots can be recorded late by R1; this must not justify
+    # independently opening another session before the first one closed.
+    journal = Journal(first)
+    for slot in range(1, 97):
+        req = {"slot": slot, "scheduled_at": START+(slot-1)*r1.PERIOD,
+               "attempts": 0, "incident": "WINDOW_EXPIRED"}
+        journal.transact(f"session-slot-{slot:03d}", "CYCLE", next_start-1,
+                         req, lambda c, p: r1.output("CAPTURE_SLOT_MISSED"))
+    r1.step(second, 123, "fake", clock=lambda: next_start,
+            collect=lambda *a: ("CONNECTOR_REJECTED", None))
+    assert r1.status(first)["state"] == "COMPLETE"
+    assert r1.status(second)["state"] == "BLOCKED"
+    return next_start
+
+
+def test_reject_individually_valid_overlapping_sessions(campaign):
+    folder, sha, _ = campaign
+    now = overlapping_sessions(folder)
+    with pytest.raises(ValueError, match="before predecessor closed"):
+        d1.inspect(folder, d1.load(folder, sha), now)

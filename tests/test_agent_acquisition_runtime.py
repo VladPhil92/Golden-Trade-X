@@ -5,7 +5,8 @@ from scripts import agent_acquisition_runtime as runtime
 from scripts import agent_capture_orchestrator as d1
 from scripts import agent_capture_session as r1
 from scripts import agent_capture_evidence_preservation as preserve
-from tests.test_agent_capture_orchestrator import START, CONFIG
+from tests.test_agent_capture_orchestrator import START, CONFIG, overlapping_sessions
+from scripts.agent_memory import Journal
 
 
 @pytest.fixture
@@ -108,3 +109,38 @@ def test_summary_keeps_missing_slots_explicit(campaign):
     assert result["state"] == "MISSED_SESSION_START_REVIEW_REQUIRED"
     assert result["consumed_slots"] == 96 and result["unconsumed_slots"] == 96
     assert result["counts"]["recorded"] == 80
+
+
+def test_catalog_verification_rejects_overlapping_sessions(campaign, tmp_path):
+    folder, sha = campaign
+    now = overlapping_sessions(folder)
+    plan = d1.load(folder, sha)
+    out = tmp_path/"invalid-catalog"
+    out.mkdir()
+    (out/runtime.PLAN).write_bytes((folder/runtime.PLAN).read_bytes())
+    request = preserve.encoded({"schema": 1, "source": None,
+                                "previous_checkpoint": None, "legacy_schedule": None})
+    rows = []
+    for day in (1, 2):
+        path = d1.journal_path(folder, day)
+        name = f"session-{day:02d}"
+        manifest, digest = preserve.create(path, out/name, request, now)
+        row = runtime.row_for(Journal(path).history(), plan, day, now)
+        rows.append({**row, "folder": name, "manifest_sha256": digest,
+                     "preservation_status": manifest["status"]})
+    raw = preserve.encoded(runtime.document(plan, sha, rows, now))
+    (out/runtime.CATALOG).write_bytes(raw)
+    with pytest.raises(ValueError, match="before predecessor closed"):
+        runtime.verify(out, preserve.digest(raw))
+
+
+def test_catalog_creation_time_must_bind_bundle(campaign, tmp_path):
+    folder, sha = campaign
+    blocked(campaign)
+    out = tmp_path/"catalog"
+    report, _ = runtime.build(folder, sha, out, START)
+    report["created_at_utc_local_clock"] += 1
+    raw = preserve.encoded(report)
+    (out/runtime.CATALOG).write_bytes(raw)
+    with pytest.raises(ValueError, match="bundle creation time"):
+        runtime.verify(out, preserve.digest(raw))

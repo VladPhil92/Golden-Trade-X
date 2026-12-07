@@ -75,6 +75,12 @@ def journal_path(directory, day):
     return Path(directory)/f"session-{day:02d}.sqlite"
 
 
+def check_predecessor(events, previous_end):
+    """A consecutive session cannot be initialized before its predecessor closes."""
+    if previous_end is not None and events[0]["event_time"] < previous_end:
+        raise ValueError("session opened before predecessor closed")
+
+
 def inspect(directory, plan, now):
     paths = [journal_path(directory, day) for day in range(1, plan["days"]+1)]
     allowed = {p.name for p in paths}
@@ -84,6 +90,7 @@ def inspect(directory, plan, now):
     totals = dict(recorded=0, missed=0, ipc_exhausted=0, blocked=0)
     rows = []
     first = None
+    previous_end = None
     for day, path in enumerate(paths, 1):
         if path.is_symlink():
             raise ValueError("symlink journal refused")
@@ -101,6 +108,8 @@ def inspect(directory, plan, now):
             raise ValueError("journal differs from retained campaign plan")
         if events[-1]["event_time"] > now:
             raise ValueError("clock regression against retained journal")
+        check_predecessor(events, previous_end)
+        previous_end = events[-1]["event_time"]
         consumed = len(events)-2
         state = "BLOCKED" if blocked else "COMPLETE" if consumed == r1.MAX_SLOTS else "PENDING"
         rows.append({"day": day, "state": state, "consumed_slots": consumed,

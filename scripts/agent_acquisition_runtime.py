@@ -138,6 +138,7 @@ def verify(directory, retained):
     if {p.name for p in directory.iterdir()} != expected:
         raise ValueError("unexpected catalog inventory")
     rows = []
+    previous_end = None
     for day, row in enumerate(supplied, 1):
         name = f"session-{day:02d}"
         if row["day"] != day or row["folder"] != name:
@@ -145,6 +146,10 @@ def verify(directory, retained):
         manifest = preserve.verify(directory/name, row["manifest_sha256"])
         events = Journal(directory/name/preserve.DB).history()
         current = row_for(events, plan, day, now)
+        d1.check_predecessor(events, previous_end)
+        previous_end = events[-1]["event_time"]
+        if manifest["created_at_utc_local_clock"] != now:
+            raise ValueError("bundle creation time differs from catalog")
         if current["checkpoint"] != manifest["snapshot"]["checkpoint"]:
             raise ValueError("bundle checkpoint mismatch")
         if rows and rows[-1]["state"] != "COMPLETE":
