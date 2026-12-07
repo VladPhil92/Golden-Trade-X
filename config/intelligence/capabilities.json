@@ -1406,6 +1406,27 @@
       ],
       "limitations": "No cost-adjusted expectancy, economic policy approval, calibrated trade probabilities, live or DEMO actions, prospective commitment or orders. Shadow action always NO_TRADE.",
       "validation": "Eight synthetic tests exercise original preservation, exact cutoffs, late revision, actual frozen probability fitting, alternative hypotheses, exclusive output and full-path sufficient-sample reconstruction."
+    },
+    {
+      "id": "integrated_economic_replay",
+      "version": 1,
+      "description": "Matched retrospective bid/ask execution replay of frozen 14.3 research hypotheses and reference strategies",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_integrated_economic_replay.py"
+      ],
+      "requires": [
+        "integrated_decision_engine",
+        "strategy_selection"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original retained causal preservation bundles and pinned economic request",
+        "Original shadow observation, bid/ask tick, policy and provenance bytes"
+      ],
+      "limitations": "Retrospective descriptive matched comparison with hypothetical costs; no actual fills, official OOS, execution authorization, shadow orders or profitability verification.",
+      "validation": "Four synthetic regressions exercise real fit and quote replay, unknown paths, preserved evidence and strict provenance/window/work boundaries."
     }
   ]
 }
