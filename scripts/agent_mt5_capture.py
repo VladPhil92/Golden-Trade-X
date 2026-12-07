@@ -108,7 +108,19 @@ def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock
         raise ValueError("bars must be between 31 and 128")
     account, _ = verify_terminal(mt5, expected_server, expected_login)
     server, login = account.server, account.login
-    before = capture_clock(mt5, server_offset_seconds, clock_reference, clock, sleep, server, login)
+    # One chronology across both reference checks, every series receipt and
+    # final publication. Equality is valid for integer-second timestamps.
+    previous_host = None
+
+    def checked_clock():
+        nonlocal previous_host
+        now = int(clock())
+        if previous_host is not None and now < previous_host:
+            raise ValueError("host clock regressed during capture")
+        previous_host = now
+        return now
+
+    before = capture_clock(mt5, server_offset_seconds, clock_reference, checked_clock, sleep, server, login)
     verify_terminal(mt5, server, login)
     series, errors = [], []
     for symbol in symbols:
@@ -116,7 +128,7 @@ def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock
             # Identity checks before and after each read; no account switching.
             verify_terminal(mt5, server, login)
             rates = mt5.copy_rates_from_pos(symbol, getattr(mt5, "TIMEFRAME_"+tf), 1, count)
-            received = int(clock())
+            received = checked_clock()
             verify_terminal(mt5, server, login)
             if rates is None or not 31 <= len(rates) <= count:
                 errors.append({"symbol": symbol, "timeframe": tf,
@@ -137,9 +149,9 @@ def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock
                                "source": "MT5:"+server, "bars": bars})
             except (ValueError, TypeError, KeyError, OverflowError):
                 errors.append({"symbol": symbol, "timeframe": tf, "reason": "invalid MT5 row"})
-    after = capture_clock(mt5, server_offset_seconds, clock_reference, clock, sleep, server, login)
+    after = capture_clock(mt5, server_offset_seconds, clock_reference, checked_clock, sleep, server, login)
     verify_terminal(mt5, server, login)
-    now = int(clock())
+    now = checked_clock()
     bundle = {"schema": 2, "clock_id": "UTC_UNIX_SECONDS", "series": series, "context": []}
     report = build_world(bundle, now)
     valid = {(s["symbol"], tf) for s in report["symbols"] for tf in s["frames"]}

@@ -184,3 +184,31 @@ def test_clock_retry_rejects_regression_even_if_quote_becomes_valid():
     with pytest.raises(ValueError, match="host clock regressed"):
         capture(mt5, ["GOLD"], 32, clock=lambda: next(times), sleep=lambda _: None)
     assert not mt5.calls
+
+
+@pytest.mark.parametrize("samples,reads", [
+    ([NOW+1, NOW], 1),
+    ([NOW, NOW+1, NOW, NOW+1, NOW+1, NOW+1], 2),
+    ([NOW, NOW, NOW, NOW+1, NOW, NOW+1], 3),
+    ([NOW, NOW, NOW, NOW, NOW+1, NOW], 3),
+])
+def test_full_capture_rejects_host_regression_across_stage_boundaries(samples, reads):
+    # Every individual tick can be fresh, yet the overall capture chronology
+    # is invalid. Some paths previously produced a complete artifact.
+    mt5 = FakeMT5()
+    times = iter(samples)
+    with pytest.raises(ValueError, match="host clock regressed during capture"):
+        capture(mt5, ["GOLD"], 32, clock=lambda: next(times))
+    assert len(mt5.calls) == reads
+
+
+def test_capture_allows_equal_and_increasing_host_samples():
+    mt5 = FakeMT5()
+    times = iter([NOW, NOW, NOW+1, NOW+1, NOW+2, NOW+2])
+    bundle, _, manifest = capture(mt5, ["GOLD"], 32, clock=lambda: next(times))
+    assert manifest["status"] == "COMPLETE_DESCRIPTIVE_CAPTURE"
+    assert manifest["clock_check_before"]["host_utc"] == NOW
+    assert manifest["clock_check_after"]["host_utc"] == NOW+2
+    assert manifest["captured_at"] == NOW+2
+    assert [s["bars"][0]["received_at"] for s in bundle["series"]] == [NOW, NOW+1, NOW+1]
+    assert not manifest["new_order_authorized"]
