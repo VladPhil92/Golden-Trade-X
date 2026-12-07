@@ -811,7 +811,7 @@
         "Explicit study window, source/clock/build, gap threshold and retained manifest digests"
       ],
       "limitations": "Offline historical quote expansion only; no new acquisition, invented receipt times or observations, independent source attestation, automatic replay provenance or trading authority.",
-      "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits and exclusive publication tests."
+      "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits, exclusive publication and extended/legacy schema compatibility."
     },
     {
       "id": "computational_benchmark",
@@ -1361,6 +1361,30 @@
       ],
       "limitations": "No active capture adoption, journal merging, automatic resume, broker execution, independent attestation or verified Windows DEMO acceptance.",
       "validation": "Six synthetic regression cases for terminal gates, locking, blocked preservation, tamper detection, inventory and missing slots."
+    },
+    {
+      "id": "causal_data_intelligence",
+      "version": 1,
+      "description": "Cutoff-bound offline multi-bundle observed bars and unpartitioned scenario cohort with conflict quarantine and isolated retrospective reference",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_causal_data_intelligence.py"
+      ],
+      "requires": [
+        "acquisition_runtime",
+        "capture_evidence_preservation",
+        "evidence_gateway",
+        "historical_data_expansion",
+        "historical_training_dataset"
+      ],
+      "packages": [],
+      "inputs": [
+        "Preserved session bundles and independently retained digests",
+        "Explicit source and archived cutoff; optional historical expansion reference"
+      ],
+      "limitations": "No live collection, partitioning, training, source attestation, economic labels, broker orders or execution authority.",
+      "validation": "Eleven synthetic regression tests cover deduplication, prefix reuse, cutoff, tampering, exclusive output, retrospective reference isolation, cross-campaign outcomes, late conflicts and ambiguous origins."
     }
   ]
 }

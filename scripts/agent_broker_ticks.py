@@ -23,6 +23,8 @@ except ModuleNotFoundError:
 
 MAX_WINDOW = 3600
 MAX_LOOKBACK = 86400
+EXTENDED_LOOKBACK = 7 * 86400
+EXTENDED_CLOCK_POLICY = "CURRENT_OFFSET_HYPOTHESIS_NOT_HISTORICALLY_ATTESTED"
 CHUNK = 300
 MAX_ROWS = 250000
 RAW_HEADER = ["Server", "Symbol", "TimeMsc", "Bid", "Ask", "Flags", "TimeUtcCandidateMsc"]
@@ -37,7 +39,9 @@ def csv_bytes(header, rows):
 
 
 def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
-                  offset, clock=time.time, reference="BTCUSD"):
+                  offset, clock=time.time, reference="BTCUSD", extended_history=False):
+    if type(extended_history) is not bool:
+        raise ValueError("explicit boolean extended history mode required")
     if not isinstance(server, str) or not server.strip() or type(login) is not int or login <= 0:
         raise ValueError("explicit DEMO server and login required")
     if any(not isinstance(s, str) or not s.strip() or len(s) > 64 for s in (symbol, reference)):
@@ -46,26 +50,43 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
             or not 0 < start_utc < end_utc or end_utc-start_utc > MAX_WINDOW):
         raise ValueError("select a positive UTC window of at most one hour")
     now = int(clock())
-    if end_utc > now-60 or start_utc < now-MAX_LOOKBACK:
-        raise ValueError("window must be within the last 24 hours and end at least 60 seconds ago")
+    lookback = EXTENDED_LOOKBACK if extended_history else MAX_LOOKBACK
+    if end_utc > now-60 or start_utc < now-lookback:
+        period = "7 days" if extended_history else "24 hours"
+        raise ValueError(f"window must be within the last {period} and end at least 60 seconds ago")
     _, terminal = verify_terminal(mt5, server, login)
+    initial_build = terminal.build
+    if type(initial_build) is not int or initial_build <= 0:
+        raise ValueError("invalid terminal build")
+
+    def check_identity():
+        _, current = verify_terminal(mt5, server, login)
+        if type(current.build) is not int or current.build != initial_build:
+            raise ValueError("terminal build changed during capture")
+
     before = check_clock(mt5, offset, reference, clock)
-    verify_terminal(mt5, server, login)
+    if before["host_utc"] < now or start_utc < before["host_utc"]-lookback:
+        raise ValueError("clock regression or lookback expired before capture")
+    if start_utc+offset <= 0:
+        raise ValueError("invalid raw clock window")
+    check_identity()
     info = mt5.symbol_info(symbol)
     if info is None or not info.visible:
         raise ValueError("symbol must already be visible in Market Watch")
     rows, chunks, issues = [], [], set()
     last_ms, previous_prices = None, None
     duplicates, ambiguous, invalid = 0, 0, 0
+    last_received = before["host_utc"]
     for start in range(start_utc, end_utc, CHUNK):
         end = min(start+CHUNK, end_utc)
         raw_start, raw_end = start+offset, end+offset
-        verify_terminal(mt5, server, login)
+        check_identity()
         ticks = mt5.copy_ticks_range(symbol, raw_start, raw_end, mt5.COPY_TICKS_ALL)
         received = int(clock())
-        verify_terminal(mt5, server, login)
-        if received < before["host_utc"]:
-            raise ValueError("host clock regressed")
+        check_identity()
+        if received < last_received:
+            raise ValueError("host clock regressed between chunks")
+        last_received = received
         if ticks is None:
             raise ValueError("MT5 tick history request failed")
         if len(rows)+len(ticks) > MAX_ROWS:
@@ -107,8 +128,8 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
                        "received_at_utc": received, "retained_rows": count,
                        "excluded_end_boundary_rows": boundary})
     after = check_clock(mt5, offset, reference, clock)
-    verify_terminal(mt5, server, login)
-    if after["host_utc"] < max(c["received_at_utc"] for c in chunks):
+    check_identity()
+    if after["host_utc"] < last_received:
         raise ValueError("host clock regressed")
     if not rows:
         issues.add("NO_TICKS")
@@ -119,7 +140,7 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
         parse_ticks(replay, server)
     start_ms, end_ms = (start_utc+offset)*1000, (end_utc+offset)*1000
     manifest = {"schema": 1, "source": "MT5_DEMO_COPY_TICKS_ALL", "server": server,
-                "terminal_build": terminal.build, "symbol": symbol,
+                "terminal_build": initial_build, "symbol": symbol,
                 "clock_id": "MT5_RAW_SERVER_EPOCH_MILLISECONDS",
                 "server_offset_seconds": offset, "clock_check_before": before,
                 "clock_check_after": after, "requested_start_utc_candidate": start_utc,
@@ -138,6 +159,10 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
                 "historical_receipt_times_verified": False, "tick_completeness_verified": False,
                 "broker_clock_alignment_verified": False, "source_authentication_verified": False,
                 "new_order_authorized": False, "resource_acquisition_authorized": False}
+    if extended_history:
+        manifest.update(schema=2, historical_acquisition_mode="EXTENDED_RETROSPECTIVE",
+                        maximum_lookback_seconds=EXTENDED_LOOKBACK,
+                        historical_clock_policy=EXTENDED_CLOCK_POLICY)
     return raw, replay, manifest
 
 
@@ -163,7 +188,13 @@ def main():
     parser.add_argument("--start-utc", required=True, type=int)
     parser.add_argument("--end-utc", required=True, type=int)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--extended-history", action="store_true",
+                        help="explicit retrospective candidate export, at most seven days old")
+    parser.add_argument("--acknowledge-collectors-stopped", action="store_true",
+                        help="confirm all terminal collectors have stopped before extended export")
     args = parser.parse_args()
+    if args.extended_history and not args.acknowledge_collectors_stopped:
+        parser.error("extended history requires explicit confirmation that all collectors have stopped")
     if args.output_dir.exists():
         parser.error("output directory already exists")
     if args.terminal and not args.terminal.is_file():
@@ -179,7 +210,8 @@ def main():
     try:
         raw, replay, manifest = capture_ticks(mt5, server=args.server, login=args.login,
             symbol=args.symbol, start_utc=args.start_utc, end_utc=args.end_utc,
-            offset=args.server_offset_seconds, reference=args.clock_reference)
+            offset=args.server_offset_seconds, reference=args.clock_reference,
+            extended_history=args.extended_history)
         save_capture(args.output_dir, raw, replay, manifest)
         print(json.dumps(manifest, indent=2))
     except (ValueError, TypeError, OSError, KeyError, OverflowError) as exc:
