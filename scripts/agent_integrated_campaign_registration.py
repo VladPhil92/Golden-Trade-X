@@ -108,6 +108,49 @@ def verify_registration(directories, raw, expected, artifact, policy_raw, receip
     return result
 
 
+def project_registered_training(train, req):
+    """Remove only redundant snapshot memberships, never change an event or label.
+
+    Every retained origin and outcome witness must still have an original
+    registered manifest pin. All other fields and row order are preserved.
+    """
+    registered = set(req["preservation_manifest_sha256"])
+
+    def retained(pins):
+        original = sorted(registered.intersection(pins))
+        if not original:
+            raise ValueError("training witness absent from registered preservation")
+        return original
+
+    features = [dict(row, origin_manifest_sha256=retained(row["origin_manifest_sha256"]))
+                for row in train["features"]]
+    labels = [dict(row, outcome_evidence=[
+        dict(witness, preservation_manifest_sha256=retained(witness["preservation_manifest_sha256"]))
+        for witness in row["outcome_evidence"]]) for row in train["labels"]]
+    return dict(train, features=features, labels=labels,
+                features_sha256=scenario.sha(features), labels_sha256=scenario.sha(labels))
+
+
+def bind_registered_model(screen, req, decision_dirs, decision_req, artifact, rebuilt):
+    if rebuilt["decision_policy_sha256"] != screen["decision_policy_sha256"]:
+        raise ValueError("registered decision policy identity changed")
+    if rebuilt["frozen_model_sha256"] == screen["frozen_model_sha256"]:
+        return "EXACT_MODEL_DIGEST"
+    # New snapshots may repeat the exact earlier journal prefix. Reconstruct
+    # the actual training cut; compare its byte-bound model to the decision
+    # and then restrict only witness membership to the registered pins.
+    report = forward.parse(artifact, decision.MAX_OUTPUT)
+    train = causal.scenario_dataset(
+        decision_dirs, decision.cohort_request(decision_req, req["training_cutoff_utc"]))
+    if (train["report_sha256"] != report["training_cohort_sha256"]
+            or scenario.sha(decision.freeze_training(train, decision_req)) != rebuilt["frozen_model_sha256"]):
+        raise ValueError("decision training evidence changed during reconstruction")
+    projected = project_registered_training(train, req)
+    if scenario.sha(decision.freeze_training(projected, req)) != screen["frozen_model_sha256"]:
+        raise ValueError("registered model identity changed")
+    return "REGISTERED_PINS_PROJECTED"
+
+
 def commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
                registration_receipts, decision_dirs, decision_raw, decision_sha, artifact):
     """Rebuild an unsigned envelope bound to the registered model and exact decision."""
@@ -126,9 +169,7 @@ def commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, poli
     # binds the exact decision digest and registration digest together.
     rebuilt = parity.report(decision_dirs, decision_raw, decision_sha, artifact, policy_raw,
                             req["trust_policy_sha256"], b"[]")
-    if (rebuilt["frozen_model_sha256"] != screen["frozen_model_sha256"]
-            or rebuilt["decision_policy_sha256"] != screen["decision_policy_sha256"]):
-        raise ValueError("registered model or policy identity changed")
+    binding = bind_registered_model(screen, req, decision_dirs, decision_req, artifact, rebuilt)
     if not (req["window_start_utc"] <= rebuilt["decision_at_utc"]
             < rebuilt["horizon_start_utc"] < rebuilt["horizon_end_utc"] <= req["window_end_utc"]):
         raise ValueError("decision outside registered campaign window")
@@ -137,7 +178,8 @@ def commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, poli
     result = {"schema": 1, "model": ENVELOPE, "registration_sha256": screen["registration_sha256"],
               "campaign_request_sha256": campaign_sha, "decision_artifact_sha256": preserve.digest(artifact),
               "decision_request_sha256": decision_sha, "decision_report_sha256": rebuilt["decision_report_sha256"],
-              "source": req["source"], "frozen_model_sha256": rebuilt["frozen_model_sha256"],
+              "source": req["source"], "frozen_model_sha256": screen["frozen_model_sha256"],
+              "decision_frozen_model_sha256": rebuilt["frozen_model_sha256"], "training_model_binding": binding,
               "decision_policy_sha256": rebuilt["decision_policy_sha256"],
               "origin_event_sha256": rebuilt["origin_event_sha256"],
               "decision_at_utc": rebuilt["decision_at_utc"], "horizon_start_utc": rebuilt["horizon_start_utc"],

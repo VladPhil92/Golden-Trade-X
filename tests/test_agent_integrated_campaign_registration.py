@@ -6,9 +6,10 @@ import pytest
 from scripts import agent_integrated_campaign_registration as campaign
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_scenario_intelligence as scenario
+from scripts.agent_memory import Journal
 from tests import test_agent_independent_evidence_attestation as attestation_fixtures
 from tests import test_agent_integrated_decision_engine as decision_fixtures
-from tests.test_agent_causal_data_intelligence import SOURCE, journal
+from tests.test_agent_causal_data_intelligence import SOURCE
 from tests.test_agent_capture_evidence_preservation import req
 from tests.test_agent_semantic_memory import NOW, archive, payload
 
@@ -96,8 +97,9 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
     assert reg["frozen_model"]["sample"]["count"] == 200
     reg_raw = preserve.encoded(reg)
     policy_raw, reg_signed = sign(keys_policy, reg_raw, [start-2, start-1])
-    # Preserve the exact decision checkpoint, not the later outcome bundle.
-    j = journal(tmp_path, "campaign-origin")
+    # Continue a registered training journal. The new preserved prefix
+    # repeats training events and adds redundant manifest memberships.
+    j = Journal(tmp_path/"train-19.sqlite")
     event = archive(j, "campaign-origin", payload(start))["event"]
     dest = tmp_path/"campaign-origin-retained"
     _, pin = preserve.create(j.path, dest, req(SOURCE), start+1)
@@ -111,6 +113,8 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
     envelope = campaign.commitment(*args)
     assert envelope["registration_sha256"] == preserve.digest(reg_raw)
     assert envelope["frozen_model_sha256"] == reg["frozen_model_sha256"]
+    assert envelope["decision_frozen_model_sha256"] != reg["frozen_model_sha256"]
+    assert envelope["training_model_binding"] == "REGISTERED_PINS_PROJECTED"
     assert envelope["research_hypothesis"] == "SHORT"
     assert envelope["shadow_action"] == "NO_TRADE"
     envelope_raw = preserve.encoded(envelope)
@@ -125,3 +129,38 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
     changed = preserve.encoded(dict(envelope, registration_sha256="0"*64))
     with pytest.raises(ValueError, match="envelope does not reproduce"):
         campaign.verify_commitment(*args, changed, signed)
+
+
+def test_projection_only_removes_redundant_membership():
+    pins = ["a"*64, "b"*64]
+    request = {"preservation_manifest_sha256": pins[:1]}
+    feature = {"row_id": "c"*64, "origin_manifest_sha256": pins, "features": {"momentum_direction": "UP"}}
+    label = {"row_id": "c"*64, "status": "RESOLVED",
+             "outcome_evidence": [{"event_hash": "d"*64, "bar_sha256": "e"*64,
+                                   "preservation_manifest_sha256": pins, "archived_at_utc": NOW}]}
+    data = {"features": [feature], "labels": [label]}
+    saved = copy.deepcopy(data)
+    result = campaign.project_registered_training(data, request)
+    assert data == saved
+    assert result["features"] == [dict(feature, origin_manifest_sha256=pins[:1])]
+    expected = dict(label, outcome_evidence=[
+        dict(label["outcome_evidence"][0], preservation_manifest_sha256=pins[:1])])
+    assert result["labels"] == [expected]
+    assert result["features_sha256"] == scenario.sha(result["features"])
+    assert result["labels_sha256"] == scenario.sha(result["labels"])
+    for key in ("features", "labels"):
+        changed = copy.deepcopy(data)
+        if key == "features":
+            changed[key][0]["origin_manifest_sha256"] = pins[1:]
+        else:
+            changed[key][0]["outcome_evidence"][0]["preservation_manifest_sha256"] = pins[1:]
+        with pytest.raises(ValueError, match="absent from registered"):
+            campaign.project_registered_training(changed, request)
+
+
+def test_model_binding_rejects_policy_and_preserves_exact_path():
+    screen = {"decision_policy_sha256": "a"*64, "frozen_model_sha256": "b"*64}
+    assert campaign.bind_registered_model(screen, {}, [], {}, b"", screen) == "EXACT_MODEL_DIGEST"
+    with pytest.raises(ValueError, match="policy identity changed"):
+        campaign.bind_registered_model(screen, {}, [], {}, b"",
+                                       dict(screen, decision_policy_sha256="c"*64))

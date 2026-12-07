@@ -43,8 +43,26 @@ Campaign accounting across all eligible observed origins, missing
 commitments, labels, economic parity, and independent empirical
 validation are separate remaining tasks. No gate is promoted.
 
-Four synthetic tests, including 200 actual reconstructed training
+Six synthetic tests, including 200 actual reconstructed training
 scenarios and signed registration/decision-envelope checks, exercise
 the full model-binding path, insufficient training, request integrity,
 future checkpoint rejection and strict receipt times. These are
 synthetic fixtures, not evidence of financial performance.
+
+
+### Continued training journals
+
+A new preserved prefix may repeat events already present in a registered
+training snapshot. The decision artifact still binds every supplied
+manifest, so its full frozen-model digest can differ solely from extra
+witness memberships. On a mismatch, reconstruct the decision training
+cut, check its complete cohort and frozen-model digest against the exact
+verified decision, intersect every origin and outcome witness membership
+with the originally registered pins, and reproduce the entire registered
+model from that projection. No feature, event identity, outcome evidence,
+label, time, model parameter or policy may change; missing registered
+witnesses or a different projected digest reject the commitment.
+The envelope retains both actual and registered frozen-model digests and
+the binding method. The full-path regression continues a real synthetic
+training journal and retains both snapshots, rather than constructing
+an independent decision journal. No preservation file is edited.
