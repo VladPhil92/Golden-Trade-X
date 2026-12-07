@@ -19,6 +19,21 @@
       "validation": "Source inventory and synthetic contract checks; market validity not established."
     },
     {
+      "id": "capture_orchestrator",
+      "version": 1,
+      "description": "Operator-run coordination of up to thirty independent fixed R1 capture sessions with retained plan digest and explicit stop conditions",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capture_orchestrator.py"
+      ],
+      "requires": ["capture"],
+      "packages": ["MetaTrader5"],
+      "inputs": ["Retained plan digest, explicit DEMO identity and terminal executable"],
+      "limitations": "No background service, existing capture adoption, missing session reconstruction, automatic lock recovery, cohort aggregation or trading authority.",
+      "validation": "Six synthetic regression cases for plan, identity, locking, missed opening, blocking, rollover and journal consistency."
+    },
+    {
       "id": "capture",
       "version": 1,
       "description": "MT5 candle/tick collection, session scheduling and read-only margin diagnostics",
