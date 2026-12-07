@@ -72,4 +72,4 @@ source identity and exclusive output. Full CI required.
 No order book depth, trade size capacity, actual slippage, fill
 probability, financing, FX, economic profitability or order authority.
 
-Next: GTX 13.8 — Capital Preservation Engine.
+Next (per the [Master Roadmap](GTX_MASTER_ROADMAP.md)): GTX 13.8 — Liquidity & Execution Optimization, followed by 13.9 — Capital Preservation Engine. This supersedes the earlier prospective phase numbering.
