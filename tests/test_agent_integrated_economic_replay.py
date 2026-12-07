@@ -143,3 +143,28 @@ def test_exact_window_and_work_budget(monkeypatch):
     monkeypatch.setattr(econ, "MAX_WORK", 1)
     with pytest.raises(ValueError, match="work budget"):
         econ.evaluate(frozen, groups, ticks, policy, 0)
+
+
+def test_full_preserved_evidence_to_matched_economics(tmp_path):
+    from tests.test_agent_integrated_decision_engine import sufficient_evidence, run as single_decision
+
+    items, original = sufficient_evidence(tmp_path)
+    start = original["decision_at_utc"]
+    end = start+7200
+    data = inputs(start, end, origin(start)["horizon_start_utc"])
+    obj = request(items, start, end, data, training_cutoff_utc=original["training_cutoff_utc"])
+    result = run(items, obj, data)
+    # Reproduce the identical model and exact hypothesis from the integrated
+    # single-origin decision API, not a test double or imported model report.
+    single = single_decision([p for p, _ in items], original)
+    assert result["frozen_model_sha256"] == single["frozen_model_sha256"]
+    assert result["frozen_hypotheses"][0]["row_id"] == original["origin_event_sha256"]
+    assert result["frozen_hypotheses"][0]["directions"]["CONDITIONAL"] == -1
+    assert single["research_hypothesis"] == "SHORT"
+    assert result["comparison"]["common_complete"] == 1
+    assert result["comparison"]["descriptive_metrics"]["CONDITIONAL"]["mean_net_r"] < 0
+    assert result["comparison"]["descriptive_metrics"]["FIXED_LONG"]["mean_net_r"] > 0
+    assert result["comparison"]["descriptive_metrics"]["ABSTENTION_BASELINE"]["mean_net_r"] == 0
+    assert "INSUFFICIENT_MATCHED_HOLDOUT_SAMPLE" in result["review_flags"]
+    assert result["status"] == "RESEARCH_REVIEW_REQUIRED"
+    assert result["shadow_action"] == "NO_TRADE" and not result["new_order_authorized"]

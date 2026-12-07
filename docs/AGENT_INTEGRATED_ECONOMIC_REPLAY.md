@@ -44,9 +44,16 @@ Use only stable, closed evidence. Do not run a broker or active capture.
 Exclusive output outside inputs, 16 MiB report, existing replay byte,
 row and work bounds, at most 2000 candidate origins. Large datasets
 require bounded studies; don't raise ceilings or pool results without
-a registered protocol. Four regression tests exercise actual probability
+a registered protocol. Five regression tests exercise actual probability
 fit/quote replay, cost-sensitive opposite directions, censored and missing
 paths, original preservation with insufficient evidence, digest/clock/
 window rejection, and work bounds. Synthetic examples do not establish
 market performance. Next: sufficient real evidence, precommitted
 strategy comparison, independent economic review and shadow parity.
+
+
+The full-path regression also recreates the 200 resolved training
+scenarios in preserved journals, compares the exact frozen model hash
+against the single-origin decision API, and verifies that a losing
+conditional hypothesis remains a loss rather than being selected away.
+One matched evaluation opportunity must remain statistically insufficient.

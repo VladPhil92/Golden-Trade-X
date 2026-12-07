@@ -1426,7 +1426,7 @@
         "Original shadow observation, bid/ask tick, policy and provenance bytes"
       ],
       "limitations": "Retrospective descriptive matched comparison with hypothetical costs; no actual fills, official OOS, execution authorization, shadow orders or profitability verification.",
-      "validation": "Four synthetic regressions exercise real fit and quote replay, unknown paths, preserved evidence and strict provenance/window/work boundaries."
+      "validation": "Five synthetic regressions exercise real fit and quote replay, unknown paths, preserved evidence, strict provenance/window/work boundaries and full-path frozen model parity."
     }
   ]
 }
