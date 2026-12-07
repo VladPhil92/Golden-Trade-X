@@ -6,16 +6,21 @@ import pytest
 from scripts import agent_integrated_signed_parity as parity
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_scenario_intelligence as scenario
-from tests.test_agent_independent_evidence_attestation import witnesses, receipts  # noqa: F401
-from tests.test_agent_integrated_decision_engine import evidence, run  # noqa: F401
+from tests import test_agent_independent_evidence_attestation as attestation_fixtures
+from tests import test_agent_integrated_decision_engine as decision_fixtures
 from tests.test_agent_causal_data_intelligence import SOURCE, journal
 from tests.test_agent_capture_evidence_preservation import req
 from tests.test_agent_semantic_memory import archive, payload
 
 
+# Expose the existing pytest fixtures without shadowing imported names.
+witnesses = attestation_fixtures.witnesses
+evidence = decision_fixtures.evidence
+
+
 def signed_inputs(evidence, witnesses, offsets):
     paths, obj = evidence
-    result = run(paths, obj)
+    result = decision_fixtures.run(paths, obj)
     raw = preserve.encoded(obj)
     artifact = preserve.encoded(result)
     keys, policy = witnesses
@@ -23,7 +28,7 @@ def signed_inputs(evidence, witnesses, offsets):
     when = obj["decision_at_utc"]
     for witness in policy["witnesses"]:
         witness.update(valid_from_utc=when-100, valid_until_utc=when+7200)
-    policy_raw, items = receipts((keys, policy), artifact, "GENERIC_ARTIFACT",
+    policy_raw, items = attestation_fixtures.receipts((keys, policy), artifact, "GENERIC_ARTIFACT",
                                 [when+offset for offset in offsets])
     return [paths, raw, preserve.digest(raw), artifact, policy_raw,
             preserve.digest(policy_raw), scenario.encoded(items)]
@@ -46,7 +51,7 @@ def test_preserved_decision_signed_quorum_and_abstention(evidence, witnesses):
 
 def test_precreation_and_horizon_receipts_not_eligible(evidence, witnesses):
     paths, obj = evidence
-    origin = run(paths, obj)["origin"]
+    origin = decision_fixtures.run(paths, obj)["origin"]
     delta = origin["horizon_start_utc"]-obj["decision_at_utc"]
     args = signed_inputs(evidence, witnesses, [0, 1, delta])
     result = parity.report(*args)
