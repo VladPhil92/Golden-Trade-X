@@ -20,3 +20,22 @@ No macro/news provider connection is implemented in this phase. Future: explicit
 ## Observed XM clock discrepancy
 
 On 2026-12-05, the local XMGlobal-MT5 6 DEMO diagnostic observed BTCUSD raw tick time 1796523134 versus PC epoch 1796515935, difference +7199 seconds. This is consistent with a +7200 second raw offset and a one-second-old tick, not proof of a permanent server offset. For this session only, use capture --server-offset-seconds 7200 --bars 32 --output-dir capture-001. The connector checks a fresh BTCUSD reference tick before and after capture, rejects corrected ticks outside 0–60 seconds age, and records both observations. Other servers may require zero or a different offset. Do not infer offset from stale quotes or apply a fixed offset across daylight saving transitions. Nonzero-offset captures are restricted to a 14-day window, still not historically attested. Verify host UTC independently and broker timezone/calendar before historical validation. Schema 2 allows consistent shifted candle grids, including H4; schema 1 retains the UTC-aligned contract. No resampling or missing bar fabrication.
+
+
+### Capture-wide clock chronology (GTX 14.1 corrective maintenance)
+
+The bounded one-second reference retry never accepts a future quote. In
+addition, one nondecreasing integer-second host-clock sequence now spans
+the initial reference check (including retries), every market-series
+receipt, the final reference check and the final capture timestamp.
+A sampled regression at any stage aborts the capture before publishing
+an artifact; equal timestamps remain valid. This is a local sampled
+chronology check, not independent UTC attestation or proof that no
+unobserved clock jump occurred between reads. The manifest schema, strict
+offset/freshness contract, read-only DEMO permissions and existing
+journals are unchanged.
+
+Four parameterized rejection cases cover regressions across the initial
+check, inter-series reads, final reference and publication boundaries;
+one positive case covers equal/increasing samples. Synthetic fixtures
+do not establish actual Windows/MT5 stability.

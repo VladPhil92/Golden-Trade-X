@@ -49,6 +49,18 @@ def inspect(mt5, symbols):
             "new_order_authorized": False}
 
 
+CLOCK_RETRY_DELAYS = (0.2, 0.35, 0.55, 0.75, 0.9)
+
+
+class ClockReferenceAgeError(ValueError):
+    """Preserve the original strict clock contract and expose the reason locally."""
+
+    def __init__(self, age, host_utc):
+        super().__init__("clock reference stale or offset incorrect; verify fresh BTCUSD tick and PC clock")
+        self.age = age
+        self.host_utc = host_utc
+
+
 def check_clock(mt5, offset, reference, clock):
     """Validate an explicitly supplied offset against a fresh reference quote."""
     if type(offset) is not int or abs(offset) > 14*3600 or offset % 900:
@@ -60,18 +72,55 @@ def check_clock(mt5, offset, reference, clock):
     raw = int(tick.time)
     age = now - (raw - offset)
     if not 0 <= age <= 60:
-        raise ValueError("clock reference stale or offset incorrect; verify fresh BTCUSD tick and PC clock")
+        raise ClockReferenceAgeError(age, now)
     return {"reference": reference, "raw_tick_time": raw, "host_utc": now,
             "corrected_tick_utc": raw-offset, "corrected_tick_age_seconds": age}
 
 
+def capture_clock(mt5, offset, reference, clock, sleep, server, login):
+    """Resample only a one-second lead; never accept a future quote."""
+    previous = None
+    for attempt in range(len(CLOCK_RETRY_DELAYS)+1):
+        verify_terminal(mt5, server, login)
+        try:
+            result = check_clock(mt5, offset, reference, clock)
+        except ClockReferenceAgeError as exc:
+            verify_terminal(mt5, server, login)
+            if previous is not None and exc.host_utc < previous:
+                raise ValueError("host clock regressed during reference retry") from exc
+            if exc.age != -1:
+                raise
+            if attempt == len(CLOCK_RETRY_DELAYS):
+                raise ValueError("clock reference ahead by one second after bounded retries") from exc
+            previous = exc.host_utc
+            sleep(CLOCK_RETRY_DELAYS[attempt])
+        else:
+            verify_terminal(mt5, server, login)
+            if previous is not None and result["host_utc"] < previous:
+                raise ValueError("host clock regressed during reference retry")
+            return result
+    raise AssertionError("unreachable clock retry state")
+
+
 def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock_reference="BTCUSD",
-            *, expected_server=None, expected_login=None):
+            *, expected_server=None, expected_login=None, sleep=time.sleep):
     if type(count) is not int or not 31 <= count <= 128:
         raise ValueError("bars must be between 31 and 128")
     account, _ = verify_terminal(mt5, expected_server, expected_login)
     server, login = account.server, account.login
-    before = check_clock(mt5, server_offset_seconds, clock_reference, clock)
+    # One chronology across both reference checks, every series receipt and
+    # final publication. Equality is valid for integer-second timestamps.
+    previous_host = None
+
+    def checked_clock():
+        nonlocal previous_host
+        now = int(clock())
+        if previous_host is not None and now < previous_host:
+            raise ValueError("host clock regressed during capture")
+        previous_host = now
+        return now
+
+    before = capture_clock(mt5, server_offset_seconds, clock_reference, checked_clock, sleep, server, login)
     verify_terminal(mt5, server, login)
     series, errors = [], []
     for symbol in symbols:
@@ -79,7 +128,7 @@ def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock
             # Identity checks before and after each read; no account switching.
             verify_terminal(mt5, server, login)
             rates = mt5.copy_rates_from_pos(symbol, getattr(mt5, "TIMEFRAME_"+tf), 1, count)
-            received = int(clock())
+            received = checked_clock()
             verify_terminal(mt5, server, login)
             if rates is None or not 31 <= len(rates) <= count:
                 errors.append({"symbol": symbol, "timeframe": tf,
@@ -100,9 +149,9 @@ def capture(mt5, symbols, count, clock=time.time, server_offset_seconds=0, clock
                                "source": "MT5:"+server, "bars": bars})
             except (ValueError, TypeError, KeyError, OverflowError):
                 errors.append({"symbol": symbol, "timeframe": tf, "reason": "invalid MT5 row"})
-    after = check_clock(mt5, server_offset_seconds, clock_reference, clock)
+    after = capture_clock(mt5, server_offset_seconds, clock_reference, checked_clock, sleep, server, login)
     verify_terminal(mt5, server, login)
-    now = int(clock())
+    now = checked_clock()
     bundle = {"schema": 2, "clock_id": "UTC_UNIX_SECONDS", "series": series, "context": []}
     report = build_world(bundle, now)
     valid = {(s["symbol"], tf) for s in report["symbols"] for tf in s["frames"]}
