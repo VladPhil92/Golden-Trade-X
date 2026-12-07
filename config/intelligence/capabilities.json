@@ -1287,6 +1287,82 @@
       ],
       "limitations": "Historical quote quality only, no verified depth, volume capacity, historical receipt times, true slippage, actual fills or execution authority.",
       "validation": "Six synthetic regression cases cover original fake-MT5 tick export artifacts, diagnostic blocking, grid age and spread, declared costs, artifact integrity, request constraints and exclusive output."
+    },
+    {
+      "id": "execution_optimization",
+      "version": 1,
+      "description": "Matched fixed causal quote admission and bounded wait research, conditional hypothetical cost stress and abstention diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_execution_optimization.py"
+      ],
+      "requires": [
+        "liquidity_intelligence"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original retained 13.7 request and tick exports, exact byte digests",
+        "Execution request binding reconstructed 13.7 report digest"
+      ],
+      "limitations": "Scheduled quote opportunities only; no strategy signals, fills, actual costs, delay price impact, net returns, statistical promotion or execution authority.",
+      "validation": "Six synthetic regression cases for causal alternatives, matched costs, gaps, sparse evidence, dense reconstruction, pins and exclusive export."
+    },
+    {
+      "id": "capital_preservation",
+      "version": 1,
+      "description": "Synthetic integration of immutable owner controls, atomic nominal reservations and margin stress with persistent protective latches",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capital_preservation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "New dedicated synthetic journal and fixed owner policy",
+        "Declared synthetic financial observations and reservation requests"
+      ],
+      "limitations": "No real positions, authenticated balances, live margin, release, reset, broker reconciliation, risk changes or orders.",
+      "validation": "Six synthetic regression cases for concurrent reservations, drawdown and peak, shrinking equity, stale evidence, stress rejection, retained uncertainty, shutdown and semantic replay."
+    },
+    {
+      "id": "portfolio_stress_validation",
+      "version": 1,
+      "description": "Frozen synthetic reservation and equity stress across joint and isolated price shocks, declared quote costs, collateral and missing quote blocking",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_portfolio_stress_validation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Exact checkpoint of stable synthetic preservation journal",
+        "Retained synthetic quote assumption request"
+      ],
+      "limitations": "No empirical covariance or tail inference, actual execution, verified account margin, profitability, release or order authority; historical criteria remain unresolved.",
+      "validation": "Six synthetic regressions for joint arithmetic, missing quotes, frozen checkpoints, protective states, no exposure and exclusive read-only export."
+    },
+    {
+      "id": "acquisition_runtime",
+      "version": 1,
+      "description": "Operator-run integration of D1 acquisition and terminal campaign per-session verified preservation catalog",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_acquisition_runtime.py"
+      ],
+      "requires": [
+        "capture_orchestrator"
+      ],
+      "packages": [],
+      "inputs": [
+        "Pinned D1 campaign plan and terminal session journals",
+        "Explicit operator stopped-collector acknowledgment and retained catalog digest"
+      ],
+      "limitations": "No active capture adoption, journal merging, automatic resume, broker execution, independent attestation or verified Windows DEMO acceptance.",
+      "validation": "Six synthetic regression cases for terminal gates, locking, blocked preservation, tamper detection, inventory and missing slots."
     }
   ]
 }
