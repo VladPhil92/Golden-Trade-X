@@ -16,18 +16,20 @@ from tests.test_agent_semantic_memory import NOW, archive, payload
 from tests.test_agent_probabilistic_intelligence import synthetic_rows
 
 
-def inputs(start, end, boundary, *, exit_price=103.5, missing_exit=False):
+def inputs(start, end, boundary, *, exit_price=103.5, missing_exit=False, signal_close=100.):
+    scale = signal_close/100.
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(OBS_HEADER)
     for arm, side in zip(STRATEGIES, (1, -1, 0, 1), strict=True):
         writer.writerow([1, SOURCE["server"], 1, 1, SOURCE["symbol"], 15, boundary, boundary+1,
                          boundary-900, arm, side, 1, 1, "RESEARCH_CANDIDATE" if side else "NO_SIGNAL",
-                         100, 1, 102, 98, 100, 99, 100, 100.01, boundary+1])
+                         signal_close, scale, 102*scale, 98*scale, signal_close, 99*scale,
+                         signal_close, 100.01*scale, boundary+1])
     quotes = ["Server,Symbol,TimeMsc,Bid,Ask",
-              f'{SOURCE["server"]},{SOURCE["symbol"]},{(boundary+2)*1000},100,100.01']
+              f'{SOURCE["server"]},{SOURCE["symbol"]},{(boundary+2)*1000},{signal_close},{100.01*scale}']
     if not missing_exit:
-        quotes.append(f'{SOURCE["server"]},{SOURCE["symbol"]},{(boundary+3)*1000},{exit_price},{exit_price+.01}')
+        quotes.append(f'{SOURCE["server"]},{SOURCE["symbol"]},{(boundary+3)*1000},{exit_price*scale},{(exit_price+.01)*scale}')
     result = {"observations": out.getvalue().encode(), "ticks": ("\n".join(quotes)+"\n").encode(),
               "policy": preserve.encoded(asdict(ReplayPolicy(start, end, 2, 3, 60, 5, 60, 6, 1, 2, 0)))}
     result["provenance"] = preserve.encoded({
@@ -59,6 +61,13 @@ def origin(start):
             "features": {"momentum_direction": "UP", "timeframe_alignment": "ALIGNED_UP"}}
 
 
+def references(feature, close=100.):
+    end = feature["horizon_start_utc"]
+    return {end-900: {"start_utc": end-900, "end_utc": end,
+                     "first_archived_at_utc": end+4500,
+                     "event_hash": "c"*64, "values": {"close": close}}}
+
+
 def test_frozen_hypotheses_and_real_quote_replay():
     # Actual probability fit, not a hand-written probability response.
     rows = synthetic_rows(200)
@@ -72,7 +81,7 @@ def test_frozen_hypotheses_and_real_quote_replay():
     data = inputs(start, end, f["horizon_start_utc"])
     plan = request([], start, end, data)
     _, policy, groups, ticks, _ = econ.replay_inputs(plan, data)
-    ledger = econ.evaluate(frozen, groups, ticks, policy, 0)
+    ledger = econ.evaluate(frozen, groups, ticks, policy, 0, references(f))
     row = ledger[0]
     assert row["net_r"]["FIXED_LONG"] > 0
     assert row["net_r"]["FIXED_SHORT"] < 0
@@ -83,7 +92,7 @@ def test_frozen_hypotheses_and_real_quote_replay():
     # The quote path changes returns but not the origin-only hypothesis ledger.
     changed = inputs(start, end, f["horizon_start_utc"], exit_price=96.5)
     _, policy, groups, ticks, _ = econ.replay_inputs(request([], start, end, changed), changed)
-    other = econ.evaluate(frozen, groups, ticks, policy, 0)
+    other = econ.evaluate(frozen, groups, ticks, policy, 0, references(f))
     assert other[0]["net_r"]["FIXED_LONG"] < 0
     assert other[0]["net_r"]["FIXED_SHORT"] > 0
     assert econ.freeze_opportunities(cohort, fitted, start, end) == frozen
@@ -96,14 +105,14 @@ def test_unknown_quote_path_not_zero_and_no_common_metrics():
     frozen = econ.freeze_opportunities({"features": [f]}, prob.fit(synthetic_rows(200)), start, end)
     data = inputs(start, end, f["horizon_start_utc"], missing_exit=True)
     _, policy, groups, ticks, _ = econ.replay_inputs(request([], start, end, data), data)
-    ledger = econ.evaluate(frozen, groups, ticks, policy, 0)
+    ledger = econ.evaluate(frozen, groups, ticks, policy, 0, references(f))
     assert ledger[0]["net_r"]["FIXED_LONG"] is None
     assert ledger[0]["net_r"]["ABSTENTION_BASELINE"] == 0.
     result = econ.summarize(ledger, {"labels": [], "features": [], "cutoff_utc": end})
     assert result["common_complete"] == 0
     assert result["descriptive_metrics"]["CONDITIONAL"]["mean_net_r"] is None
     assert "LOW_COMMON_REPLAY_COVERAGE" in result["review_flags"]
-    assert econ.evaluate(frozen, {}, ticks, policy, 0)[0]["statuses"]["FIXED_LONG"] == "MISSING_SHADOW_BOUNDARY"
+    assert econ.evaluate(frozen, {}, ticks, policy, 0, references(f))[0]["statuses"]["FIXED_LONG"] == "MISSING_SHADOW_BOUNDARY"
 
 
 def test_preserved_insufficient_training_blocks_replay(tmp_path):
@@ -142,7 +151,7 @@ def test_exact_window_and_work_budget(monkeypatch):
     frozen = econ.freeze_opportunities({"features": [f]}, prob.fit(synthetic_rows(200)), start, end)
     monkeypatch.setattr(econ, "MAX_WORK", 1)
     with pytest.raises(ValueError, match="work budget"):
-        econ.evaluate(frozen, groups, ticks, policy, 0)
+        econ.evaluate(frozen, groups, ticks, policy, 0, references(f))
 
 
 def test_full_preserved_evidence_to_matched_economics(tmp_path):
@@ -151,7 +160,10 @@ def test_full_preserved_evidence_to_matched_economics(tmp_path):
     items, original = sufficient_evidence(tmp_path)
     start = original["decision_at_utc"]
     end = start+7200
-    data = inputs(start, end, origin(start)["horizon_start_utc"])
+    boundary = origin(start)["horizon_start_utc"]
+    close = next(bar["close"] for bar in payload(start+4500)["perception"]["series"][0]["bars"]
+                 if bar["start"] == boundary-900)
+    data = inputs(start, end, boundary, signal_close=close)
     obj = request(items, start, end, data, training_cutoff_utc=original["training_cutoff_utc"])
     result = run(items, obj, data)
     # Reproduce the identical model and exact hypothesis from the integrated
@@ -162,9 +174,45 @@ def test_full_preserved_evidence_to_matched_economics(tmp_path):
     assert result["frozen_hypotheses"][0]["directions"]["CONDITIONAL"] == -1
     assert single["research_hypothesis"] == "SHORT"
     assert result["comparison"]["common_complete"] == 1
+    assert result["ledger"][0]["reference_price"]["preserved_close"] == close
+    assert result["reference_snapshot_sha256"]
     assert result["comparison"]["descriptive_metrics"]["CONDITIONAL"]["mean_net_r"] < 0
     assert result["comparison"]["descriptive_metrics"]["FIXED_LONG"]["mean_net_r"] > 0
     assert result["comparison"]["descriptive_metrics"]["ABSTENTION_BASELINE"]["mean_net_r"] == 0
     assert "INSUFFICIENT_MATCHED_HOLDOUT_SAMPLE" in result["review_flags"]
     assert result["status"] == "RESEARCH_REVIEW_REQUIRED"
     assert result["shadow_action"] == "NO_TRADE" and not result["new_order_authorized"]
+
+
+@pytest.mark.parametrize("kind,status", [
+    ("missing", "REFERENCE_PRICE_NOT_OBSERVED"),
+    ("mismatch", "REFERENCE_PRICE_MISMATCH"),
+    ("wrong_end", "REFERENCE_PRICE_MISMATCH"),
+])
+def test_reference_price_failure_keeps_origin_and_unknown_returns(kind, status):
+    start, end = NOW+prob.EMBARGO, NOW+prob.EMBARGO+7200
+    f = origin(start)
+    frozen = econ.freeze_opportunities({"features": [f]}, prob.fit(synthetic_rows(200)), start, end)
+    data = inputs(start, end, f["horizon_start_utc"])
+    _, policy, groups, ticks, _ = econ.replay_inputs(request([], start, end, data), data)
+    index = references(f, close=101. if kind == "mismatch" else 100.)
+    if kind == "missing":
+        index = {}
+    elif kind == "wrong_end":
+        index[f["horizon_start_utc"]-900]["end_utc"] += 900
+    row = econ.evaluate(frozen, groups, ticks, policy, 0, index)[0]
+    assert row["row_id"] == f["row_id"]
+    assert row["statuses"] == dict.fromkeys(econ.ARMS, status)
+    assert row["net_r"] == dict.fromkeys(econ.ARMS)
+    assert row["outcomes"] == {}
+    assert row["directions"]["CONDITIONAL"] == frozen[0]["directions"]["CONDITIONAL"]
+    assert (row["reference_price"] is None) == (kind == "missing")
+
+
+def test_reference_snapshot_rejects_conflicts_and_wrong_source():
+    snapshot = {"source": SOURCE, "status": "REVIEW_REQUIRED", "observed_closed_bars": []}
+    with pytest.raises(ValueError, match="source or conflict"):
+        econ.signal_index(snapshot, SOURCE)
+    snapshot["status"] = "CAUSAL_BAR_SNAPSHOT_AVAILABLE"
+    with pytest.raises(ValueError, match="source or conflict"):
+        econ.signal_index(snapshot, dict(SOURCE, symbol="GOLD"))

@@ -112,7 +112,22 @@ def freeze_opportunities(data, fitted, start, end):
     return rows
 
 
-def evaluate(rows, groups, ticks, policy, offset):
+def signal_index(snapshot, source):
+    """Index only unquarantined retained M15 bars for this exact source."""
+    if snapshot["source"] != source or snapshot["status"] == "REVIEW_REQUIRED":
+        raise ValueError("reference price snapshot source or conflict")
+    indexed = {}
+    for bar in snapshot["observed_closed_bars"]:
+        if bar["symbol"] != source["symbol"] or bar["timeframe"] != "M15":
+            continue
+        key = bar["start_utc"]
+        if key in indexed:
+            raise ValueError("duplicate reference price bar")
+        indexed[key] = bar
+    return indexed
+
+
+def evaluate(rows, groups, ticks, policy, offset, references):
     """One next-boundary shared snapshot, identical cost policy for all arms."""
     if 2*len(rows)*len(ticks) > MAX_WORK:
         raise ValueError("economic replay work budget exceeded")
@@ -127,6 +142,7 @@ def evaluate(rows, groups, ticks, policy, offset):
         statuses = dict.fromkeys(ARMS, "MISSING_SHADOW_BOUNDARY")
         outcomes = {}
         snapshot_sha = None
+        reference = None
         if group is not None:
             if set(group) != set(STRATEGIES):
                 raise ValueError("incomplete shadow opportunity")
@@ -134,21 +150,38 @@ def evaluate(rows, groups, ticks, policy, offset):
             snapshot_sha = scenario.sha(asdict(original))
             directions.update({arm: group[arm].direction for arm in STRATEGIES})
             expiry = original.observed+1+policy.entry_timeout_seconds+policy.hold_seconds+policy.max_tick_gap_seconds
+            bar = references.get(original.signal-offset)
             if not frozen["decision_at_utc"]+offset < start <= original.observed < end or expiry >= end:
                 statuses = dict.fromkeys(ARMS, "REPLAY_OUTSIDE_SCENARIO")
+            elif not original.data_valid or not original.quote_valid:
+                statuses = dict.fromkeys(ARMS, "INVALID_SHARED_SNAPSHOT")
+            elif bar is None:
+                statuses = dict.fromkeys(ARMS, "REFERENCE_PRICE_NOT_OBSERVED")
             else:
-                cache = {}
-                for arm in ARMS:
-                    side = directions[arm]
-                    if side not in cache:
-                        candidate = replace(original, direction=side)
-                        outcome = asdict(replay(candidate, ticks, times, policy))
-                        value, status = opportunity_value(candidate, outcome, policy)
-                        cache[side] = (value, status, outcome)
-                    values[arm], statuses[arm], outcomes[arm] = cache[side]
+                reference = {"bar_sha256": scenario.sha(bar),
+                             "start_utc": bar["start_utc"], "end_utc": bar["end_utc"],
+                             "first_archived_at_utc": bar["first_archived_at_utc"],
+                             "event_hash": bar["event_hash"],
+                             "preserved_close": bar["values"]["close"],
+                             "shadow_signal_close": original.context[0]}
+                # Retrospective consistency check only. No inference of earlier
+                # availability: the matching witness may be archived later.
+                if (bar["end_utc"] != frozen["horizon_start_utc"]
+                        or bar["values"]["close"] != original.context[0]):
+                    statuses = dict.fromkeys(ARMS, "REFERENCE_PRICE_MISMATCH")
+                else:
+                    cache = {}
+                    for arm in ARMS:
+                        side = directions[arm]
+                        if side not in cache:
+                            candidate = replace(original, direction=side)
+                            outcome = asdict(replay(candidate, ticks, times, policy))
+                            value, status = opportunity_value(candidate, outcome, policy)
+                            cache[side] = (value, status, outcome)
+                        values[arm], statuses[arm], outcomes[arm] = cache[side]
         ledger.append({"row_id": frozen["row_id"], "decision_at_utc": frozen["decision_at_utc"],
                        "directions": directions, "snapshot_sha256": snapshot_sha,
-                       "net_r": values, "statuses": statuses, "outcomes": outcomes})
+                       "reference_price": reference, "net_r": values, "statuses": statuses, "outcomes": outcomes})
     return ledger
 
 
@@ -194,11 +227,18 @@ def build(directories, raw, expected, inputs):
     opportunities = None
     ledger = None
     metrics = None
+    snapshot = None
     if not flags:
         opportunities = freeze_opportunities(later, frozen["fit"], req["evaluation_start_utc"],
                                              req["evaluation_end_utc"])
         # Freeze the origin-only hypothesis ledger before any quote outcomes.
-        ledger = evaluate(opportunities, groups, ticks, policy, req["source"]["offset_seconds"])
+        snapshot = causal.build(directories, decision.cohort_request(req, req["evaluation_end_utc"]))
+        if (snapshot["preserved_campaign_inputs"] != later["preserved_campaign_inputs"]
+                or snapshot["archive_event_count"] != later["archive_event_count"]
+                or snapshot["bar_witness_count"] != later["bar_witness_count"]):
+            raise ValueError("reference snapshot and evaluation cohort mismatch")
+        references = signal_index(snapshot, req["source"])
+        ledger = evaluate(opportunities, groups, ticks, policy, req["source"]["offset_seconds"], references)
         metrics = summarize(ledger, later)
         flags.extend(metrics["review_flags"])
     result = {"schema": 1, "model": MODEL, "request_sha256": expected, "source": req["source"],
@@ -208,6 +248,7 @@ def build(directories, raw, expected, inputs):
               "hypothesis_policy_sha256": scenario.sha(decision.POLICY),
               "training_cohort_sha256": train["report_sha256"], "evaluation_cohort_sha256": later["report_sha256"],
               "evaluation_start_utc": req["evaluation_start_utc"], "evaluation_end_utc": req["evaluation_end_utc"],
+              "reference_snapshot_sha256": snapshot["report_sha256"] if snapshot is not None else None,
               "replay_input_sha256": req["replay_sha256"], "replay_policy": asdict(policy),
               "replay_provenance": provenance, "exact_duplicate_observations": duplicates,
               "execution_convention": "NEXT_M15_BOUNDARY_SHARED_SNAPSHOT_THEN_COST_AWARE_TICK_REPLAY",
@@ -220,6 +261,7 @@ def build(directories, raw, expected, inputs):
               "limitations": ["Retrospective reconstruction, not a prospective commitment or formal holdout.",
                               "Bid/ask replay uses declared slippage, commission and financing assumptions; not fills.",
                               "Common-complete opportunity comparison can be subject to missing-data bias.",
+                              "Exact signal-close consistency only; ATR, quote path and availability remain unattested.",
                               "Imported shadow arms are not the official EA OOS baseline.",
                               "No independent clock/source attestation, strategy promotion, orders or profitability claim."]}
     result["report_sha256"] = scenario.sha(result)
