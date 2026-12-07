@@ -384,7 +384,8 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 13.4 | [Leverage & Margin Intelligence](docs/AGENT_LEVERAGE_MARGIN_INTELLIGENCE.md) — synthetic collateral and effective leverage stress review |
 | 13.5 | [Portfolio Correlation Intelligence](docs/AGENT_PORTFOLIO_CORRELATION_INTELLIGENCE.md) — common covariance, causal risk contributions and dependence shifts |
 | 13.6 | [Tail Risk Management](docs/AGENT_TAIL_RISK_MANAGEMENT.md) — empirical loss quantiles, expected shortfall and chronological exceedance review |
-| 13.7 | Liquidity Intelligence — proposed |
+| 13.7 | [Liquidity Intelligence](docs/AGENT_LIQUIDITY_INTELLIGENCE.md) — retained quote quality, spreads, gap coverage and declared cost proxies |
+| 13.8 | Capital Preservation Engine — proposed |
 
 No portfolio execution or capital authority is granted.
 
