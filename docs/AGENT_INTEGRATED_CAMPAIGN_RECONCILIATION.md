@@ -1,0 +1,56 @@
+# GTX 14.3 — Integrated campaign reconciliation
+
+Offline observed-origin accounting, on the same registered 14.3 model.
+No actual campaign activation, order execution or profitability test.
+
+Retain the registration request and exact registration bytes, witness
+policy and external receipts from the registration module. The evaluation
+request has exactly schema 1, campaign_request_sha256, registration_sha256,
+commitment_index_sha256 and sorted unique preservation_manifest_sha256.
+Include all original training pins plus the final evaluation snapshots.
+Pin the exact evaluation request bytes separately. The cutoff is fixed
+to the registered window end, not chosen after inspecting outcomes.
+Require a retained local checkpoint at or after window end for scoring.
+No late-arriving labels are retroactively added; a missing label remains
+unresolved. Later conflicts outside the cutoff are not evaluated here.
+
+The index is an array ordered by origin_event_sha256, unique. Every entry
+contains that origin hash and exact raw SHA-256 values for
+decision_request_sha256, decision_artifact_sha256, envelope_sha256 and
+receipts_sha256. Use a bundle root with one ordinary directory per exact
+manifest hash, containing the original five preserved files; the
+commitment root contains one ordinary directory per indexed origin
+containing exactly decision-request.json, decision.json, envelope.json
+and receipts.json. The module verifies all exact bytes and reconstructs
+every submitted commitment through the existing registration verifier.
+Do not synthesize or backdate receipts.
+
+The full eligible observed nonoverlapping cohort is reconstructed from
+the evaluation snapshots, independent of the index. Missing commitments,
+blocked quorum, abstentions, unknown labels and candidate parity
+mismatches stay in the ledger. Unexpected or tampered entries reject.
+Training identity is reconstructed and compared after removing only
+redundant witness memberships. A changed origin contract, model,
+decision candidate, label, or quarantined conflict blocks evaluation.
+Predictive Brier/log-loss and directional breakout agreement are only
+scored when registration, all observed commitments, candidate parity,
+all labels, checkpoint and existing 9.6 sample floors pass. Seven-day
+windows may be too short for the minimum seven-day observed sample span.
+No claim of complete market capture or independent witness control.
+
+    python -m scripts.agent_integrated_campaign_reconciliation --bundle-root retained-bundles --commitment-root commitments --campaign campaign.json --expected-campaign-sha256 RETAINED --registration registration.json --trust-policy witness-policy.json --registration-receipts registration-receipts.json --evaluation evaluation.json --expected-evaluation-sha256 RETAINED-EVAL --index index.json --output reconciliation.json
+
+Existing 32-bundle and causal budgets per reconstruction; at most 1024
+origins, 8 MiB index, 64 MiB aggregate commitment artifact bytes, 32 GiB
+conservative cumulative revalidation input budget and 16 MiB output.
+This is bounded offline verification, not a high-throughput live path.
+Inputs exceeding the budget reject rather than subsampling. All output
+paths are exclusive and outside evidence. Economic metrics and actual
+P&L remain null. The separate matched-cost replay and official EA
+comparison must be reconciled before any economic gate is promoted.
+
+Tests exercise real preserved insufficient evidence, index integrity,
+synthetic complete/blocked predictive screens and origin identity;
+the existing full registration integration additionally checks a
+genuinely signed commitment against a later preserved evaluation cohort.
+Synthetic fixtures are not financial evidence.

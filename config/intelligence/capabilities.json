@@ -1474,6 +1474,30 @@
       ],
       "limitations": "Declared receipt-time signature screens only; no actual preregistration certification, complete campaign reconciliation, economic parity, broker access, execution or profitability.",
       "validation": "Six synthetic tests include full 200-scenario continued-journal model binding and signed envelopes, strict time/digest guards, insufficient training, and exact registered membership projection."
+    },
+    {
+      "id": "integrated_campaign_reconciliation",
+      "version": 1,
+      "description": "Offline complete observed-origin ledger and all-or-nothing predictive scoring of exact registered campaign commitments",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_integrated_campaign_reconciliation.py"
+      ],
+      "requires": [
+        "integrated_campaign_registration",
+        "causal_data_intelligence",
+        "probabilistic_intelligence"
+      ],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Exact pinned campaign and evaluation requests, original preserved snapshots, registration and receipts",
+        "Indexed original decision requests, decision artifacts, signed envelopes and receipts"
+      ],
+      "limitations": "Bounded observed-origin screening only; no complete market capture, independent timestamps, economic parity, official OOS, actual trading or profitability.",
+      "validation": "Synthetic preserved insufficient-cohort, strict index, complete predictive gate, missing and blocked commitments, identity and signed end-to-end integration tests."
     }
   ]
 }

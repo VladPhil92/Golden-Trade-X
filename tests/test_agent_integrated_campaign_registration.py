@@ -130,6 +130,42 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
     with pytest.raises(ValueError, match="envelope does not reproduce"):
         campaign.verify_commitment(*args, changed, signed)
 
+    # Reconcile the signed origin against a later preserved prefix. The
+    # original decision bytes and earlier snapshot remain unchanged.
+    from scripts import agent_integrated_campaign_reconciliation as reconcile
+    archive(j, "campaign-outcome", decision_fixtures.outcome_payload(start, "UP_BREAKOUT"))
+    end = start+7*campaign.DAY
+    archive(j, "after-window", payload(end+1))
+    final = tmp_path/"final-evaluation"
+    _, final_pin = preserve.create(j.path, final, req(SOURCE), end+2)
+    catalog = {p: path for path, p in training}
+    catalog.update({pin: dest, final_pin: final})
+    root = tmp_path/"commitments"
+    child = root/event["event_hash"]
+    child.mkdir(parents=True)
+    indexed = {"origin_event_sha256": event["event_hash"]}
+    for key, value in (("decision_request_sha256", dec_raw), ("decision_artifact_sha256", artifact),
+                       ("envelope_sha256", envelope_raw), ("receipts_sha256", signed)):
+        (child/reconcile.FILES[key][0]).write_bytes(value)
+        indexed[key] = preserve.digest(value)
+    index_raw = preserve.encoded([indexed])
+    eval_raw = preserve.encoded({"schema": 1, "campaign_request_sha256": expected,
+                                 "registration_sha256": preserve.digest(reg_raw),
+                                 "commitment_index_sha256": preserve.digest(index_raw),
+                                 "preservation_manifest_sha256": sorted([final_pin, *(p for _, p in training)])})
+    summary = reconcile.report(catalog, root, raw, expected, reg_raw, policy_raw, reg_signed,
+                               eval_raw, preserve.digest(eval_raw), index_raw)
+    row = next(r for r in summary["ledger"] if r["origin_event_sha256"] == event["event_hash"])
+    assert row["commitment_status"] == "SIGNED_REGISTERED_DECISION_SCREEN_PASS"
+    assert row["research_hypothesis"] == "SHORT" and row["candidate_parity"]
+    assert row["label"]["primary_class"] == "UP_BREAKOUT"
+    assert row["net_r"] is None
+    assert summary["summary"]["signed_commitments"] == 1
+    assert summary["summary"]["conditional"] is None
+    assert "INSUFFICIENT_OBSERVED_HOLDOUT_SAMPLE" in summary["summary"]["review_flags"]
+    assert not summary["profitability_verified"] and not summary["new_order_authorized"]
+
+
 
 def test_projection_only_removes_redundant_membership():
     pins = ["a"*64, "b"*64]
