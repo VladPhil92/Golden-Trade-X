@@ -55,27 +55,38 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
         period = "7 days" if extended_history else "24 hours"
         raise ValueError(f"window must be within the last {period} and end at least 60 seconds ago")
     _, terminal = verify_terminal(mt5, server, login)
+    initial_build = terminal.build
+    if type(initial_build) is not int or initial_build <= 0:
+        raise ValueError("invalid terminal build")
+
+    def check_identity():
+        _, current = verify_terminal(mt5, server, login)
+        if type(current.build) is not int or current.build != initial_build:
+            raise ValueError("terminal build changed during capture")
+
     before = check_clock(mt5, offset, reference, clock)
     if before["host_utc"] < now or start_utc < before["host_utc"]-lookback:
         raise ValueError("clock regression or lookback expired before capture")
     if start_utc+offset <= 0:
         raise ValueError("invalid raw clock window")
-    verify_terminal(mt5, server, login)
+    check_identity()
     info = mt5.symbol_info(symbol)
     if info is None or not info.visible:
         raise ValueError("symbol must already be visible in Market Watch")
     rows, chunks, issues = [], [], set()
     last_ms, previous_prices = None, None
     duplicates, ambiguous, invalid = 0, 0, 0
+    last_received = before["host_utc"]
     for start in range(start_utc, end_utc, CHUNK):
         end = min(start+CHUNK, end_utc)
         raw_start, raw_end = start+offset, end+offset
-        verify_terminal(mt5, server, login)
+        check_identity()
         ticks = mt5.copy_ticks_range(symbol, raw_start, raw_end, mt5.COPY_TICKS_ALL)
         received = int(clock())
-        verify_terminal(mt5, server, login)
-        if received < before["host_utc"]:
-            raise ValueError("host clock regressed")
+        check_identity()
+        if received < last_received:
+            raise ValueError("host clock regressed between chunks")
+        last_received = received
         if ticks is None:
             raise ValueError("MT5 tick history request failed")
         if len(rows)+len(ticks) > MAX_ROWS:
@@ -117,8 +128,8 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
                        "received_at_utc": received, "retained_rows": count,
                        "excluded_end_boundary_rows": boundary})
     after = check_clock(mt5, offset, reference, clock)
-    verify_terminal(mt5, server, login)
-    if after["host_utc"] < max(c["received_at_utc"] for c in chunks):
+    check_identity()
+    if after["host_utc"] < last_received:
         raise ValueError("host clock regressed")
     if not rows:
         issues.add("NO_TICKS")
@@ -129,7 +140,7 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
         parse_ticks(replay, server)
     start_ms, end_ms = (start_utc+offset)*1000, (end_utc+offset)*1000
     manifest = {"schema": 1, "source": "MT5_DEMO_COPY_TICKS_ALL", "server": server,
-                "terminal_build": terminal.build, "symbol": symbol,
+                "terminal_build": initial_build, "symbol": symbol,
                 "clock_id": "MT5_RAW_SERVER_EPOCH_MILLISECONDS",
                 "server_offset_seconds": offset, "clock_check_before": before,
                 "clock_check_after": after, "requested_start_utc_candidate": start_utc,

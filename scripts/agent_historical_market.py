@@ -57,9 +57,13 @@ def require_equal(m, key, value):
 
 
 def clock_check(check, offset):
+    reference = check.get("reference")
+    if (not isinstance(reference, str) or not reference.strip()
+            or len(reference) > 64):
+        raise ValueError("invalid clock reference")
     raw, host, corrected, age = (int_field(check[k]) for k in (
         "raw_tick_time", "host_utc", "corrected_tick_utc", "corrected_tick_age_seconds"))
-    if raw-offset != corrected or host-corrected != age or age > 60:
+    if min(raw, host, corrected) <= 0 or raw-offset != corrected or host-corrected != age or age > 60:
         raise ValueError("invalid captured clock check")
     return host
 
@@ -99,6 +103,8 @@ def audit_bundle(directory):
         raise ValueError("invalid requested window")
     before = clock_check(m["clock_check_before"], offset)
     after = clock_check(m["clock_check_after"], offset)
+    if m["clock_check_before"]["reference"] != m["clock_check_after"]["reference"]:
+        raise ValueError("clock reference changed during capture")
     if not end <= before-60 or start < before-lookback or after < before:
         raise ValueError("invalid capture chronology")
 

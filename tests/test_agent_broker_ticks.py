@@ -195,3 +195,24 @@ def test_extended_cli_requires_stopped_collectors_before_mt5(monkeypatch, tmp_pa
     assert exc.value.code == 2
     assert "all collectors have stopped" in capsys.readouterr().err
     assert not (tmp_path/"new").exists()
+
+def test_capture_rejects_clock_regression_between_chunks():
+    mt5 = FakeMT5()
+    times = iter([NOW, NOW, NOW+2, NOW+1, NOW+3])
+    with pytest.raises(ValueError, match="host clock regressed between chunks"):
+        run(mt5, clock=lambda: next(times))
+    assert len(mt5.calls) == 2
+
+
+@pytest.mark.parametrize("extended", [False, True])
+def test_capture_rejects_terminal_build_change_even_on_mutable_info(extended):
+    class ChangingBuild(FakeMT5):
+        def copy_ticks_range(self, *args):
+            rows = super().copy_ticks_range(*args)
+            self.terminal.build += 1
+            return rows
+
+    mt5 = ChangingBuild()
+    with pytest.raises(ValueError, match="terminal build changed"):
+        run(mt5, extended_history=extended)
+    assert len(mt5.calls) == 1

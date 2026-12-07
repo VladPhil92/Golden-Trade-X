@@ -98,3 +98,14 @@ No new package, scheduler, auto-retry or account changes. Actual Windows
 MT5 behavior and clock mapping remain unverified. Five additional
 synthetic regression tests cover explicit mode, permissions, CLI
 acknowledgement, schema downgrade and mixed-bundle expansion.
+
+### Integrity maintenance
+
+Both exporter modes pin the initial terminal build as an immutable
+integer and reject build changes during reads. The exporter rejects
+receipt-clock regression between adjacent chunks, not only regression
+relative to the initial clock check. The offline audit also requires
+the same nonempty clock-reference symbol in both clock checks. These
+checks detect local inconsistencies; they do not authenticate the broker
+or historical clock. Regression tests use a synthetic terminal and
+mutated manifests, with no access to the active collector.

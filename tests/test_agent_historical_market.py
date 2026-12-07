@@ -136,3 +136,13 @@ def test_extended_manifest_audit_and_legacy_downgrade(tmp_path):
     manifest_path.write_text(json.dumps(dict(original, historical_offsets_verified=True)))
     with pytest.raises(ValueError, match="unsupported manifest assertion"):
         historical.audit_bundle(path)
+
+@pytest.mark.parametrize("reference", ["GOLD", "", None, 123])
+def test_clock_reference_consistency_and_shape(tmp_path, reference):
+    p = bundle(tmp_path, "a")
+    f = p/"tick-manifest.json"
+    m = json.loads(f.read_text())
+    m["clock_check_after"]["reference"] = reference
+    f.write_text(json.dumps(m))
+    with pytest.raises(ValueError, match="clock reference"):
+        historical.audit_bundle(p)
