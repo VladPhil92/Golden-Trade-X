@@ -124,3 +124,48 @@ def test_cli_exclusive_and_no_input_mutation(tmp_path, monkeypatch):
         data.main()
     assert exc.value.code == 2 and output.read_bytes() == saved
     assert (item[0]/preserve.DB).read_bytes() == before
+
+
+def test_verified_retrospective_reference_is_not_observed_evidence(tmp_path):
+    """Exercise the real 11.3 create/verify boundary, not a mocked manifest."""
+    from types import SimpleNamespace
+
+    from scripts import agent_historical_data_expansion as expansion
+    from scripts import agent_scenario_intelligence as scenario
+    from scripts.agent_broker_ticks import save_capture
+    from tests.test_agent_broker_ticks import FakeMT5, NOW as TICK_NOW, END, run
+    from tests.test_agent_historical_data_expansion import plan
+
+    j = journal(tmp_path, "observed")
+    archive(j, "a", payload(NOW))
+    item = bundle(tmp_path, "preserved", j)
+    fake = FakeMT5()
+    fake.symbol_info_tick = lambda symbol: SimpleNamespace(time=TICK_NOW-1)
+    tick_dir = tmp_path/"retrospective-ticks"
+    save_capture(tick_dir, *run(fake, offset=0))
+    config = plan([tick_dir])
+    config["source"] = dict(SOURCE)
+    destination = tmp_path/"expanded"
+    historical, pin = expansion.create([tick_dir], scenario.encoded(config), destination)
+
+    baseline = data.build([item[0]], request([item], cutoff=END))
+    raw = request([item], cutoff=END, historical_expansion_sha256=pin)
+    result = data.build([item[0]], raw, destination)
+    reference = result["historical_reference"]
+    assert reference["evidence_type"] == "RETROSPECTIVE_REFERENCE_ONLY"
+    assert reference["coverage"] == historical["coverage"]
+    assert reference["segment_sha256"] == [s["sha256"] for s in historical["segments"]]
+    assert reference["segment_sha256"]
+    assert not reference["receipt_times_verified"]
+    assert not reference["original_bundles_reconstructed"]
+    for key in ("observed_closed_bars", "quarantined_bars", "archive_event_count",
+                "bar_witness_count", "status"):
+        assert result[key] == baseline[key]
+    assert not result["training_authorized"] and not result["new_order_authorized"]
+    with pytest.raises(ValueError, match="source or window mismatch"):
+        data.build([item[0]], request([item], cutoff=END-1,
+                                     historical_expansion_sha256=pin), destination)
+    segment = destination/"segment-001.csv"
+    segment.write_bytes(segment.read_bytes()+b" ")
+    with pytest.raises(ValueError, match="artifact digest mismatch"):
+        data.build([item[0]], raw, destination)
