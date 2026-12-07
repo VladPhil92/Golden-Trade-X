@@ -1254,6 +1254,24 @@
       ],
       "limitations": "Historical common-case price-loss proxies; no guaranteed coverage, statistical significance, tail dependence model, broker loss verification, automatic allocation or order authority.",
       "validation": "Six synthetic regression cases cover empirical tail mass and sample gates, breach runs, causal forecasts, missing outcomes, simultaneous extreme losses, preserved evidence binding and exclusive export."
+    },
+    {
+      "id": "liquidity_intelligence",
+      "version": 1,
+      "description": "Retained DEMO bid/ask projection integrity, bounded-age common-grid quote coverage, spreads, gaps and declared cost proxies",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_liquidity_intelligence.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Retained liquidity request and exact byte digest",
+        "One to eight original tick export folders with retained manifest digests and exact raw/replay artifacts"
+      ],
+      "limitations": "Historical quote quality only, no verified depth, volume capacity, historical receipt times, true slippage, actual fills or execution authority.",
+      "validation": "Six synthetic regression cases cover original fake-MT5 tick export artifacts, diagnostic blocking, grid age and spread, declared costs, artifact integrity, request constraints and exclusive output."
     }
   ]
 }
