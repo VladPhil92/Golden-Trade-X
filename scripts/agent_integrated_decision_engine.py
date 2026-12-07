@@ -87,12 +87,12 @@ def training_rows(data):
 def reconciliation_flags(training, current):
     """A late revision cannot silently change the frozen training population."""
     feature_index = {f["row_id"]: f for f in current["features"]}
-    label_index = {l["row_id"]: l for l in current["labels"]}
+    label_index = {label["row_id"]: label for label in current["labels"]}
     flags = []
     if any(feature_index.get(f["row_id"]) != f for f in training["features"]):
         flags.append("TRAINING_ORIGIN_REVISION")
-    if any(label_index.get(l["row_id"]) != l for l in training["labels"]
-           if l["status"] == "RESOLVED"):
+    if any(label_index.get(label["row_id"]) != label for label in training["labels"]
+           if label["status"] == "RESOLVED"):
         flags.append("RESOLVED_TRAINING_LABEL_REVISION")
     return flags
 
