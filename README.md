@@ -10,6 +10,8 @@
 
 Desarrollado y mantenido por **CTG One Technology S.A.S.**
 
+**Plan Maestro de Desarrollo:** [GTX_MASTER_ROADMAP.md](docs/GTX_MASTER_ROADMAP.md). La planificación de la primera generación queda limitada a GTX 15.10; el documento distingue implementación, validación y autorización de lanzamiento.
+
 ## Estado del proyecto
 
 > **Experimental / official quantitative validation pending.** La ingeniería y el sistema de validación tienen un nivel de madurez avanzado, pero todavía **no existe una campaña oficial OOS + robustness + forward DEMO completada** que demuestre un edge rentable y estable. Un CI verde, una compilación correcta o un backtest aislado no constituyen evidencia de rentabilidad futura.
