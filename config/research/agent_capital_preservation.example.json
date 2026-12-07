@@ -1,0 +1,33 @@
+{
+  "model": "GTX_SYNTHETIC_CAPITAL_PRESERVATION_V1",
+  "source_type": "SYNTHETIC",
+  "currency": "USD",
+  "initial_capital_cents": 100000,
+  "owner_policy": {
+    "max_drawdown_pct": 10,
+    "caution_drawdown_pct": 5,
+    "min_runway_days": 0,
+    "max_snapshot_age_seconds": 60,
+    "demo_authorized": false
+  },
+  "reservation_config": {
+    "model": "SIMULATED_ATOMIC_RISK_LEDGER_V1",
+    "scope_id": "synthetic-example",
+    "limits": {
+      "risk_per_position_bps": 50,
+      "max_symbol_risk_bps": 50,
+      "max_portfolio_risk_bps": 100,
+      "max_concurrent_positions": 3
+    }
+  },
+  "margin_policy": {
+    "margin_rates_bps": {
+      "BTCUSD": 1000,
+      "GOLD": 1000
+    },
+    "minimum_free_margin_bps": 1000,
+    "minimum_margin_level_bps": 10000,
+    "maximum_gross_leverage_bps": 20000,
+    "stress_cost_bps": 10
+  }
+}

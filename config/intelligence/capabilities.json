@@ -1307,6 +1307,24 @@
       ],
       "limitations": "Scheduled quote opportunities only; no strategy signals, fills, actual costs, delay price impact, net returns, statistical promotion or execution authority.",
       "validation": "Six synthetic regression cases for causal alternatives, matched costs, gaps, sparse evidence, dense reconstruction, pins and exclusive export."
+    },
+    {
+      "id": "capital_preservation",
+      "version": 1,
+      "description": "Synthetic integration of immutable owner controls, atomic nominal reservations and margin stress with persistent protective latches",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_capital_preservation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "New dedicated synthetic journal and fixed owner policy",
+        "Declared synthetic financial observations and reservation requests"
+      ],
+      "limitations": "No real positions, authenticated balances, live margin, release, reset, broker reconciliation, risk changes or orders.",
+      "validation": "Six synthetic regression cases for concurrent reservations, drawdown and peak, shrinking equity, stale evidence, stress rejection, retained uncertainty, shutdown and semantic replay."
     }
   ]
 }
