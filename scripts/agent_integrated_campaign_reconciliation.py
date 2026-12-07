@@ -133,6 +133,20 @@ def load_entries(root, entries, catalog, training_dirs, initial_work):
     return loaded
 
 
+def window_feasibility(req):
+    """Necessary time geometry only, not a guarantee of sample sufficiency."""
+    start, end = req["window_start_utc"], req["window_end_utc"]
+    horizon = scenario.HORIZON_BARS * scenario.PERIOD
+    # The horizon begins at the next strict quarter-hour boundary.
+    latest = ((end-horizon)//scenario.PERIOD)*scenario.PERIOD-1
+    span = max(0, latest-start)
+    return {"window_seconds": end-start, "latest_possible_decision_utc": latest,
+            "maximum_possible_decision_span_seconds": span,
+            "required_decision_span_seconds": prob.MIN_SPAN,
+            "minimum_span_feasible": latest >= start+prob.MIN_SPAN,
+            "sample_sufficiency_guaranteed": False}
+
+
 def eligible(data, req):
     features = [f for f in data["features"] if
                 req["window_start_utc"] <= f["decision_at_utc"]
@@ -234,6 +248,9 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, policy_r
     train = causal.scenario_dataset(eval_dirs, decision.cohort_request(eval_req, req["training_cutoff_utc"]))
     data = causal.scenario_dataset(eval_dirs, decision.cohort_request(eval_req, end))
     flags = decision.reconciliation_flags(train, data)
+    geometry = window_feasibility(req)
+    if not geometry["minimum_span_feasible"]:
+        flags.append("REGISTERED_WINDOW_CANNOT_MEET_MINIMUM_SAMPLE_SPAN")
     if train["status"] == "REVIEW_REQUIRED" or data["status"] == "REVIEW_REQUIRED":
         flags.append("EVALUATION_EVIDENCE_CONFLICT")
     try:
@@ -283,6 +300,7 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, policy_r
               "registration_verification_sha256": screen["report_sha256"],
               "evaluation_request_sha256": evaluation_sha, "commitment_index_sha256": preserve.digest(index_raw),
               "evaluation_cutoff_utc": end, "latest_retained_checkpoint_utc": max(checkpoints),
+              "window_feasibility": geometry,
               "evaluation_cohort_sha256": data["report_sha256"], "evaluation_exclusions": data["exclusions"],
               "frozen_model_sha256": reg["frozen_model_sha256"], "decision_policy_sha256": reg["decision_policy_sha256"],
               "ledger": ledger, "ledger_sha256": scenario.sha(ledger), "summary": summary,

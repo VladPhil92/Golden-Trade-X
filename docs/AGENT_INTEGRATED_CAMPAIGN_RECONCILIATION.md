@@ -34,8 +34,15 @@ redundant witness memberships. A changed origin contract, model,
 decision candidate, label, or quarantined conflict blocks evaluation.
 Predictive Brier/log-loss and directional breakout agreement are only
 scored when registration, all observed commitments, candidate parity,
-all labels, checkpoint and existing 9.6 sample floors pass. Seven-day
-windows may be too short for the minimum seven-day observed sample span.
+all labels, checkpoint and existing 9.6 sample floors pass. Exactly seven-day
+windows cannot meet the minimum seven-day observed decision span. The
+reconciliation now reports the latest geometrically possible decision
+(strict next M15 boundary plus four-bar horizon), maximum possible span,
+and a blocking diagnostic if that span is insufficient. This is a
+necessary condition only, not a guarantee of enough observed samples.
+Existing registration bytes and sample floors remain unchanged. Choose
+a feasible longer window before registration, never extend a frozen
+campaign after observing results.
 No claim of complete market capture or independent witness control.
 
     python -m scripts.agent_integrated_campaign_reconciliation --bundle-root retained-bundles --commitment-root commitments --campaign campaign.json --expected-campaign-sha256 RETAINED --registration registration.json --trust-policy witness-policy.json --registration-receipts registration-receipts.json --evaluation evaluation.json --expected-evaluation-sha256 RETAINED-EVAL --index index.json --output reconciliation.json
@@ -54,3 +61,10 @@ synthetic complete/blocked predictive screens and origin identity;
 the existing full registration integration additionally checks a
 genuinely signed commitment against a later preserved evaluation cohort.
 Synthetic fixtures are not financial evidence.
+
+The insufficient-registration fixture now explicitly verifies rejection
+of a late-created training snapshot before using an original separately
+preserved pre-window synthetic prefix. Boundary regressions exercise
+aligned and off-boundary starts, exact seven-day windows and the first
+geometrically feasible end. The full signed 100-origin integration and
+capacity benchmark identified in audit #223 remain acceptance gaps.

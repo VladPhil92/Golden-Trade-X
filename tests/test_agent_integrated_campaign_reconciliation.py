@@ -9,6 +9,9 @@ from scripts import agent_probabilistic_intelligence as prob
 from scripts import agent_scenario_intelligence as scenario
 from tests import test_agent_integrated_campaign_registration as registration_fixtures
 from tests import test_agent_integrated_decision_engine as decision_fixtures
+from scripts.agent_memory import Journal
+from tests.test_agent_capture_evidence_preservation import req
+from tests.test_agent_causal_data_intelligence import SOURCE
 
 evidence = decision_fixtures.evidence
 witnesses = registration_fixtures.witnesses
@@ -25,7 +28,17 @@ def test_insufficient_registration_full_original_evidence_no_scores(evidence, wi
     paths, obj = evidence
     cutoff, start = obj["training_cutoff_utc"], obj["decision_at_utc"]
     keys_policy = registration_fixtures.policy_for(witnesses, cutoff, start+7*86400)
-    pins = [preserve.digest((p/preserve.MANIFEST).read_bytes()) for p in paths]
+    # Shared fixture deliberately preserves training AFTER campaign start.
+    # Verify rejection, then use an independently preserved synthetic prefix
+    # with an explicit pre-window creation time; never edit a manifest.
+    late_pin = preserve.digest((paths[0]/preserve.MANIFEST).read_bytes())
+    late_raw = registration_fixtures.make_request([late_pin], cutoff, start, keys_policy[1])
+    with pytest.raises(ValueError, match="no pre-window registration interval"):
+        reconcile.campaign.registration(paths[:1], late_raw, preserve.digest(late_raw))
+    early = tmp_path/"pre-window-training"
+    _, early_pin = preserve.create(Journal(tmp_path/"early.sqlite").path, early, req(SOURCE), cutoff+1)
+    paths = [early, paths[1]]
+    pins = [early_pin, preserve.digest((paths[1]/preserve.MANIFEST).read_bytes())]
     raw = registration_fixtures.make_request(pins[:1], cutoff, start, keys_policy[1])
     reg = preserve.encoded(reconcile.campaign.registration(paths[:1], raw, preserve.digest(raw)))
     policy, signed = registration_fixtures.sign(keys_policy, reg, [start-2, start-1])
@@ -44,6 +57,8 @@ def test_insufficient_registration_full_original_evidence_no_scores(evidence, wi
     assert result["summary"]["marginal"] is None
     assert "REGISTRATION_SIGNATURE_OR_TRAINING_BLOCKED" in result["summary"]["review_flags"]
     assert "NO_RETAINED_CHECKPOINT_AT_OR_AFTER_WINDOW_END" in result["summary"]["review_flags"]
+    assert "REGISTERED_WINDOW_CANNOT_MEET_MINIMUM_SAMPLE_SPAN" in result["summary"]["review_flags"]
+    assert not result["window_feasibility"]["minimum_span_feasible"]
     assert not result["new_order_authorized"] and not result["campaign_completeness_verified"]
     assert result["report_sha256"] == scenario.sha({k:v for k,v in result.items() if k!="report_sha256"})
     with pytest.raises(ValueError, match="component digest mismatch"):
@@ -119,3 +134,20 @@ def test_origin_feature_identity_cannot_change_except_membership():
     artifact["origin"]["origin_contract_sha256"] = "0"*64
     with pytest.raises(ValueError, match="differs"):
         reconcile.ledger_row(feature, label, verified, artifact, None)
+
+
+@pytest.mark.parametrize("offset", [0, 10, 899])
+def test_window_feasibility_exact_next_boundary(offset):
+    start = 2000*scenario.PERIOD+offset
+    horizon = scenario.HORIZON_BARS*scenario.PERIOD
+    last_required = start+prob.MIN_SPAN
+    first_feasible_end = (last_required//scenario.PERIOD+1)*scenario.PERIOD+horizon
+    for end, expected in ((start+prob.MIN_SPAN, False),
+                          (first_feasible_end-1, False), (first_feasible_end, True),
+                          (start+8*86400, True)):
+        geometry = reconcile.window_feasibility({"window_start_utc": start, "window_end_utc": end})
+        assert geometry["minimum_span_feasible"] is expected
+        assert not geometry["sample_sufficiency_guaranteed"]
+        latest = geometry["latest_possible_decision_utc"]
+        assert (latest//scenario.PERIOD+1)*scenario.PERIOD+horizon <= end
+        assert ((latest+1)//scenario.PERIOD+1)*scenario.PERIOD+horizon > end
