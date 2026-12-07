@@ -1408,6 +1408,29 @@
       "validation": "Eight synthetic tests exercise original preservation, exact cutoffs, late revision, actual frozen probability fitting, alternative hypotheses, exclusive output and full-path sufficient-sample reconstruction."
     },
     {
+      "id": "integrated_signed_decision_parity",
+      "version": 1,
+      "description": "Offline exact integrated decision reproduction and pre-horizon signed receipt parity for one retained origin",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_integrated_signed_parity.py"
+      ],
+      "requires": [
+        "integrated_decision_engine",
+        "independent_evidence_attestation"
+      ],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Original pinned preservation bundles, request and exact integrated decision artifact",
+        "Pinned witness trust policy and external signed generic artifact receipts"
+      ],
+      "limitations": "Single-origin signed time claims only, no independent clock/identity, preregistration, campaign completeness, economic parity or order authority.",
+      "validation": "Five synthetic regressions for exact reconstruction, receipt bounds, tampering, future checkpoint rejection and exclusive output."
+    },
+    {
       "id": "integrated_economic_replay",
       "version": 1,
       "description": "Matched retrospective bid/ask execution replay of frozen 14.3 research hypotheses and reference strategies",
