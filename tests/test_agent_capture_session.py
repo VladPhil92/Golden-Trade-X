@@ -315,3 +315,32 @@ def test_exact_ipc_connector_diagnostic_keeps_original_retry_contract(db, monkey
     assert len(calls) == 3
     assert state["state"] == "PENDING"
     assert state["counts"]["ipc_exhausted"] == 1
+
+
+@pytest.mark.parametrize("failure", ["launch", "decode", "absent_stderr"])
+def test_connector_boundary_failure_is_durably_blocked(db, monkeypatch, failure):
+    from scripts.agent_incident_intelligence import report
+
+    calls = []
+    def fail(cmd, **kwargs):
+        calls.append(cmd)
+        if failure == "launch":
+            raise OSError("private executable path")
+        if failure == "decode":
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "private diagnostic")
+        return subprocess.CompletedProcess(cmd, 2, "", None)
+
+    monkeypatch.setattr(session.subprocess, "run", fail)
+    result = advance(db, START, session.connector)
+    assert len(calls) == 1
+    assert result["state"] == "BLOCKED"
+    assert result["counts"]["blocked"] == 1
+    assert result["counts"]["ipc_exhausted"] == 0
+    event = Journal(db).history()[-1]
+    assert event["input"]["incident"] == "CONNECTOR_REJECTED"
+    assert event["input"]["attempts"] == 1
+    assert event["output"]["reason"] == "CAPTURE_SESSION_BLOCKED"
+    assert not event["output"]["new_order_authorized"]
+    assert "private" not in json.dumps(event)
+    assert report(db, START)["incidents"][0]["classification"] == "CONNECTOR_REJECTION_UNSPECIFIED"
+    assert advance(db, START+900) == result

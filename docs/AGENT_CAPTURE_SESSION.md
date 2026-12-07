@@ -58,6 +58,14 @@ recorded class, not a verified root cause.
 All existing slot and incident codes remain valid; historical generic
 rejections are not retroactively reclassified. No journal migration,
 permission changes, timing tolerance or automatic recovery. The existing
-strict connector retry policy is unchanged. Eleven synthetic cases
+strict connector retry policy is unchanged. Fourteen synthetic cases
 exercise exact classification, preservation round-trip, rejection
 fallback and original IPC retry behavior. No local terminal was used.
+
+
+A process launch failure, text decoding exception or absent stderr on a
+nonzero child exit is a generic connector rejection, not an unhandled
+exception or a reason to retry. The scheduler records the blocked slot
+and prevents further collection on that journal. Exception messages are
+not persisted. Three additional cases exercise these boundary failures
+through the real session journal and incident-report adapter.

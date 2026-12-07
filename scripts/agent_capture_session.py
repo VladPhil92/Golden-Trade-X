@@ -212,8 +212,12 @@ def connector(config, login, terminal, timeout):
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         except subprocess.TimeoutExpired:
             return "CONNECTOR_TIMEOUT", None
+        except (OSError, UnicodeError):
+            # Launch or text decoding failed. Never retain the exception text
+            # (it can contain paths or account details) or retry as IPC.
+            return "CONNECTOR_REJECTED", None
         if result.returncode:
-            if result.returncode == 2 and not dest.exists():
+            if result.returncode == 2 and not dest.exists() and isinstance(result.stderr, str):
                 lines = result.stderr.strip().splitlines()
                 if lines:
                     if lines[-1] == IPC_ERROR:
