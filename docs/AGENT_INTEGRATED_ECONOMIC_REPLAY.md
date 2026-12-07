@@ -57,3 +57,27 @@ scenarios in preserved journals, compares the exact frozen model hash
 against the single-origin decision API, and verifies that a losing
 conditional hypothesis remains a loss rather than being selected away.
 One matched evaluation opportunity must remain statistically insufficient.
+
+
+### Retrospective reference-price integrity
+
+Before computing any returns, reconstruct the retained 14.2 bar snapshot
+at the same evaluation cutoff and verify that its campaign inventory and
+event/witness counts match the scenario cohort. For each valid shadow
+snapshot, match the exact signal candle's UTC start and end and require
+its recorded SignalClose to equal the unquarantined preserved M15 close.
+Missing or mismatched references retain the opportunity and all directions
+but give null returns, including abstention, and explicit rejection codes.
+The report retains the reference snapshot hash and per-match witness hash,
+event identity, observed archive time and both prices. The existing
+64 MiB snapshot budget applies in addition to the other bounds.
+
+No tolerance or rounding is inferred; differing price precision requires
+a separately justified contract. This is a retrospective cross-check:
+the retained witness may have been archived after the decision or trade.
+It does not attest ATR, quote completeness, actual fills or availability
+at decision time. The reference is never used to choose the hypothesis.
+The full-path test now uses a price-consistent synthetic reference; four
+additional parameterized rejection cases cover missing/mismatched bars,
+wrong candle end, and source/conflict rejection (two assertions in the
+last test).
