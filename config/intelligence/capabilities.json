@@ -1343,6 +1343,26 @@
       ],
       "limitations": "No empirical covariance or tail inference, actual execution, verified account margin, profitability, release or order authority; historical criteria remain unresolved.",
       "validation": "Six synthetic regressions for joint arithmetic, missing quotes, frozen checkpoints, protective states, no exposure and exclusive read-only export."
+    },
+    {
+      "id": "acquisition_runtime",
+      "version": 1,
+      "description": "Operator-run integration of D1 acquisition and terminal campaign per-session verified preservation catalog",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_acquisition_runtime.py"
+      ],
+      "requires": [
+        "capture_orchestrator"
+      ],
+      "packages": [],
+      "inputs": [
+        "Pinned D1 campaign plan and terminal session journals",
+        "Explicit operator stopped-collector acknowledgment and retained catalog digest"
+      ],
+      "limitations": "No active capture adoption, journal merging, automatic resume, broker execution, independent attestation or verified Windows DEMO acceptance.",
+      "validation": "Six synthetic regression cases for terminal gates, locking, blocked preservation, tamper detection, inventory and missing slots."
     }
   ]
 }
