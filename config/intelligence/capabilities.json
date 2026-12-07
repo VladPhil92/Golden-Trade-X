@@ -1325,6 +1325,24 @@
       ],
       "limitations": "No real positions, authenticated balances, live margin, release, reset, broker reconciliation, risk changes or orders.",
       "validation": "Six synthetic regression cases for concurrent reservations, drawdown and peak, shrinking equity, stale evidence, stress rejection, retained uncertainty, shutdown and semantic replay."
+    },
+    {
+      "id": "portfolio_stress_validation",
+      "version": 1,
+      "description": "Frozen synthetic reservation and equity stress across joint and isolated price shocks, declared quote costs, collateral and missing quote blocking",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_portfolio_stress_validation.py"
+      ],
+      "requires": [],
+      "packages": [],
+      "inputs": [
+        "Exact checkpoint of stable synthetic preservation journal",
+        "Retained synthetic quote assumption request"
+      ],
+      "limitations": "No empirical covariance or tail inference, actual execution, verified account margin, profitability, release or order authority; historical criteria remain unresolved.",
+      "validation": "Six synthetic regressions for joint arithmetic, missing quotes, frozen checkpoints, protective states, no exposure and exclusive read-only export."
     }
   ]
 }
