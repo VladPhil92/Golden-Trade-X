@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
+import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -329,6 +331,34 @@ class DirectoryCatalog:
         return self.root/digest(pin)
 
 
+def publish_report(output, result):
+    """Publish complete bytes without overwriting an existing destination.
+
+    The temporary file lives on the destination filesystem. A hard-link
+    publication is atomic and exclusive on supported filesystems. If the
+    filesystem cannot provide that operation, fail closed; never fall back
+    to a partial final-path write or a replacing rename.
+    """
+    output = Path(output)
+    raw = preserve.encoded(result)
+    if len(raw) > MAX_OUTPUT:
+        raise ValueError("campaign report exceeds output budget")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=output.parent,
+                                         prefix=".gtx-reconciliation-", suffix=".tmp",
+                                         delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # No overwrite, including an existing symlink or dangling symlink.
+        os.link(temporary, output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bundle-root", "commitment-root", "campaign", "registration", "trust-policy",
@@ -350,8 +380,7 @@ def main():
                         preserve.read(args.registration_receipts, attest.MAX_RECEIPTS),
                         preserve.read(args.evaluation, causal.MAX_REQUEST), args.expected_evaluation_sha256,
                         preserve.read(args.index, MAX_INDEX))
-        with args.output.open("xb") as stream:
-            stream.write(preserve.encoded(result))
+        publish_report(args.output, result)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:

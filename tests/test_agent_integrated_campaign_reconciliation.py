@@ -151,3 +151,49 @@ def test_window_feasibility_exact_next_boundary(offset):
         latest = geometry["latest_possible_decision_utc"]
         assert (latest//scenario.PERIOD+1)*scenario.PERIOD+horizon <= end
         assert ((latest+1)//scenario.PERIOD+1)*scenario.PERIOD+horizon > end
+
+
+def test_report_publication_is_exclusive_and_retry_safe(tmp_path):
+    target = tmp_path/"report.json"
+    result = {"schema": 1, "status": "CAMPAIGN_REVIEW_REQUIRED", "new_order_authorized": False}
+    reconcile.publish_report(target, result)
+    original = target.read_bytes()
+    assert original == preserve.encoded(result)
+    with pytest.raises(FileExistsError):
+        reconcile.publish_report(target, dict(result, status="CHANGED"))
+    assert target.read_bytes() == original
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["report.json"]
+
+
+def test_report_publication_fsync_failure_never_exposes_partial_file(tmp_path, monkeypatch):
+    target = tmp_path/"report.json"
+    result = {"schema": 1, "new_order_authorized": False}
+
+    def fail(_fd):
+        raise OSError("simulated interrupted write")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reconcile.os, "fsync", fail)
+        with pytest.raises(OSError, match="interrupted write"):
+            reconcile.publish_report(target, result)
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
+    reconcile.publish_report(target, result)
+    assert target.read_bytes() == preserve.encoded(result)
+
+
+def test_report_publication_link_failure_never_falls_back_to_write(tmp_path, monkeypatch):
+    target = tmp_path/"report.json"
+    result = {"schema": 1, "new_order_authorized": False}
+
+    def fail(_source, _destination):
+        raise OSError("simulated unsupported exclusive publication")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(reconcile.os, "link", fail)
+        with pytest.raises(OSError, match="unsupported exclusive publication"):
+            reconcile.publish_report(target, result)
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
+    reconcile.publish_report(target, result)
+    assert target.read_bytes() == preserve.encoded(result)

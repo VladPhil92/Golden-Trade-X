@@ -1497,7 +1497,7 @@
         "Indexed original decision requests, decision artifacts, signed envelopes and receipts"
       ],
       "limitations": "Bounded observed-origin screening only; no complete market capture, independent timestamps, economic parity, official OOS, actual trading or profitability.",
-      "validation": "Synthetic preserved insufficient-cohort, late registration rejection, strict index, predictive gate, missing and blocked commitments, identity, exact window geometry and signed single-origin integration tests."
+      "validation": "Synthetic preserved insufficient-cohort, late registration rejection, strict index, predictive gate, missing and blocked commitments, identity, exact window geometry and signed single-origin integration tests. Three additional regressions cover exclusive atomic output, fsync/link failure and retry without overwrite."
     }
   ]
 }

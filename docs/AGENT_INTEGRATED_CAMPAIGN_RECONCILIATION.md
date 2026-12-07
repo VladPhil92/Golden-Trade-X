@@ -68,3 +68,21 @@ preserved pre-window synthetic prefix. Boundary regressions exercise
 aligned and off-boundary starts, exact seven-day windows and the first
 geometrically feasible end. The full signed 100-origin integration and
 capacity benchmark identified in audit #223 remain acceptance gaps.
+
+
+### Interrupted publication remediation (audit A4)
+
+The final reconciliation report is now written to a new temporary file
+in the destination directory, flushed and fsynced, closed, and published
+by an exclusive hard link. An existing final path is never overwritten.
+A filesystem that does not support exclusive hard-link publication
+rejects the operation instead of falling back to a non-atomic write.
+Caught write/fsync/link failures clean up only the temporary file
+created by this invocation; an interrupted process may leave an
+unpublished temporary file, never a partially written final report.
+This is atomic visibility, not a claim of directory-metadata durability
+under power loss. Use a supported local filesystem (e.g. NTFS on
+Windows), not an unsupported share. No automatic deletion of retained
+reports. Three regression tests cover existing output, simulated fsync
+failure, simulated link failure and clean retry. The new exact head
+must pass Linux and Windows checks; tests have not been executed locally.
