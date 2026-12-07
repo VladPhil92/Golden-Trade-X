@@ -23,6 +23,8 @@ except ModuleNotFoundError:
 
 MAX_WINDOW = 3600
 MAX_LOOKBACK = 86400
+EXTENDED_LOOKBACK = 7 * 86400
+EXTENDED_CLOCK_POLICY = "CURRENT_OFFSET_HYPOTHESIS_NOT_HISTORICALLY_ATTESTED"
 CHUNK = 300
 MAX_ROWS = 250000
 RAW_HEADER = ["Server", "Symbol", "TimeMsc", "Bid", "Ask", "Flags", "TimeUtcCandidateMsc"]
@@ -37,7 +39,9 @@ def csv_bytes(header, rows):
 
 
 def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
-                  offset, clock=time.time, reference="BTCUSD"):
+                  offset, clock=time.time, reference="BTCUSD", extended_history=False):
+    if type(extended_history) is not bool:
+        raise ValueError("explicit boolean extended history mode required")
     if not isinstance(server, str) or not server.strip() or type(login) is not int or login <= 0:
         raise ValueError("explicit DEMO server and login required")
     if any(not isinstance(s, str) or not s.strip() or len(s) > 64 for s in (symbol, reference)):
@@ -46,10 +50,16 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
             or not 0 < start_utc < end_utc or end_utc-start_utc > MAX_WINDOW):
         raise ValueError("select a positive UTC window of at most one hour")
     now = int(clock())
-    if end_utc > now-60 or start_utc < now-MAX_LOOKBACK:
-        raise ValueError("window must be within the last 24 hours and end at least 60 seconds ago")
+    lookback = EXTENDED_LOOKBACK if extended_history else MAX_LOOKBACK
+    if end_utc > now-60 or start_utc < now-lookback:
+        period = "7 days" if extended_history else "24 hours"
+        raise ValueError(f"window must be within the last {period} and end at least 60 seconds ago")
     _, terminal = verify_terminal(mt5, server, login)
     before = check_clock(mt5, offset, reference, clock)
+    if before["host_utc"] < now or start_utc < before["host_utc"]-lookback:
+        raise ValueError("clock regression or lookback expired before capture")
+    if start_utc+offset <= 0:
+        raise ValueError("invalid raw clock window")
     verify_terminal(mt5, server, login)
     info = mt5.symbol_info(symbol)
     if info is None or not info.visible:
@@ -138,6 +148,10 @@ def capture_ticks(mt5, *, server, login, symbol, start_utc, end_utc,
                 "historical_receipt_times_verified": False, "tick_completeness_verified": False,
                 "broker_clock_alignment_verified": False, "source_authentication_verified": False,
                 "new_order_authorized": False, "resource_acquisition_authorized": False}
+    if extended_history:
+        manifest.update(schema=2, historical_acquisition_mode="EXTENDED_RETROSPECTIVE",
+                        maximum_lookback_seconds=EXTENDED_LOOKBACK,
+                        historical_clock_policy=EXTENDED_CLOCK_POLICY)
     return raw, replay, manifest
 
 
@@ -163,7 +177,13 @@ def main():
     parser.add_argument("--start-utc", required=True, type=int)
     parser.add_argument("--end-utc", required=True, type=int)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--extended-history", action="store_true",
+                        help="explicit retrospective candidate export, at most seven days old")
+    parser.add_argument("--acknowledge-collectors-stopped", action="store_true",
+                        help="confirm all terminal collectors have stopped before extended export")
     args = parser.parse_args()
+    if args.extended_history and not args.acknowledge_collectors_stopped:
+        parser.error("extended history requires explicit confirmation that all collectors have stopped")
     if args.output_dir.exists():
         parser.error("output directory already exists")
     if args.terminal and not args.terminal.is_file():
@@ -179,7 +199,8 @@ def main():
     try:
         raw, replay, manifest = capture_ticks(mt5, server=args.server, login=args.login,
             symbol=args.symbol, start_utc=args.start_utc, end_utc=args.end_utc,
-            offset=args.server_offset_seconds, reference=args.clock_reference)
+            offset=args.server_offset_seconds, reference=args.clock_reference,
+            extended_history=args.extended_history)
         save_capture(args.output_dir, raw, replay, manifest)
         print(json.dumps(manifest, indent=2))
     except (ValueError, TypeError, OSError, KeyError, OverflowError) as exc:

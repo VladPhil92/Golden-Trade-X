@@ -108,3 +108,31 @@ def test_mixed_build_rejected(tmp_path):
     f.write_text(json.dumps(m))
     with pytest.raises(ValueError, match="mixed server"):
         historical.analyze([a, b])
+
+def test_extended_manifest_audit_and_legacy_downgrade(tmp_path):
+    from tests.test_agent_broker_ticks import NOW
+
+    old = NOW-3*86400
+    path = bundle(tmp_path, "extended", start_utc=old, end_utc=old+600,
+                  extended_history=True)
+    summary, rows, _ = historical.audit_bundle(path)
+    assert len(rows) == 4
+    assert summary["acquisition_manifest_schema"] == 2
+    assert summary["maximum_lookback_seconds"] == 7*86400
+    manifest_path = path/"tick-manifest.json"
+    original = json.loads(manifest_path.read_text())
+    modified = dict(original, schema=1)
+    manifest_path.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="legacy manifest"):
+        historical.audit_bundle(path)
+    for field in ("historical_acquisition_mode", "maximum_lookback_seconds", "historical_clock_policy"):
+        modified.pop(field)
+    manifest_path.write_text(json.dumps(modified))
+    with pytest.raises(ValueError, match="capture chronology"):
+        historical.audit_bundle(path)
+    manifest_path.write_text(json.dumps(dict(original, maximum_lookback_seconds=30*86400)))
+    with pytest.raises(ValueError, match="maximum_lookback_seconds"):
+        historical.audit_bundle(path)
+    manifest_path.write_text(json.dumps(dict(original, historical_offsets_verified=True)))
+    with pytest.raises(ValueError, match="unsupported manifest assertion"):
+        historical.audit_bundle(path)

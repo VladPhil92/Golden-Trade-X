@@ -68,3 +68,33 @@ existing provenance contract using verified input hashes. The export is
 one symbol per run; combine independently verified compatible symbol exports
 only after explicit reconciliation. No production promotion, profitability
 claim or execution authorization.
+
+## GTX 14.2 D5 — explicit extended retrospective acquisition
+
+The original CLI remains schema 1 and retains its 24-hour lookback.
+Only an explicitly selected extended export may request a one-hour-or-
+shorter closed interval within the last seven days (at least 60 seconds
+old). This is a conservative experimental bound, not broker coverage.
+Use only after all terminal collectors have stopped. The acknowledgement
+is an operator assertion, not cross-process exclusion.
+
+    python -m scripts.agent_broker_ticks --terminal TERMINAL_EXE --server SERVER --login DEMO_LOGIN --symbol BTCUSD --server-offset-seconds OFFSET --start-utc START --end-utc END --output-dir NEW-DIRECTORY --extended-history --acknowledge-collectors-stopped
+
+Schema 2 binds the mode, fixed seven-day lookback and explicit historical
+clock hypothesis; all previous source, row, time, account and permission
+checks remain. The current fresh-quote offset is not evidence of the
+historical offset, particularly across clock changes. Do not claim UTC
+historical attestation or use ambiguous clock windows for official
+validation. Only raw server times and candidate corrected times are
+retained; chunk reception refers to the actual export time. No historical
+receipt times, observed decisions or training labels are manufactured.
+
+The existing historical audit accepts both schemas, validates their
+distinct bounds and refuses legacy downgrade of older exports. The
+existing 11.3 expansion supports both, with its original gap, overlap,
+build, row and byte limits. A seven-day lookback does not imply a
+seven-day continuous download; each call is bounded and operator-run.
+No new package, scheduler, auto-retry or account changes. Actual Windows
+MT5 behavior and clock mapping remain unverified. Five additional
+synthetic regression tests cover explicit mode, permissions, CLI
+acknowledgement, schema downgrade and mixed-bundle expansion.

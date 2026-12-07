@@ -14,11 +14,13 @@ import os
 from pathlib import Path
 
 try:
-    from scripts.agent_broker_ticks import RAW_HEADER, CHUNK, MAX_WINDOW, MAX_ROWS, csv_bytes
+    from scripts.agent_broker_ticks import (RAW_HEADER, CHUNK, MAX_WINDOW, MAX_ROWS, MAX_LOOKBACK,
+                                          EXTENDED_LOOKBACK, EXTENDED_CLOCK_POLICY, csv_bytes)
     from scripts.strategy_shadow_replay import TICK_HEADER, parse_ticks, integer, number
     from scripts.agent_memory import strict_json
 except ModuleNotFoundError:
-    from agent_broker_ticks import RAW_HEADER, CHUNK, MAX_WINDOW, MAX_ROWS, csv_bytes
+    from agent_broker_ticks import (RAW_HEADER, CHUNK, MAX_WINDOW, MAX_ROWS, MAX_LOOKBACK,
+                                  EXTENDED_LOOKBACK, EXTENDED_CLOCK_POLICY, csv_bytes)
     from strategy_shadow_replay import TICK_HEADER, parse_ticks, integer, number
     from agent_memory import strict_json
 
@@ -66,7 +68,16 @@ def audit_bundle(directory):
     directory = Path(directory)
     manifest_raw = read(directory/"tick-manifest.json", MAX_MANIFEST)
     m = strict_json(manifest_raw.decode("utf-8"))
-    require_equal(m, "schema", 1)
+    schema = int_field(m["schema"], 1, 2)
+    extended_fields = {"historical_acquisition_mode", "maximum_lookback_seconds", "historical_clock_policy"}
+    lookback = MAX_LOOKBACK
+    if schema == 2:
+        require_equal(m, "historical_acquisition_mode", "EXTENDED_RETROSPECTIVE")
+        require_equal(m, "maximum_lookback_seconds", EXTENDED_LOOKBACK)
+        require_equal(m, "historical_clock_policy", EXTENDED_CLOCK_POLICY)
+        lookback = EXTENDED_LOOKBACK
+    elif extended_fields.intersection(m):
+        raise ValueError("legacy manifest cannot declare extended acquisition fields")
     require_equal(m, "source", "MT5_DEMO_COPY_TICKS_ALL")
     require_equal(m, "clock_id", "MT5_RAW_SERVER_EPOCH_MILLISECONDS")
     for key in ("historical_offsets_verified", "historical_receipt_times_verified",
@@ -88,7 +99,7 @@ def audit_bundle(directory):
         raise ValueError("invalid requested window")
     before = clock_check(m["clock_check_before"], offset)
     after = clock_check(m["clock_check_after"], offset)
-    if not end <= before-60 or start < before-86400 or after < before:
+    if not end <= before-60 or start < before-lookback or after < before:
         raise ValueError("invalid capture chronology")
 
     raw = read(directory/"raw-quote-projection.csv", MAX_BYTES)
@@ -180,6 +191,11 @@ def audit_bundle(directory):
                "max_internal_gap_ms": max(gaps, default=None), "issues": sorted(issues),
                "manifest_sha256": sha(manifest_raw), "raw_sha256": sha(raw),
                "replay_sha256": sha(projected) if projected is not None else None}
+    if schema == 2:
+        summary.update(acquisition_manifest_schema=2,
+                       historical_acquisition_mode=m["historical_acquisition_mode"],
+                       maximum_lookback_seconds=lookback,
+                       historical_clock_policy=m["historical_clock_policy"])
     return summary, rows, prices
 
 

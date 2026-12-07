@@ -811,7 +811,7 @@
         "Explicit study window, source/clock/build, gap threshold and retained manifest digests"
       ],
       "limitations": "Offline historical quote expansion only; no new acquisition, invented receipt times or observations, independent source attestation, automatic replay provenance or trading authority.",
-      "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits and exclusive publication tests."
+      "validation": "Synthetic contiguous/disjoint windows, diagnostic exclusion, identity and digest binding, row limits, exclusive publication and extended/legacy schema compatibility."
     },
     {
       "id": "computational_benchmark",

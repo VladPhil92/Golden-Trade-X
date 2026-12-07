@@ -3,8 +3,11 @@
 Offline coverage catalog and segmented replay candidate export for original
 MT5 DEMO tick bundles. Reuses agent_historical_market.audit_bundle and
 the strict shadow replay tick parser. No terminal connection or new
-acquisition is performed. The original exporter still has its bounded
-one-hour and 24-hour lookback restrictions.
+acquisition is performed. The original exporter retains its one-hour
+and 24-hour defaults. GTX 14.2 D5 adds an explicit schema-2 retrospective
+mode with a seven-day lookback, one-hour windows and unchanged local
+DEMO permissions. Both schemas are audited; the historical clock remains
+an unverified hypothesis. See [broker tick export](AGENT_BROKER_TICKS.md).
 
 ## Study plan
 

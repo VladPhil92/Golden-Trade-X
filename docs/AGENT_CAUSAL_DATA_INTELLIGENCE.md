@@ -25,9 +25,11 @@ manifest digest are paired. The published artifact bytes are verified,
 source and end-window checked; only a reference and coverage metadata
 are included, separately from observed bars. This does not reconstruct
 original exports or invent observation/receipt times. The existing
-exporter's 24-hour lookback remains unchanged. Historical acquisition extension remains open work in 14.2; see the
-separate scenario dataset mode below. Later 15.3 training and holdout
-validation remain unchanged.
+exporter's default 24-hour lookback remains unchanged. D5 adds an explicit
+schema-2 retrospective mode for a bounded seven-day lookback, audited by
+11.3; see [broker tick export](AGENT_BROKER_TICKS.md). It is not a live
+collection mode and must not run alongside the active capture. Later
+15.3 training and holdout validation remain unchanged.
 
 Request schema 1: source (server, symbol, offset_seconds), cutoff_utc,
 preservation_manifest_sha256 (sorted unique array), and

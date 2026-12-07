@@ -139,3 +139,59 @@ def test_exclusive_export(tmp_path):
     assert (folder/"tick-manifest.json").is_file()
     with pytest.raises(FileExistsError):
         save_capture(folder, raw, replay, m)
+
+def test_extended_lookback_requires_explicit_mode_and_is_bounded():
+    old = NOW-3*86400
+    with pytest.raises(ValueError, match="24 hours"):
+        run(FakeMT5(), start_utc=old, end_utc=old+600)
+    mt5 = FakeMT5()
+    raw, replay, manifest = run(mt5, start_utc=old, end_utc=old+600,
+                                extended_history=True)
+    assert raw and replay
+    assert manifest["schema"] == 2
+    assert manifest["historical_acquisition_mode"] == "EXTENDED_RETROSPECTIVE"
+    assert manifest["maximum_lookback_seconds"] == 7*86400
+    assert manifest["historical_clock_policy"] == "CURRENT_OFFSET_HYPOTHESIS_NOT_HISTORICALLY_ATTESTED"
+    assert manifest["chunks"][0]["received_at_utc"] == NOW
+    assert not manifest["historical_offsets_verified"]
+    assert not manifest["historical_receipt_times_verified"]
+    assert not manifest["new_order_authorized"]
+    assert mt5.calls[0][1] == old+OFFSET
+    with pytest.raises(ValueError, match="7 days"):
+        run(FakeMT5(), start_utc=NOW-7*86400-1,
+            end_utc=NOW-7*86400+599, extended_history=True)
+    with pytest.raises(ValueError, match="one hour"):
+        run(FakeMT5(), start_utc=old, end_utc=old+3601, extended_history=True)
+    with pytest.raises(ValueError, match="explicit boolean"):
+        run(FakeMT5(), extended_history=1)
+
+
+def test_extended_mode_preserves_permissions_and_freshness():
+    old = NOW-3*86400
+    mt5 = FakeMT5()
+    mt5.account.trade_mode = 2
+    with pytest.raises(ValueError, match="DEMO"):
+        run(mt5, start_utc=old, end_utc=old+600, extended_history=True)
+    mt5.account.trade_mode = 0
+    mt5.terminal.tradeapi_disabled = False
+    with pytest.raises(ValueError, match="Python API"):
+        run(mt5, start_utc=old, end_utc=old+600, extended_history=True)
+    mt5.terminal.tradeapi_disabled = True
+    with pytest.raises(ValueError, match="offset incorrect"):
+        run(mt5, start_utc=old, end_utc=old+600, extended_history=True, offset=0)
+    assert not mt5.calls
+
+
+def test_extended_cli_requires_stopped_collectors_before_mt5(monkeypatch, tmp_path, capsys):
+    from scripts import agent_broker_ticks as ticks
+
+    monkeypatch.setattr("sys.argv", ["ticks", "--server", "TEST-DEMO", "--login", "123",
+                                    "--server-offset-seconds", str(OFFSET),
+                                    "--start-utc", str(NOW-3*86400),
+                                    "--end-utc", str(NOW-3*86400+600),
+                                    "--output-dir", str(tmp_path/"new"), "--extended-history"])
+    with pytest.raises(SystemExit) as exc:
+        ticks.main()
+    assert exc.value.code == 2
+    assert "all collectors have stopped" in capsys.readouterr().err
+    assert not (tmp_path/"new").exists()

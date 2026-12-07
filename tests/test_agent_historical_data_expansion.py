@@ -113,3 +113,22 @@ def test_plan_bounds_and_cli(tmp_path,monkeypatch):
     sha=hist.sha((dest/expand.MANIFEST).read_bytes())
     monkeypatch.setattr("sys.argv",["expand","verify","--directory",str(dest),"--expected-manifest-sha256",sha])
     expand.main()
+
+def test_extended_and_legacy_bundles_preserve_uncovered_windows(tmp_path):
+    from tests.test_agent_broker_ticks import NOW
+
+    old = NOW-3*86400
+    a = bundle(tmp_path, "extended", start_utc=old, end_utc=old+600,
+               extended_history=True)
+    b = bundle(tmp_path, "legacy")
+    raw = scenario.encoded(plan([a, b], old))
+    dest = tmp_path/"expanded"
+    result, pin = expand.create([a, b], raw, dest)
+    assert expand.verify(dest, pin) == result
+    assert len(result["segments"]) == 2
+    assert result["coverage"]["candidate_requested_seconds"] == 1200
+    assert result["coverage"]["uncovered_seconds"] == START-old-600
+    assert result["bundles"][0]["acquisition_manifest_schema"] == 2
+    assert not result["historical_offsets_verified"]
+    assert not result["historical_receipt_times_verified"]
+    assert not result["new_order_authorized"]
