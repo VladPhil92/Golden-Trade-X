@@ -1287,6 +1287,26 @@
       ],
       "limitations": "Historical quote quality only, no verified depth, volume capacity, historical receipt times, true slippage, actual fills or execution authority.",
       "validation": "Six synthetic regression cases cover original fake-MT5 tick export artifacts, diagnostic blocking, grid age and spread, declared costs, artifact integrity, request constraints and exclusive output."
+    },
+    {
+      "id": "execution_optimization",
+      "version": 1,
+      "description": "Matched fixed causal quote admission and bounded wait research, conditional hypothetical cost stress and abstention diagnostics",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_execution_optimization.py"
+      ],
+      "requires": [
+        "liquidity_intelligence"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original retained 13.7 request and tick exports, exact byte digests",
+        "Execution request binding reconstructed 13.7 report digest"
+      ],
+      "limitations": "Scheduled quote opportunities only; no strategy signals, fills, actual costs, delay price impact, net returns, statistical promotion or execution authority.",
+      "validation": "Six synthetic regression cases for causal alternatives, matched costs, gaps, sparse evidence, dense reconstruction, pins and exclusive export."
     }
   ]
 }
