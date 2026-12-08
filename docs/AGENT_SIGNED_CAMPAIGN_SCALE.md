@@ -43,3 +43,20 @@ Runtime can be substantial. Existing causal, byte and work bounds remain
 unchanged; any budget rejection is a finding, not a reason to lower
 criteria. No actual market prices, independent timestamp evidence,
 financial validation, permission changes or trading.
+
+
+## Targeted GitHub Actions verification
+
+The separate Signed Campaign Scale Validation workflow automatically runs
+the four-origin original-evidence rehearsal on relevant PR changes.
+Ordinary CI still performs its existing full mandatory suite; no existing
+test or required gate has been removed. After this workflow is merged to
+main, select Actions → Signed Campaign Scale Validation → Run workflow,
+choose 100 and the reviewed main revision. The full scale run is manual,
+not scheduled or automatically triggered by unrelated changes. The job
+uses the frozen Python dependency lock and least-privilege read-only
+repository permissions, no secrets, and a five-hour timeout. No
+financial or broker activity is involved. Actual timings and report
+digest appear only in a successful test log. A timeout or failure is
+not a passing result. Keep the run URL and exact commit alongside the
+review evidence. The workflow addition itself is not a measured result.
