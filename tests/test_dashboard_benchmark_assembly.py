@@ -100,3 +100,14 @@ def test_cli_incomplete_input_does_not_create_output(tmp_path):
     with pytest.raises(SystemExit) as error:
         main(argv)
     assert error.value.code == 2 and not output.exists()
+
+
+@pytest.mark.parametrize("reformatted", [False, True])
+def test_copied_observations_rejected_even_with_distinct_files(tmp_path, reformatted):
+    metadata, paths = inputs(tmp_path)
+    original = paths[SLOTS[0]].read_text(encoding="utf-8")
+    if reformatted:
+        original = json.dumps(json.loads(original), indent=2, sort_keys=True)
+    paths[SLOTS[1]].write_text(original, encoding="utf-8")
+    with pytest.raises(EvidenceError, match="Identical resource observations"):
+        assemble(metadata, paths)
