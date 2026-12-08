@@ -68,6 +68,10 @@ La [cola de cierre verificable 14.3](GTX_IMPLEMENTATION_STATUS.md#cola-de-cierre
 | 14.3 — aceptación G2 | Registro prospectivo de decisiones y rechazos antes del outcome; reproducción y trazabilidad, veredicto por requisito | G1/G2 evaluados contra evidencia real y controles vigentes; no órdenes |
 | 14.4 — preparación | Inventario de interfaces existentes de riesgo, reserva, caducidad y exposición; casos de carrera, reinicio y kill switch | Diseño offline no modifica límites ni autoridad; integración dependiente solo conforme a sección 5 |
 
+### Requisito de arquitectura multitemporal — solicitud del 8 de diciembre de 2026
+
+Incorporar [el contrato multitemporal propuesto](GTX_MULTI_TIMEFRAME_CONTRACT.md) a 14.1 (adquisición y perfil versionado), 14.2 (cohorte causal) y 14.3 (hipótesis y paridad económica por horizonte). M1, M5, M15, M30, H1, H4 y D1 deben poder generar candidatos independientes y aportar contexto, con disponibilidad temporal explícita. La línea M15 vigente conserva evidencia y criterios; no equivale a aceptación multitemporal. El cierre integral 14.3 debe acreditar este requisito, sin sustituir criterios G1/G2, alterar captura activa ni ampliar el horizonte 15.10. 14.4–14.6 y 14.9/15.3–15.4 heredan identidad, exposición agregada y validación por horizonte. Diseño y tareas aisladas compatibles pueden avanzar mientras se completa la validación M15.
+
 El ensayo manual de 100 orígenes predictivos y la integración económica de 100 orígenes son obligaciones distintas. No se presupone que existan 100 observaciones prospectivas reales ni que el ensayo sintético las sustituya. Si falta evidencia, conservar estado bloqueado y desarrollar únicamente tareas independientes compatibles. No se autoriza DEMO transaccional, capital real, cambio de captura, ni ampliación del horizonte 15.10.
 
 ## 3. Estados y definición de terminado
