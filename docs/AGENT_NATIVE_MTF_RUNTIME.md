@@ -86,3 +86,15 @@ regression instances cover a spawned fake-terminal step, timeout during
 factory startup, failed worker and invalid timeout bounds. Actual blocked
 MT5 IPC behavior and Windows resource measurements remain unverified.
 No active capture, scheduler activation, credentials or trading authority.
+
+
+### Timeout after a retained slot
+
+An additional spawned synthetic regression blocks the next native rate read
+after the previous slot has been retained. It requires confirmed worker
+termination, byte-identical previous evidence, a retained attempt marker
+and stale cooperative lock, no new artifact or receipt, and refusal of
+subsequent reads. The test removes the lock only inside its temporary
+fixture to verify the separate ambiguous-attempt barrier; this is not an
+operator recovery procedure. Real native IPC cancellation, terminal state
+and Windows behavior remain unverified. No automatic retry is authorized.
