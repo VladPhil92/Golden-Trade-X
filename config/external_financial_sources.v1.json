@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "registry_id": "GTX_EXTERNAL_SOURCE_REGISTRY_V1",
+  "sources": [
+    {
+      "id": "FED_MONETARY",
+      "provider": "Federal Reserve",
+      "topic": "MONETARY_POLICY",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "EXISTING_ADAPTER",
+      "endpoint": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+      "format": "RSS_METADATA",
+      "access": "PUBLIC_UNAUTHENTICATED",
+      "proposed_poll_seconds": 300,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": 1000000,
+      "socket_timeout_seconds": 10
+    },
+    {
+      "id": "BLS_CPI",
+      "provider": "Bureau of Labor Statistics",
+      "topic": "INFLATION",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "EXISTING_ADAPTER",
+      "endpoint": "https://www.bls.gov/feed/cpi.rss",
+      "format": "RSS_METADATA",
+      "access": "PUBLIC_UNAUTHENTICATED",
+      "proposed_poll_seconds": 300,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": 1000000,
+      "socket_timeout_seconds": 10
+    },
+    {
+      "id": "BLS_EMPLOYMENT",
+      "provider": "Bureau of Labor Statistics",
+      "topic": "EMPLOYMENT",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "EXISTING_ADAPTER",
+      "endpoint": "https://www.bls.gov/feed/empsit.rss",
+      "format": "RSS_METADATA",
+      "access": "PUBLIC_UNAUTHENTICATED",
+      "proposed_poll_seconds": 300,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": 1000000,
+      "socket_timeout_seconds": 10
+    },
+    {
+      "id": "BEA_GDP",
+      "provider": "Bureau of Economic Analysis",
+      "topic": "GROWTH",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "US_TREASURY_YIELDS",
+      "provider": "US Treasury",
+      "topic": "YIELDS",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "FED_REAL_YIELDS",
+      "provider": "Federal Reserve",
+      "topic": "REAL_YIELDS",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "ECB_MONETARY",
+      "provider": "European Central Bank",
+      "topic": "MONETARY_POLICY",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "US_DOLLAR_INDEX",
+      "provider": "Licensed market data provider to be selected",
+      "topic": "USD_INDEX",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "GLOBAL_LIQUIDITY",
+      "provider": "Official or licensed provider to be selected",
+      "topic": "LIQUIDITY",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "FINANCIAL_NEWS",
+      "provider": "Licensed news provider to be selected",
+      "topic": "NEWS",
+      "instruments": [
+        "GOLD",
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "CRYPTO_REGULATION",
+      "provider": "Regulatory authorities to be selected",
+      "topic": "REGULATION",
+      "instruments": [
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "CRYPTO_NETWORK",
+      "provider": "Verified network data provider to be selected",
+      "topic": "NETWORK_METRICS",
+      "instruments": [
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    },
+    {
+      "id": "CRYPTO_FLOWS",
+      "provider": "Licensed market data provider to be selected",
+      "topic": "CAPITAL_FLOWS",
+      "instruments": [
+        "BTCUSD"
+      ],
+      "status": "REVIEW_REQUIRED",
+      "endpoint": null,
+      "format": null,
+      "access": "UNDETERMINED",
+      "proposed_poll_seconds": null,
+      "quota_per_day": null,
+      "cost_amount": null,
+      "cost_currency": null,
+      "retention_rights": "UNREVIEWED",
+      "provider_availability": "NOT_MEASURED",
+      "max_response_bytes": null,
+      "socket_timeout_seconds": null
+    }
+  ]
+}

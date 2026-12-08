@@ -257,6 +257,111 @@ def calendar_status(document, as_of):
             "current_schedule_verified": False, "new_order_authorized": False}
 
 
+
+# CMI-02.2: descriptive inventory, not a fetch allowlist or authority.
+REGISTRY_ID = "GTX_EXTERNAL_SOURCE_REGISTRY_V1"
+REGISTRY_FIELDS = {
+    "id", "provider", "topic", "instruments", "status", "endpoint", "format",
+    "access", "proposed_poll_seconds", "quota_per_day", "cost_amount",
+    "cost_currency", "retention_rights", "provider_availability",
+    "max_response_bytes", "socket_timeout_seconds",
+}
+REGISTRY_TOPICS = {
+    "MONETARY_POLICY", "INFLATION", "EMPLOYMENT", "GROWTH", "YIELDS",
+    "REAL_YIELDS", "USD_INDEX", "LIQUIDITY", "NEWS", "REGULATION",
+    "NETWORK_METRICS", "CAPITAL_FLOWS",
+}
+REGISTRY_EXISTING = {
+    "FED_MONETARY": "MONETARY_POLICY",
+    "BLS_CPI": "INFLATION",
+    "BLS_EMPLOYMENT": "EMPLOYMENT",
+}
+
+
+def source_registry_report(document):
+    """Validate descriptive source metadata without network access.
+
+    V1 permits only exact legacy endpoints. Candidates have no executable
+    endpoint, cost commitment or access configuration. Unknown remains unknown.
+    """
+    if (not isinstance(document, dict)
+            or set(document) != {"schema", "registry_id", "sources"}
+            or type(document["schema"]) is not int or document["schema"] != 1
+            or document["registry_id"] != REGISTRY_ID):
+        raise ValueError("unsupported external source registry")
+    rows = document["sources"]
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 64:
+        raise ValueError("invalid source inventory size")
+    seen, entries = set(), []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != REGISTRY_FIELDS:
+            raise ValueError("invalid source metadata fields")
+        sid = row["id"]
+        if (not isinstance(sid, str) or not 1 <= len(sid) <= 48
+                or not sid.isascii() or not sid[0].isalpha()
+                or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" for c in sid)
+                or sid in seen):
+            raise ValueError("invalid or duplicate source ID")
+        seen.add(sid)
+        provider = row["provider"]
+        if (not isinstance(provider, str) or not 1 <= len(provider) <= 120
+                or provider != provider.strip()
+                or any(not c.isprintable() for c in provider)):
+            raise ValueError("invalid provider label")
+        topic = row["topic"]
+        instruments = row["instruments"]
+        if (not isinstance(topic, str) or topic not in REGISTRY_TOPICS
+                or not isinstance(instruments, list) or not 1 <= len(instruments) <= 2
+                or any(type(i) is not str or i not in ("GOLD", "BTCUSD") for i in instruments)
+                or len(set(instruments)) != len(instruments)):
+            raise ValueError("invalid topic or instrument profile")
+        if (row["quota_per_day"] is not None or row["cost_amount"] is not None
+                or row["cost_currency"] is not None
+                or row["retention_rights"] != "UNREVIEWED"
+                or row["provider_availability"] != "NOT_MEASURED"):
+            raise ValueError("unsupported quota, cost, rights or availability claim")
+        existing = sid in SOURCES
+        if existing:
+            expected = {
+                "status": "EXISTING_ADAPTER", "endpoint": SOURCES[sid][0],
+                "format": "RSS_METADATA", "access": "PUBLIC_UNAUTHENTICATED",
+                "proposed_poll_seconds": 300, "max_response_bytes": MAX_BYTES,
+                "socket_timeout_seconds": 10,
+            }
+            if topic != REGISTRY_EXISTING[sid] or set(instruments) != {"GOLD", "BTCUSD"}:
+                raise ValueError("legacy source identity mismatch")
+        else:
+            expected = {
+                "status": "REVIEW_REQUIRED", "endpoint": None, "format": None,
+                "access": "UNDETERMINED", "proposed_poll_seconds": None,
+                "max_response_bytes": None, "socket_timeout_seconds": None,
+            }
+        for key, value in expected.items():
+            if type(row[key]) is not type(value) or row[key] != value:
+                raise ValueError("source policy mismatch: " + sid + "/" + key)
+        entries.append(dict(row, existing_adapter_match=existing,
+                            automated_activation_authorized=False,
+                            live_availability_verified=False))
+    if not set(SOURCES).issubset(seen):
+        raise ValueError("legacy source inventory incomplete")
+    entries.sort(key=lambda r: r["id"])
+    return {
+        "schema": 1, "registry_id": REGISTRY_ID,
+        "source_count": len(entries),
+        "existing_adapter_count": len(SOURCES),
+        "review_required_count": len(entries) - len(SOURCES),
+        "sources": entries,
+        "instrument_inventory": {
+            instrument: [r["id"] for r in entries if instrument in r["instruments"]]
+            for instrument in ("GOLD", "BTCUSD")
+        },
+        "network_requests_performed": False,
+        "provider_quota_verified": False, "retention_rights_verified": False,
+        "paid_resource_authorized": False, "new_order_authorized": False,
+        "training_authorized": False, "automatic_schedule_authorized": False,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -269,6 +374,9 @@ def main():
         sub.add_argument("--output", required=True, type=Path)
         if name == "enrich":
             sub.add_argument("--market-bundle", required=True, type=Path)
+    registry = commands.add_parser("source-registry")
+    registry.add_argument("--registry", required=True, type=Path)
+    registry.add_argument("--output", required=True, type=Path)
     calendar = commands.add_parser("calendar-status")
     calendar.add_argument("--contract", required=True, type=Path)
     calendar.add_argument("--as-of", required=True, type=int)
@@ -277,6 +385,13 @@ def main():
     try:
         if args.command == "capture":
             result = capture_snapshot(args.output_dir)
+        elif args.command == "source-registry":
+            raw = read_bounded(args.registry)
+            result = source_registry_report(strict_json(raw.decode("utf-8")))
+            result["registry_sha256"] = digest(raw)
+            save_json(args.output, result)
+            print(json.dumps(result, indent=2))
+            return
         elif args.command == "calendar-status":
             result = calendar_status(strict_json(read_bounded(args.contract).decode("utf-8")), args.as_of)
             save_json(args.output, result)
