@@ -229,3 +229,117 @@ def test_active_campaign_gap_cannot_reopen_after_clock_rollback(tmp_path):
         step(root, raw, sha, pr, cr, mt5)
     assert not list(root.glob("slot-002.*"))
     assert len(mt5.calls) == 14
+
+def _synthetic_worker_factory():
+    mt5, _, _, _ = terminal_setup()
+    mt5.now = mt5.now//60*60+10
+    return mt5
+
+
+def _blocked_worker_factory():
+    import time
+    time.sleep(120)
+    raise AssertionError("worker should have been stopped")
+
+
+def _failing_worker_factory():
+    raise ValueError("synthetic initialization failure")
+
+
+def supervise(root, raw, sha, pr, cr, start, factory, timeout=15):
+    from functools import partial
+    return runtime.supervise_step(
+        root, raw, sha, pr, cr, factory, expected_server="synthetic",
+        expected_login=123, clock_reference="BTCUSD",
+        timeout_seconds=timeout, clock=partial(int, start))
+
+
+def test_spawn_worker_retains_slot_but_requires_review(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _synthetic_worker_factory)
+    assert result["status"] == "WORKER_EXITED_REVIEW_REQUIRED"
+    assert result["worker_exit_code"] == 0
+    assert result["worker_termination_confirmed"] and result["runtime_recovery_required"]
+    assert not result["new_order_authorized"] and not result["acquisition_authorized"]
+    assert not mt5.calls
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    entries, total = runtime.recover(root, plan, sha, start)
+    assert len(entries) == 1 and entries[0][0] == 1 and total > 0
+
+
+def test_spawn_timeout_stops_python_worker_without_retry(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _blocked_worker_factory, timeout=1)
+    assert result["status"] == "WORKER_TIMEOUT_REVIEW_REQUIRED"
+    assert result["worker_termination_confirmed"] and result["runtime_recovery_required"]
+    assert not result["new_order_authorized"]
+    assert sorted(p.name for p in root.iterdir()) == ["clock.json", "manifest.json"]
+
+
+def test_spawn_worker_failure_is_not_success(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _failing_worker_factory)
+    assert result["status"] == "WORKER_FAILED_REVIEW_REQUIRED"
+    assert result["worker_exit_code"] != 0
+    assert result["runtime_recovery_required"] and not result["new_order_authorized"]
+
+
+@pytest.mark.parametrize("timeout", [0, 61, True, 1.5])
+def test_worker_timeout_bounds_before_spawn(tmp_path, timeout):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    with pytest.raises(ValueError):
+        supervise(root, raw, sha, pr, cr, start, _synthetic_worker_factory, timeout)
+    assert sorted(p.name for p in root.iterdir()) == ["clock.json", "manifest.json"]
+
+
+def _blocked_native_read(*_args):
+    import time
+
+    time.sleep(120)
+    raise AssertionError("blocked native read should never return")
+
+
+def _blocked_native_worker_factory():
+    mt5 = _synthetic_worker_factory()
+    mt5.now += campaign.CADENCE
+    mt5.copy_rates_from_pos = _blocked_native_read
+    return mt5
+
+
+def test_spawn_timeout_during_native_read_preserves_prior_slot(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    assert step(root, raw, sha, pr, cr, mt5)["status"] == "SLOT_RETAINED"
+    prior = {p.name: p.read_bytes() for p in root.glob("slot-001.*")}
+    assert len(prior) == 3
+
+    # Allow spawn initialization, then stop the worker inside a fake rate read.
+    mt5.now = start+campaign.CADENCE
+    result = supervise(root, raw, sha, pr, cr, mt5.now,
+                       _blocked_native_worker_factory, timeout=15)
+    assert result["status"] == "WORKER_TIMEOUT_REVIEW_REQUIRED"
+    assert result["worker_termination_confirmed"] is True
+    assert result["runtime_recovery_required"] is True
+    assert result["training_authorized"] is result["acquisition_authorized"] is result["new_order_authorized"] is False
+
+    assert {p.name: p.read_bytes() for p in root.glob("slot-001.*")} == prior
+    assert (root/".runtime.lock").is_file()
+    attempt = root/"slot-002.attempt.json"
+    assert runtime.load(attempt) == {"schema": 1, "plan_sha256": sha,
+                                    "slot": 2, "attempted_at_utc": mt5.now}
+    assert not (root/"slot-002.artifact.json").exists()
+    assert not (root/"slot-002.receipt.json").exists()
+
+    # No automatic stale-lock removal or second broker read.
+    with pytest.raises(FileExistsError):
+        step(root, raw, sha, pr, cr, mt5)
+    assert len(mt5.calls) == 7
+    assert {p.name: p.read_bytes() for p in root.glob("slot-001.*")} == prior
+
+    # Even after an explicit test-only lock removal, the ambiguous attempt
+    # remains a separate recovery barrier. Do not perform this on real data.
+    (root/".runtime.lock").unlink()
+    with pytest.raises(ValueError, match="ambiguous interrupted slot"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert len(mt5.calls) == 7
+    assert attempt.is_file()
