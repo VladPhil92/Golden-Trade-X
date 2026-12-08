@@ -54,6 +54,22 @@ GTX D1 ([#206](https://github.com/VladPhil92/Golden-Trade-X/pull/206)) es un apo
 
 Las líneas anteriores de la sección 2 y el corte v2 son históricas; no son el estado actual de los PR. #208–211 ya están integrados. La secuencia de trabajo actual es consolidar 14.3, ejecutar/validar el ensayo de 100 decisiones, evaluar capacidad medida y paridad económica prospectiva, cerrar brechas de evidencia e integrar 14.4 solo conforme a dependencias. Ver [estado verificable](GTX_IMPLEMENTATION_STATUS.md). Se conservan todos los criterios de aceptación, G1–G5 y horizonte 15.10.
 
+### Ruta crítica actualizada — corte dad60a8 (7 de diciembre de 2026)
+
+La [cola de cierre verificable 14.3](GTX_IMPLEMENTATION_STATUS.md#cola-de-cierre-143-vigente-para-este-corte) sustituye la cola histórica 3934219, no los criterios del Plan Maestro. #233 y #235–241 integrados; #242 y #243 abiertos al corte. La ingeniería debe concluir sus revisiones y compatibilidad antes de contar sus capacidades como integradas.
+
+**Paquetes de cierre, sin nueva numeración de fases:**
+
+| Paquete | Resultado exigible | Condición para avanzar |
+|---|---|---|
+| 14.3 — integridad | Calendario firmado, identidad V2, linaje, fronteras de replay y reconciliación adversarial coherentes | Revisiones independientes y checks del head exacto; regresiones de integración; sin falsos PASS |
+| 14.3 — capacidad | Ejecución sintética 100, resultado reproducible, recursos observados y artefacto retenido verificable | Mismo contrato y límites; un ensayo de cuatro no sustituye al de 100 |
+| 14.3 — paridad económica | Comparación económica V2 sobre mismo universo, política y costes; cobertura y nulos explícitos; baseline EA oficial separado y contrastado | Preregistro, evidencia original, ausencia de fuga temporal y revisión independiente; un PASS sintético no demuestra rentabilidad |
+| 14.3 — aceptación G2 | Registro prospectivo de decisiones y rechazos antes del outcome; reproducción y trazabilidad, veredicto por requisito | G1/G2 evaluados contra evidencia real y controles vigentes; no órdenes |
+| 14.4 — preparación | Inventario de interfaces existentes de riesgo, reserva, caducidad y exposición; casos de carrera, reinicio y kill switch | Diseño offline no modifica límites ni autoridad; integración dependiente solo conforme a sección 5 |
+
+El ensayo manual de 100 orígenes predictivos y la integración económica de 100 orígenes son obligaciones distintas. No se presupone que existan 100 observaciones prospectivas reales ni que el ensayo sintético las sustituya. Si falta evidencia, conservar estado bloqueado y desarrollar únicamente tareas independientes compatibles. No se autoriza DEMO transaccional, capital real, cambio de captura, ni ampliación del horizonte 15.10.
+
 ## 3. Estados y definición de terminado
 
 Cada fase mantiene dos dimensiones independientes: implementación y validación. No se deduce una de la otra.
