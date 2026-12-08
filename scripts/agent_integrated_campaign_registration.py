@@ -48,6 +48,40 @@ def request(raw, expected):
     return obj
 
 
+def window_feasibility(req):
+    """Necessary time geometry only, not a guarantee of sample sufficiency."""
+    start, end = req["window_start_utc"], req["window_end_utc"]
+    horizon = scenario.HORIZON_BARS * scenario.PERIOD
+    # The horizon begins at the next strict quarter-hour boundary.
+    latest = ((end-horizon)//scenario.PERIOD)*scenario.PERIOD-1
+    span = max(0, latest-start)
+    return {"window_seconds": end-start, "latest_possible_decision_utc": latest,
+            "maximum_possible_decision_span_seconds": span,
+            "required_decision_span_seconds": prob.MIN_SPAN,
+            "minimum_span_feasible": latest >= start+prob.MIN_SPAN,
+            "sample_sufficiency_guaranteed": False}
+
+
+def preflight_window(raw, expected):
+    """Evaluate a digest-bound proposal without reading market evidence."""
+    req = request(raw, expected)
+    geometry = window_feasibility(req)
+    earliest_end = ((req["window_start_utc"]+prob.MIN_SPAN)//scenario.PERIOD+1)*scenario.PERIOD
+    earliest_end += scenario.HORIZON_BARS*scenario.PERIOD
+    feasible = geometry["minimum_span_feasible"]
+    result = {"schema": 1, "model": "GTX_CAMPAIGN_WINDOW_PREFLIGHT_V1",
+              "request_sha256": expected,
+              "status": "WINDOW_GEOMETRY_FEASIBLE" if feasible else "WINDOW_GEOMETRY_BLOCKED",
+              "window_feasibility": geometry,
+              "earliest_feasible_window_end_utc": earliest_end,
+              "additional_window_seconds_required": max(0, earliest_end-req["window_end_utc"]),
+              "minimum_test_observations": prob.MIN_TEST,
+              "minimum_test_per_class": prob.MIN_TEST_CLASS,
+              "campaign_start_authorized": False, **forward.authority()}
+    result["report_sha256"] = scenario.sha(result)
+    return result
+
+
 def registration(directories, raw, expected):
     req = request(raw, expected)
     cutoff = req["training_cutoff_utc"]
@@ -247,8 +281,8 @@ def verify_commitment(training_dirs, campaign_raw, campaign_sha, registration_ra
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("register", "verify-registration", "prepare-commitment", "verify-commitment"))
-    parser.add_argument("--training-bundle", type=Path, action="append", required=True)
+    parser.add_argument("action", choices=("check-window", "register", "verify-registration", "prepare-commitment", "verify-commitment"))
+    parser.add_argument("--training-bundle", type=Path, action="append")
     parser.add_argument("--decision-bundle", type=Path, action="append")
     parser.add_argument("--expected-campaign-sha256", required=True)
     parser.add_argument("--expected-decision-sha256")
@@ -258,11 +292,13 @@ def main():
                  "decision", "envelope", "envelope-receipts"):
         parser.add_argument("--"+name, type=Path)
     args = parser.parse_args()
+    if args.action != "check-window" and not args.training_bundle:
+        parser.error("--training-bundle is required for this action")
     try:
         optional = [args.registration, args.trust_policy, args.registration_receipts, args.decision_request,
                     args.decision, args.envelope, args.envelope_receipts]
         output = publication.output_path(
-            args.output, [*args.training_bundle, *(args.decision_bundle or []),
+            args.output, [*(args.training_bundle or []), *(args.decision_bundle or []),
                           args.campaign, *(p for p in optional if p is not None)])
         raw = preserve.read(args.campaign, causal.MAX_REQUEST)
         common = [args.training_bundle, raw, args.expected_campaign_sha256]
@@ -270,7 +306,13 @@ def main():
             if path is None:
                 raise ValueError("required action input missing")
             return preserve.read(path, limit)
-        if args.action == "register":
+        if args.action == "check-window":
+            result = preflight_window(raw, args.expected_campaign_sha256)
+        elif args.action == "register":
+            screen = preflight_window(raw, args.expected_campaign_sha256)
+            if not screen["window_feasibility"]["minimum_span_feasible"]:
+                raise ValueError("campaign window cannot meet minimum sample span; "
+                                 "run check-window for the earliest feasible end")
             result = registration(*common)
         else:
             common.extend([read_required(args.registration, MAX_OUTPUT),
@@ -289,7 +331,12 @@ def main():
                     result = verify_commitment(*common, read_required(args.envelope, MAX_OUTPUT),
                                                read_required(args.envelope_receipts, attest.MAX_RECEIPTS))
         publication.publish_bytes(output, preserve.encoded(result), MAX_OUTPUT)
-        print(json.dumps({"model": result["model"], "new_order_authorized": False}))
+        if args.action == "check-window":
+            print(json.dumps(result))
+            if result["status"] == "WINDOW_GEOMETRY_BLOCKED":
+                raise SystemExit(2)
+        else:
+            print(json.dumps({"model": result["model"], "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
         parser.exit(2, "Integrated campaign rejected: "+str(exc)+"\n")
 
