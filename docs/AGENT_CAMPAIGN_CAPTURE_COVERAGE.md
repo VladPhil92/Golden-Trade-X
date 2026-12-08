@@ -1,0 +1,39 @@
+# GTX 14.3 — Declared capture schedule coverage (audit A5)
+
+Separate bounded offline screen after #222; independent of #224.
+Retain exact campaign request bytes and a separate signed schedule:
+schema 1, campaign_request_sha256, account_binding (existing durable
+session SHA-256 identity), and sessions (ordered start_at_utc, slots).
+Each session is 1–96 slots on M15 boundaries +10 seconds; the whole
+120-second grace interval must fit in the frozen campaign. No overlap,
+maximum 90 sessions. This does not launch a session or access an account.
+Use the existing pinned witness policy and GENERIC_ARTIFACT signatures
+on the exact schedule bytes. Claimed receipt quorum must fall between
+training cutoff and strictly before window start. This is not trusted
+timestamp certification or verified registration of the model.
+
+The separately pinned evaluation index is schema 1, schedule_sha256,
+sessions (sorted start_at_utc and preservation_manifest_sha256).
+Missing sessions are allowed and stay in the denominator. Each indexed
+ordinary bundle is copied privately, verified against its retained
+manifest and checked using the existing durable session state machine.
+The source, account binding, slot count and start must match the
+schedule. The cutoff is the campaign window end; later slot records
+are not backfilled. Keep successful archives, misses, exhausted IPC,
+blocked sessions, absent and post-window records distinct. An absent
+record does not establish a failed capture attempt. Report the planned
+capture fraction and unscheduled aligned intervals separately.
+Budget: 90 sessions, 256 MiB cumulative original evidence, 8 MiB report.
+A complete declared-schedule screen never proves complete market
+capture or all campaign origins. No integration with economic/predictive
+acceptance gates in this task.
+
+    python -m scripts.agent_campaign_capture_coverage --bundle-root retained-bundles --campaign campaign.json --expected-campaign-sha256 PIN --schedule schedule.json --expected-schedule-sha256 PIN --trust-policy policy.json --schedule-receipts receipts.json --index index.json --expected-index-sha256 PIN --output coverage.json
+
+Bundle directories are named by exact manifest digest, as in campaign
+reconciliation. Output uses the existing exclusive atomic publisher.
+Five synthetic tests exercise actual preserved durable journal records,
+read-only reproducibility, missing sessions, missed/blocked slots, late
+records, account mismatch, pinned index, overlaps and claimed signature
+timing. No genuine market data, account access or independent time
+attestation. The 100-origin benchmark remains a separate acceptance gap.

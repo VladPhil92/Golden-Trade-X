@@ -1452,6 +1452,30 @@
       "validation": "Nine synthetic regression cases exercise real fit and quote replay, unknown paths, preserved evidence, provenance/window/work boundaries, full-path frozen model parity and retrospective signal-close consistency."
     },
     {
+      "id": "campaign_capture_coverage",
+      "version": 1,
+      "description": "Offline signed declared capture schedule and preserved durable session slot coverage screen",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_campaign_capture_coverage.py"
+      ],
+      "requires": [
+        "integrated_campaign_registration",
+        "integrated_campaign_reconciliation",
+        "capture_evidence_preservation"
+      ],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Pinned campaign request, signed declared capture schedule and trust policy",
+        "Pinned session evidence index and original preserved durable session bundles"
+      ],
+      "limitations": "Declared schedule coverage only; no model registration certification, independent timestamps, complete market coverage, financial assessment or trading.",
+      "validation": "Five synthetic tests use original durable journals and signed schedules for capture, absence, late records, identity, overlap, and digest/timing guards."
+    },
+    {
       "id": "integrated_campaign_registration",
       "version": 1,
       "description": "Offline frozen 14.3 campaign registration and signed decision-envelope binding to the same model, policy and window",
