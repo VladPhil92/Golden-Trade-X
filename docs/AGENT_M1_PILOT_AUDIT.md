@@ -27,3 +27,12 @@ The existing M15 benchmark and capture remain unchanged. Synthetic tests
 cover registry, incomplete/complete cases, chronology, price geometry,
 mixed source, duplicate and size/count constraints. Windows/MT5 evidence
 remains pending. No change to G1–G5 or horizon 15.10.
+
+## Canonical registry consolidation
+
+The pilot profile is now a compatibility view of the already integrated
+agent_timeframe_registry.py; no duplicate period constants. Its existing
+report profile identifier remains unchanged. Both pilot modules are listed
+under the existing operator-only capture capability, without a new runtime
+or planning permission. Regression checks compare the complete registry
+and institutional inventory. This is an offline CSV screen only.

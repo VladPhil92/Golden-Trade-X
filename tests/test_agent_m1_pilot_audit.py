@@ -72,3 +72,18 @@ def test_duplicate_and_mixed_server():
 def test_limit():
     with pytest.raises(ValueError):
         audit(raw([row(i) for i in range(301)]), ("GOLD",))
+
+def test_pilot_uses_canonical_registry_and_is_operator_only():
+    from pathlib import Path
+    from scripts import agent_timeframe_registry as registry
+    from scripts import agent_capability_contracts as contracts
+
+    assert dict(FRAME_SECONDS) == {k: v.nominal_seconds for k, v in registry.FRAMES.items()}
+    assert LEGACY_FRAMES == registry.PROFILES["LEGACY_THREE_FRAME"]
+    root = Path(registry.__file__).resolve().parents[1] / "config" / "intelligence"
+    caps = contracts.registry((root / "capabilities.json").read_bytes())
+    allowed = contracts.permissions((root / "permissions.json").read_bytes(), caps)
+    for module in ("scripts/agent_m1_pilot_audit.py", "scripts/agent_mtf_profile.py"):
+        assert [k for k, v in caps.items() if module in v["modules"]] == ["capture"]
+    assert caps["capture"]["mode"] == "operator_only"
+    assert "capture" not in allowed
