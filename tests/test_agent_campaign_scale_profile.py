@@ -59,3 +59,83 @@ def test_profile_observes_transient_scratch(tmp_path):
 def test_invalid_interval_rejected_before_launch(tmp_path):
     with pytest.raises(ValueError, match="sampling interval"):
         profiler.profile([], tmp_path, {}, interval=0)
+
+def test_retain_exact_bounded_evidence(tmp_path):
+    import hashlib
+    import json
+
+    junit = tmp_path/"input.xml"
+    raw = b"<testsuites><testsuite tests='2'/></testsuites>"
+    junit.write_bytes(raw)
+    destination = tmp_path/"evidence"
+    profile = {"child_exit_code": 0, "synthetic_origins": 4}
+    assert profiler.retain_evidence(destination, profile, junit) is None
+    record = json.loads((destination/"resource-profile.json").read_bytes())
+    assert (destination/"pytest.xml").read_bytes() == raw
+    assert record["junit_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert record["junit_bytes"] == len(raw)
+    assert record["resource_profile"] == profile
+    assert not record["acceptance_certified"] and not record["new_order_authorized"]
+    with pytest.raises(FileExistsError):
+        profiler.retain_evidence(destination, profile, junit)
+    assert (destination/"pytest.xml").read_bytes() == raw
+    assert sorted(p.name for p in destination.iterdir()) == ["pytest.xml", "resource-profile.json"]
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("missing", "JUNIT_MISSING_OR_NOT_ORDINARY"),
+    ("empty", "JUNIT_SIZE_OUTSIDE_BUDGET"),
+    ("oversized", "JUNIT_SIZE_OUTSIDE_BUDGET"),
+    ("link", "JUNIT_MISSING_OR_NOT_ORDINARY"),
+])
+def test_incomplete_evidence_never_publishes_unbounded_xml(tmp_path, monkeypatch, kind, expected):
+    import json
+
+    monkeypatch.setattr(profiler, "MAX_JUNIT_BYTES", 8)
+    source = tmp_path/"input.xml"
+    if kind == "empty":
+        source.write_bytes(b"")
+    elif kind == "oversized":
+        source.write_bytes(b"x"*9)
+    elif kind == "link":
+        target = tmp_path/"target"
+        target.write_bytes(b"abc")
+        source.symlink_to(target)
+    destination = tmp_path/"evidence"
+    assert profiler.retain_evidence(destination, {"child_exit_code": 1}, source) == expected
+    record = json.loads((destination/"resource-profile.json").read_bytes())
+    assert record["evidence_issue"] == expected
+    assert record["junit_sha256"] is None and not (destination/"pytest.xml").exists()
+
+
+@pytest.mark.parametrize("child_code,xml,expected", [(0, True, None), (7, True, 7),
+                                                     (0, False, "scale evidence incomplete")])
+def test_main_retains_evidence_without_masking_child_result(tmp_path, monkeypatch, child_code, xml, expected):
+    import json
+    from pathlib import Path
+
+    destination = tmp_path/"evidence"
+    monkeypatch.setenv("GTX_SIGNED_CAMPAIGN_SCALE", "4")
+    monkeypatch.setenv("GTX_SCALE_EVIDENCE_DIR", str(destination))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+
+    def fake_profile(command, root, env):
+        path = Path(command[command.index("--junitxml")+1])
+        assert path.parent == root
+        if xml:
+            path.write_bytes(b"<testsuites/>")
+        return {"child_exit_code": child_code, "sampling_errors": 0}
+
+    monkeypatch.setattr(profiler, "profile", fake_profile)
+    if expected is None:
+        profiler.main()
+    else:
+        with pytest.raises(SystemExit) as exc:
+            profiler.main()
+        if isinstance(expected, int):
+            assert exc.value.code == expected
+        else:
+            assert expected in exc.value.code
+    record = json.loads((destination/"resource-profile.json").read_bytes())
+    assert record["resource_profile"]["child_exit_code"] == child_code
+    assert (destination/"pytest.xml").exists() is xml

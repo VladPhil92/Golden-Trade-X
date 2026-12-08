@@ -4,6 +4,7 @@ Scratch usage is sampled, not an exact peak. RSS is not aggregate process-tree R
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from scripts import agent_report_publication as publication
+
+MAX_JUNIT_BYTES = 1024**2
+MAX_PROFILE_BYTES = 32768
 
 
 def scratch_sample(root):
@@ -97,6 +103,38 @@ def profile(command, root, env, interval=1.0):
             "scratch_peak_exact": False, "rss_is_aggregate_process_tree": False}
 
 
+def retain_evidence(destination, result, junit_path):
+    """Retain only bounded synthetic test evidence; no fixtures or journals."""
+    destination = Path(destination).absolute()
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("scale evidence directory already exists")
+    destination.mkdir()
+    junit_path = Path(junit_path)
+    raw = None
+    issue = None
+    if junit_path.is_symlink() or not junit_path.is_file():
+        issue = "JUNIT_MISSING_OR_NOT_ORDINARY"
+    else:
+        with junit_path.open("rb") as stream:
+            raw = stream.read(MAX_JUNIT_BYTES+1)
+        if not 0 < len(raw) <= MAX_JUNIT_BYTES:
+            issue = "JUNIT_SIZE_OUTSIDE_BUDGET"
+            raw = None
+    if raw is not None:
+        publication.publish_bytes(destination/"pytest.xml", raw, MAX_JUNIT_BYTES)
+    record = {"schema": 1, "model": "GTX_SYNTHETIC_SCALE_EVIDENCE_V1",
+              "resource_profile": result,
+              "junit_sha256": hashlib.sha256(raw).hexdigest() if raw is not None else None,
+              "junit_bytes": len(raw) if raw is not None else None,
+              "evidence_issue": issue,
+              "synthetic_only": True, "acceptance_certified": False,
+              "new_order_authorized": False}
+    publication.publish_bytes(destination/"resource-profile.json",
+                              json.dumps(record, sort_keys=True, allow_nan=False).encode("utf-8"),
+                              MAX_PROFILE_BYTES)
+    return issue
+
+
 def main():
     scale = os.environ.get("GTX_SIGNED_CAMPAIGN_SCALE")
     if scale not in ("4", "100"):
@@ -109,6 +147,10 @@ def main():
         env = dict(os.environ, TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch))
         command = [sys.executable, "-m", "pytest", "tests/test_agent_integrated_campaign_scale.py",
                    "-v", "-s", "--tb=short", "--basetemp", str(root/"pytest")]
+        evidence_dir = os.environ.get("GTX_SCALE_EVIDENCE_DIR")
+        junit_path = root/"pytest.xml"
+        if evidence_dir:
+            command += ["--junitxml", str(junit_path)]
         result = profile(command, root, env)
         result.update(schema=1, model="GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1",
                       synthetic_origins=int(scale), synthetic_only=True,
@@ -117,11 +159,14 @@ def main():
                       github_run_attempt=os.environ.get("GITHUB_RUN_ATTEMPT"),
                       new_order_authorized=False)
         print("GTX_SCALE_RESOURCE_PROFILE "+json.dumps(result, sort_keys=True), flush=True)
+        evidence_issue = retain_evidence(evidence_dir, result, junit_path) if evidence_dir else None
     code = result["child_exit_code"]
     if code:
         raise SystemExit(code if code > 0 else 128-code)
     if result["sampling_errors"]:
         raise SystemExit("scratch resource observation reported I/O errors")
+    if evidence_issue:
+        raise SystemExit("scale evidence incomplete: "+evidence_issue)
 
 
 if __name__ == "__main__":
