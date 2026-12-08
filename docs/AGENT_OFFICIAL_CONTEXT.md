@@ -29,3 +29,7 @@ Calendar status checks the approved contract's declared coverage, not schedule a
 ## Next gates
 
 Verify actual provider responses from the operator environment, add release-specific numerical parsing with vintage and revision provenance, obtain a current future calendar via official sources, add source freshness and cross-source conflict monitoring, and integrate a separately versioned context observation into the memory pipeline. Then use causally aligned features for frozen out-of-sample calibration. No trading permission, model training or automatic promotion is implemented.
+
+## CMI-02.1 — Separate bounded foreground campaign
+
+See [scheduled official publication capture pilot](AGENT_OFFICIAL_CONTEXT_CAMPAIGN.md). The original one-shot adapter remains unchanged. No automatic service or operational permission is introduced.
