@@ -142,6 +142,31 @@ def test_original_evidence_blocked_campaign_preserves_unknown_returns(evidence, 
             if k not in ("observed_boundary_inventory", "report_sha256")} == {
                 k: v for k, v in result.items() if k != "report_sha256"}
     assert signed_econ.report(*args, include_boundary_inventory=True) == with_inventory
+    assert inv["matched_groups"] == 1
+    assert inv["missing_groups"] == inv["unused_groups"] == 0
+    assert inv["matched"][0]["origin_event_sha256"] == obj["origin_event_sha256"]
+
+    # A valid but shifted scan must remain unused rather than replacing
+    # the reconstructed observed origin. Keep the signed cost policy fixed.
+    alternate = replay_fixtures.inputs(start, start+7*86400, inv["matched"][0]["boundary_utc"]+900)
+    alternate_req = replay_fixtures.request([], start, start+7*86400, alternate,
+                                            training_cutoff_utc=cutoff,
+                                            preservation_manifest_sha256=sorted(pins))
+    alternate_raw = preserve.encoded(alternate_req)
+    shifted = signed_econ.report(*args[:-3], alternate_raw, preserve.digest(alternate_raw),
+                                alternate, include_boundary_inventory=True)
+    shifted_diagnostic = shifted["observed_boundary_inventory"]
+    boundary = shifted_diagnostic["inventory"]
+    assert boundary["eligible_origins"] == 1
+    assert boundary["retained_replay_groups"] == 1
+    assert boundary["matched_groups"] == 0
+    assert boundary["missing_groups"] == boundary["unused_groups"] == 1
+    assert boundary["missing"][0]["origin_event_sha256"] == obj["origin_event_sha256"]
+    assert boundary["missing"][0]["boundary_utc"] == inv["matched"][0]["boundary_utc"]
+    assert boundary["unused"][0]["boundary_utc"] == inv["matched"][0]["boundary_utc"]+900
+    assert shifted_diagnostic["economic_scoring_blocked"] is True
+    assert shifted["ledger"] == result["ledger"] and shifted["comparison"] is None
+    assert not shifted["new_order_authorized"]
     _, late = reg.sign(keys, declared, [start-1, start])
     changed = copy.copy(args)
     changed[12] = late
