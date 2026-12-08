@@ -219,3 +219,96 @@ def test_nested_junit_cases_rejected_even_with_repinned_xml(wrapper):
     raw_xml = ET.tostring(root, encoding="utf-8")
     with pytest.raises(ValueError, match="JUnit test identities"):
         screen(packed(record(4, raw_xml), raw_xml))
+
+
+def economic_claims(scale):
+    blocked = "ECONOMIC_CAMPAIGN_REVIEW_REQUIRED"
+    return {"schema": 1, "model": "GTX_SYNTHETIC_ECONOMIC_SCALE_RECONCILIATION_V1",
+            "synthetic_origins": scale,
+            "economic_status": "SIGNED_OBSERVED_ECONOMIC_SCREEN_SCORED" if scale == 100 else blocked,
+            "economic_report_sha256": "a"*64, "missing_quote_report_sha256": "b"*64,
+            "observed_eligible_origins": scale, "signed_commitments": scale,
+            "matched_quote_groups": scale, "missing_case_observed_origins": scale,
+            "missing_case_matched_quote_groups": scale-1, "missing_quote_groups": 1,
+            "missing_case_status": blocked, "missing_case_aggregate_suppressed": True,
+            "same_cost_policy": True, "synthetic_only": True, "acceptance_certified": False,
+            "new_order_authorized": False}
+
+
+def economic_xml(claims, *, misplaced=False, duplicate=False, cross_mode=False):
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(XML)
+    cases = root.findall(".//testcase")
+    for case, name in zip(cases, ("test_multiple_quote_groups_share_exact_policy",
+                                  v.ECONOMIC_CASE), strict=True):
+        case.set("classname", v.ECONOMIC_CLASSNAME)
+        case.set("name", name)
+    if claims is not None:
+        props = ET.SubElement(cases[0 if misplaced else 1], "properties")
+        value = claims if isinstance(claims, str) else json.dumps(claims)
+        ET.SubElement(props, "property", name=v.ECONOMIC_PROPERTY, value=value)
+        if duplicate:
+            ET.SubElement(props, "property", name=v.ECONOMIC_PROPERTY, value=value)
+        if cross_mode:
+            ET.SubElement(props, "property", name=v.RECONCILIATION_PROPERTY, value="{}")
+    return ET.tostring(root, encoding="utf-8")
+
+
+def economic_archive(scale, xml):
+    obj = record(scale, xml)
+    obj["resource_profile"]["model"] = v.ECONOMIC_PROFILE
+    return packed(obj, xml)
+
+
+def economic_screen(scale, xml):
+    raw = economic_archive(scale, xml)
+    return v.screen(raw, v.digest(raw), CHECKOUT, "123", "1", scale, economic=True)
+
+
+@pytest.mark.parametrize("scale", [4, 100])
+def test_economic_evidence_mode_is_separate_and_never_authorizes(scale):
+    xml = economic_xml(economic_claims(scale))
+    result = economic_screen(scale, xml)
+    assert result["model"] == "GTX_ECONOMIC_SCALE_EVIDENCE_SCREEN_V1"
+    assert result["status"] == ("RETAINED_ECONOMIC_100_MODE_SCREEN_PASS" if scale == 100
+                                else "ECONOMIC_REHEARSAL_4_MODE_SCREEN_PASS")
+    assert result["retained_reconciliation_summary"] == economic_claims(scale)
+    assert not result["acceptance_certified"] and not result["new_order_authorized"]
+    assert not result["ci_origin_authenticated"]
+    with pytest.raises(ValueError, match="profile identity mismatch"):
+        screen(economic_archive(scale, xml), scale)
+    raw = packed(record(scale, XML))
+    with pytest.raises(ValueError, match="profile identity mismatch"):
+        v.screen(raw, v.digest(raw), CHECKOUT, "123", "1", scale, economic=True)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("synthetic_origins", 100), ("signed_commitments", True), ("matched_quote_groups", 3),
+    ("missing_case_observed_origins", 3), ("missing_case_matched_quote_groups", 4),
+    ("missing_quote_groups", 0), ("same_cost_policy", False),
+    ("missing_case_aggregate_suppressed", False), ("acceptance_certified", True),
+    ("new_order_authorized", True), ("economic_status", "SIGNED_OBSERVED_ECONOMIC_SCREEN_SCORED"),
+    ("missing_case_status", "SIGNED_OBSERVED_ECONOMIC_SCREEN_SCORED"),
+    ("economic_report_sha256", "0"*64), ("missing_quote_report_sha256", "a"*64),
+    ("profitability_verified", True),
+])
+def test_repinned_economic_claims_rejected(field, value):
+    claims = dict(economic_claims(4), **{field: value})
+    with pytest.raises(ValueError, match="economic reconciliation"):
+        economic_screen(4, economic_xml(claims))
+
+
+@pytest.mark.parametrize("options", [{"misplaced": True}, {"duplicate": True}, {"cross_mode": True}])
+def test_economic_property_placement_and_mode(options):
+    with pytest.raises(ValueError, match="reconciliation property"):
+        economic_screen(4, economic_xml(economic_claims(4), **options))
+
+
+def test_economic_summary_required_even_without_strict_flag():
+    with pytest.raises(ValueError, match="summary required"):
+        economic_screen(4, economic_xml(None))
+    with pytest.raises(ValueError, match="economic reconciliation"):
+        economic_screen(4, economic_xml("null"))
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        economic_screen(4, economic_xml(json.dumps(economic_claims(4))[:-1]+', "schema": 1}'))

@@ -50,24 +50,40 @@ def invalid_constant(_value):
 RECONCILIATION_PROPERTY = "gtx_scale_reconciliation_v1"
 SCALE_CASE = "test_signed_campaign_original_evidence_scale"
 MAX_RECONCILIATION_BYTES = 8192
+ECONOMIC_PROPERTY = "gtx_economic_scale_reconciliation_v1"
+ECONOMIC_CASE = "test_original_evidence_signed_economic_scale"
+ECONOMIC_TESTS = {"test_multiple_quote_groups_share_exact_policy", ECONOMIC_CASE}
+ECONOMIC_CLASSNAME = "tests.test_agent_signed_campaign_economic_scale"
+ECONOMIC_PROFILE = "GTX_SYNTHETIC_ECONOMIC_CAMPAIGN_RESOURCE_PROFILE_V1"
 
 
-def reconciliation_summary(suite, cases, scale, required):
-    """Validate retained claims, not the authenticity of the test runner."""
+def read_summary(suite, cases, property_name, target_name, required, forbidden):
+    """Read one bounded property in its exact test case, never the other mode."""
+    if any(p.get("name") == forbidden for p in suite.iter("property")):
+        raise ValueError("reconciliation property belongs to another mode")
     properties = [p for p in suite.iter("property")
-                  if p.get("name") == RECONCILIATION_PROPERTY]
+                  if p.get("name") == property_name]
     if not properties:
         if required:
             raise ValueError("retained reconciliation summary required")
         return None
-    target = next(c for c in cases if c.get("name") == SCALE_CASE)
+    target = next(c for c in cases if c.get("name") == target_name)
     if (len(properties) != 1
             or properties[0] not in target.findall("./properties/property")):
         raise ValueError("unexpected reconciliation property inventory or placement")
     raw = properties[0].get("value")
     if not isinstance(raw, str) or not 0 < len(raw.encode("utf-8")) <= MAX_RECONCILIATION_BYTES:
         raise ValueError("invalid reconciliation summary size")
-    obj = json.loads(raw, object_pairs_hook=strict_object, parse_constant=invalid_constant)
+    return json.loads(raw, object_pairs_hook=strict_object, parse_constant=invalid_constant)
+
+
+def reconciliation_summary(suite, cases, scale, required):
+    """Validate retained predictive claims, not authenticity of the runner."""
+    obj = read_summary(suite, cases, RECONCILIATION_PROPERTY, SCALE_CASE,
+                       required, ECONOMIC_PROPERTY)
+    if obj is None and not any(p.get("name") == RECONCILIATION_PROPERTY
+                               for p in suite.iter("property")):
+        return None
     counts = {"schema": 1, "synthetic_origins": scale,
               "observed_eligible_origins": scale, "signed_commitments": scale,
               "resolved_outcomes": scale, "missing_case_observed_origins": scale,
@@ -91,7 +107,42 @@ def reconciliation_summary(suite, cases, scale, required):
     return obj
 
 
-def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_reconciliation=False):
+def economic_summary(suite, cases, scale):
+    obj = read_summary(suite, cases, ECONOMIC_PROPERTY, ECONOMIC_CASE,
+                       True, RECONCILIATION_PROPERTY)
+    counts = {"schema": 1, "synthetic_origins": scale,
+              "observed_eligible_origins": scale, "signed_commitments": scale,
+              "matched_quote_groups": scale, "missing_case_observed_origins": scale,
+              "missing_case_matched_quote_groups": scale-1, "missing_quote_groups": 1}
+    booleans = {"same_cost_policy": True, "missing_case_aggregate_suppressed": True,
+                "synthetic_only": True, "acceptance_certified": False,
+                "new_order_authorized": False}
+    fields = set(counts) | set(booleans) | {
+        "model", "economic_status", "missing_case_status",
+        "economic_report_sha256", "missing_quote_report_sha256"}
+    blocked = "ECONOMIC_CAMPAIGN_REVIEW_REQUIRED"
+    if (type(obj) is not dict or set(obj) != fields
+            or obj["model"] != "GTX_SYNTHETIC_ECONOMIC_SCALE_RECONCILIATION_V1"
+            or obj["economic_status"] != ("SIGNED_OBSERVED_ECONOMIC_SCREEN_SCORED"
+                                         if scale == 100 else blocked)
+            or obj["missing_case_status"] != blocked
+            or any(type(obj[k]) is not int or obj[k] != n for k, n in counts.items())
+            or any(obj[k] is not v for k, v in booleans.items())):
+        raise ValueError("economic reconciliation summary counts, status or claims mismatch")
+    digests = [obj[k] for k in ("economic_report_sha256", "missing_quote_report_sha256")]
+    if (any(not isinstance(d, str) or not re.fullmatch("[0-9a-f]{64}", d)
+            or d == "0"*64 for d in digests) or digests[0] == digests[1]):
+        raise ValueError("economic reconciliation report digest mismatch")
+    return obj
+
+
+def screen(raw, expected_zip, checkout, run_id, attempt, scale, *,
+           require_reconciliation=False, economic=False):
+    if type(economic) is not bool:
+        raise ValueError("explicit evidence mode required")
+    profile_model = ECONOMIC_PROFILE if economic else "GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1"
+    expected_tests = ECONOMIC_TESTS if economic else TESTS
+    classname = ECONOMIC_CLASSNAME if economic else CLASSNAME
     if type(raw) is not bytes or not 0 < len(raw) <= MAX_ZIP or digest(raw) != expected_zip:
         raise ValueError("ZIP size or retained digest mismatch")
     if (not isinstance(checkout, str) or not re.fullmatch("[0-9a-f]{40}", checkout)
@@ -133,7 +184,7 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
     p = obj.get("resource_profile")
     if (type(p) is not dict or set(p) != PROFILE_FIELDS
             or type(p.get("schema")) is not int or p["schema"] != 1
-            or p.get("model") != "GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1"
+            or p.get("model") != profile_model
             or p.get("synthetic_only") is not True or p.get("new_order_authorized") is not False
             or p.get("checkout_sha") != checkout or p.get("github_run_id") != run_id
             or p.get("github_run_attempt") != attempt or type(p.get("synthetic_origins")) is not int
@@ -169,11 +220,12 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
     cases = suite.findall("./testcase")
     if (len(list(suite.iter("testsuite"))) != 1
             or len(list(suite.iter("testcase"))) != len(cases)
-            or len(cases) != 2 or {c.get("name") for c in cases} != TESTS
-            or any(c.get("classname") != CLASSNAME or any(
+            or len(cases) != 2 or {c.get("name") for c in cases} != expected_tests
+            or any(c.get("classname") != classname or any(
                 child.tag in ("failure", "error", "skipped") for child in c.iter()) for c in cases)):
         raise ValueError("JUnit test identities or outcomes mismatch")
-    summary = reconciliation_summary(suite, cases, scale, require_reconciliation)
+    summary = (economic_summary(suite, cases, scale) if economic else
+               reconciliation_summary(suite, cases, scale, require_reconciliation))
     result = {"schema": 1, "model": "GTX_SCALE_EVIDENCE_SCREEN_V1",
             "status": "RETAINED_100_MODE_SCREEN_PASS" if scale == 100 else "REHEARSAL_4_MODE_SCREEN_PASS",
             "archive_sha256": expected_zip, "junit_sha256": digest(xml), "checkout_sha": checkout,
@@ -184,6 +236,10 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
             "limitations": ["Checks retained bytes and claimed run identity, not GitHub origin authentication.",
                             "Does not reconstruct the signed campaign or verify log-only report digests.",
                             "Independent review and exact integrated revision remain required."]}
+    if economic:
+        result["model"] = "GTX_ECONOMIC_SCALE_EVIDENCE_SCREEN_V1"
+        result["status"] = ("RETAINED_ECONOMIC_100_MODE_SCREEN_PASS" if scale == 100
+                            else "ECONOMIC_REHEARSAL_4_MODE_SCREEN_PASS")
     if summary is not None:
         result["retained_reconciliation_summary"] = summary
         result["limitations"][1] = (
@@ -202,6 +258,8 @@ def main():
     parser.add_argument("--scale", required=True, type=int, choices=(4, 100))
     parser.add_argument("--require-reconciliation", action="store_true",
                         help="reject artifacts without the retained reconciliation property")
+    parser.add_argument("--economic", action="store_true",
+                        help="require the distinct V2 economic profile, tests and summary")
     args = parser.parse_args()
     try:
         if args.artifact.is_symlink() or not args.artifact.is_file():
@@ -210,7 +268,7 @@ def main():
             raw = stream.read(MAX_ZIP+1)
         result = screen(raw, args.expected_zip_sha256, args.checkout_sha,
                         args.run_id, args.attempt, args.scale,
-                        require_reconciliation=args.require_reconciliation)
+                        require_reconciliation=args.require_reconciliation, economic=args.economic)
         print(json.dumps(result, sort_keys=True, allow_nan=False))
     except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError,
             zipfile.BadZipFile, ET.ParseError, RuntimeError) as exc:
