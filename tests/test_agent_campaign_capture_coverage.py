@@ -145,6 +145,8 @@ def test_linked_original_schedule_and_blocked_campaign(tmp_path, witnesses):
     result = coverage.linked_report(*call)
     assert result["status"] == "DECLARED_SCHEDULE_ORIGIN_REVIEW_REQUIRED"
     assert result["planned_slots"] == 2 and result["recorded_capture_slots"] == 1
+    assert result["schedule_capacity"]["minimum_evaluation_manifests"] == 2
+    assert result["schedule_capacity"]["manifest_capacity_feasible"]
     assert result["slots"][0]["lineage_status"] in (
         "MATCHED_OBSERVED_ORIGIN", "EVALUATION_ARCHIVE_NOT_ELIGIBLE_ORIGIN")
     assert result["slots"][1]["lineage_status"] == "NO_SUCCESSFUL_CAPTURE_RECORD"
@@ -194,3 +196,15 @@ def test_coverage_cli_rejects_partial_linked_inputs(tmp_path, monkeypatch):
         coverage.main()
     assert exc.value.code == 2
     assert not (tmp_path/"output").exists()
+
+
+@pytest.mark.parametrize("training,sessions,feasible", [(20, 12, True), (20, 13, False),
+                                                         (20, 52, False), (32, 1, False)])
+def test_schedule_manifest_capacity_is_a_lower_bound(training, sessions, feasible):
+    req_obj = {"preservation_manifest_sha256": [f"{i+1:064x}" for i in range(training)]}
+    result = coverage.schedule_capacity(req_obj, sessions)
+    assert result["minimum_evaluation_manifests"] == training+sessions
+    assert result["maximum_evaluation_manifests"] == coverage.causal.MAX_BUNDLES
+    assert result["available_session_manifest_slots"] == 32-training
+    assert result["manifest_capacity_feasible"] is feasible
+    assert not result["byte_event_or_sample_sufficiency_guaranteed"]

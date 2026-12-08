@@ -62,3 +62,22 @@ Both modes now use the shared exclusive publisher with the validated
 absolute output path. Three extra regressions cover original evidence,
 omitted scheduled evidence, unscheduled vs noneligible lineage and
 partial CLI arguments. Exact-head checks are required.
+
+
+### Necessary manifest capacity (A3)
+
+The linked report also diagnoses a structural lower bound: registered
+training manifests plus one distinct retained final manifest per declared
+session. A complete declared schedule cannot fit if this sum exceeds the
+existing causal limit of 32 manifests. For example, 20 training manifests
+leave at most 12 session manifests; 52 daily sessions would require at
+least 72 total manifests. The synthetic scale test deliberately uses
+five multi-day evaluation journals, not 52 durable daily sessions.
+It cannot establish capacity for a real 52-day daily-session campaign.
+This diagnostic does not change the legacy coverage report, authorize
+a new campaign, raise limits, merge chains or infer byte/event/sample
+sufficiency. A capacity-feasible count is only necessary, not sufficient;
+additional outcome evidence and other budgets can still block a run.
+Four parameterized regression cases exercise exact capacity, overflow,
+52 days and exhausted training capacity. The full original-evidence
+linked test also checks the returned diagnostic.

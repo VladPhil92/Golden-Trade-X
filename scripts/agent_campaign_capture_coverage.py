@@ -209,6 +209,25 @@ def report(catalog, campaign_raw, campaign_sha, schedule_raw, schedule_sha,
     return result
 
 
+def schedule_capacity(req, declared_sessions):
+    """Necessary lower bound for complete declared-session evaluation.
+
+    Registered training manifests precede the campaign; successful session
+    checkpoints are later and distinct. The coverage index also requires
+    a unique manifest per session. Additional outcome witnesses may consume
+    further capacity. This cannot establish byte, event or sample sufficiency.
+    """
+    training = len(req["preservation_manifest_sha256"])
+    minimum = training + declared_sessions
+    return {"registered_training_manifests": training,
+            "declared_session_manifests_required": declared_sessions,
+            "minimum_evaluation_manifests": minimum,
+            "maximum_evaluation_manifests": causal.MAX_BUNDLES,
+            "available_session_manifest_slots": max(0, causal.MAX_BUNDLES-training),
+            "manifest_capacity_feasible": minimum <= causal.MAX_BUNDLES,
+            "byte_event_or_sample_sufficiency_guaranteed": False}
+
+
 def link_observed(coverage, predictive, events, eval_pins):
     """Internal join of independently reconstructed schedule, archives and decisions.
 
@@ -297,6 +316,10 @@ def linked_report(catalog, root, campaign_raw, campaign_sha, registration_raw, p
     if {s["manifest_sha256"] for s in summaries} != set(pins):
         raise ValueError("evaluation archive inventory differs from pinned manifests")
     lineage = link_observed(schedule, predictive, events, set(pins))
+    capacity = schedule_capacity(req, schedule["declared_sessions"])
+    if not capacity["manifest_capacity_feasible"]:
+        lineage["review_flags"] = sorted(set(lineage["review_flags"]) |
+                                         {"DECLARED_SCHEDULE_EXCEEDS_EVALUATION_MANIFEST_CAPACITY"})
     result = {"schema": 1, "model": "GTX_DECLARED_SCHEDULE_ORIGIN_LINEAGE_V1",
               "status": "DECLARED_SCHEDULE_ORIGIN_SCREEN_PASS" if not lineage["review_flags"]
               else "DECLARED_SCHEDULE_ORIGIN_REVIEW_REQUIRED",
@@ -304,6 +327,7 @@ def linked_report(catalog, root, campaign_raw, campaign_sha, registration_raw, p
               "capture_coverage_report_sha256": schedule["report_sha256"],
               "predictive_report_sha256": predictive["report_sha256"],
               "source": req["source"], "evaluation_cutoff_utc": req["window_end_utc"],
+              "schedule_capacity": capacity,
               "planned_slots": schedule["planned_slots"], "recorded_capture_slots": schedule["recorded_capture_slots"],
               "aligned_slots_not_scheduled": schedule["aligned_slots_not_scheduled"],
               **lineage, "capture_completeness_verified": False, "campaign_completeness_verified": False,
