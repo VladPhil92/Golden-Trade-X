@@ -117,3 +117,39 @@ def test_catalog_operator_only():
     allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
     assert [k for k, v in caps.items() if "scripts/agent_native_mtf_worker.py" in v["modules"]] == ["capture"]
     assert "capture" not in allowed
+
+
+def test_consistent_but_wrong_worker_clock_reference_is_rejected(tmp_path, monkeypatch):
+    mt5, pr, sha, cr = terminal_setup()
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    original = connector.worker
+
+    def other_reference(staging, request, mt5, **options):
+        return original(staging, dict(request, reference="GOLD"), mt5, **options)
+
+    install_worker(monkeypatch, mt5)
+    monkeypatch.setattr(connector, "worker", other_reference)
+    with pytest.raises(ValueError, match="clock reference mismatch"):
+        collect(tmp_path, mt5, pr, sha, cr, terminal)
+    assert len(mt5.calls) == 7
+    assert mt5.shutdowns == 1
+    assert not (tmp_path/"capture.json").exists()
+
+
+@pytest.mark.parametrize("delta", [-1, 30])
+def test_prepublication_clock_regression_or_expiration_rejected(tmp_path, monkeypatch, delta):
+    mt5, pr, sha, cr = terminal_setup()
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    install_worker(monkeypatch, mt5)
+    times = iter([mt5.now, mt5.now, mt5.now+delta])
+    with pytest.raises(ValueError, match="publication clock or deadline rejected"):
+        connector.collect(tmp_path/"capture.json", pr, sha, cr,
+                          terminal=terminal, expected_server="synthetic",
+                          expected_login=123, server_offset_seconds=0,
+                          clock_reference="BTCUSD", deadline_utc=mt5.now+30,
+                          clock=lambda: next(times))
+    assert len(mt5.calls) == 7
+    assert mt5.shutdowns == 1
+    assert not (tmp_path/"capture.json").exists()
