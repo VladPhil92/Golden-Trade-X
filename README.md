@@ -448,3 +448,7 @@ No portfolio execution or capital authority is granted.
 ## Licencia
 
 MIT © 2026 CTG One Technology S.A.S.
+
+## Requisito transversal — inteligencia financiera continua (8 diciembre 2026)
+
+La solicitud del propietario se formaliza en [Continuous Market Intelligence & Learning](docs/GTX_CONTINUOUS_MARKET_INTELLIGENCE.md): adquisición durante sesiones reales de observación, sesiones de investigación/entrenamiento programadas, fuentes MT5 e Internet aprobadas, procesamiento de noticias, análisis técnico/fundamental y fusión causal. Se asigna a 14.1–14.3, 14.7 y 15.2–15.7 según dependencias existentes. Es una especificación propuesta de ingeniería, no una capacidad operativa ya certificada ni una autorización de servicio, gastos, entrenamiento automático, promoción o trading. Se preservan gates, horizonte 15.10 y captura activa.
