@@ -101,3 +101,20 @@ supports additional symbols. The original-evidence regression exercises
 missing slots, geometry, mismatched account, late schedule signatures,
 one predictive reconstruction and exact linked report parity. The
 CLI regression rejects partial arguments. No 100-origin success claim.
+
+
+## Optional observed replay boundary inventory
+
+Use `--include-boundary-inventory` with either contract schema and, optionally,
+the original schedule evidence. Reuse the retrospective boundary inventory
+helper on the internally reconstructed observed predictive ledger, including
+missing or ineligible commitments. The diagnostic binds the predictive
+report and replay request digests, retains matched, missing and unused
+boundaries in UTC, and explicitly distinguishes whether economic scoring
+is blocked. It does not select new opportunities, infer quote completeness,
+certify signatures or change economic metrics, review flags, null returns,
+or authority. A matching boundary is not necessarily a usable quote path.
+The original default report shape and bytes remain unchanged. The optional
+inventory is subject to the existing output budget. Synthetic regressions
+exercise blocked original evidence, deterministic output and coexistence
+with the schedule screen without extra predictive reconstruction.
