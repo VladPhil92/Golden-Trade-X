@@ -184,3 +184,48 @@ def test_foreground_early_wake_and_interrupt_do_not_retry(tmp_path):
     with pytest.raises(KeyboardInterrupt):
         foreground(root, raw, sha, pr, cr, mt5, interrupted)
     assert len(mt5.calls) == 7
+
+
+@pytest.mark.parametrize("operation", ["fsync", "replace"])
+def test_clock_checkpoint_publication_failure_blocks_native_reads(tmp_path, monkeypatch, operation):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    checkpoint = root/"clock.json"
+    prior = checkpoint.read_bytes()
+    retained = {p.name: p.read_bytes() for p in root.glob("slot-001.*")}
+    mt5.now = start+60
+
+    def fail(*_args):
+        raise OSError("synthetic checkpoint publication failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime.os, operation, fail)
+        with pytest.raises(OSError, match="checkpoint publication failure"):
+            step(root, raw, sha, pr, cr, mt5)
+
+    assert checkpoint.read_bytes() == prior
+    assert {p.name: p.read_bytes() for p in root.glob("slot-001.*")} == retained
+    assert not list(root.glob("slot-002.*"))
+    assert not list(root.glob(".clock-*.tmp"))
+    assert not (root/".runtime.lock").exists()
+    assert len(mt5.calls) == 7
+
+    # Explicit retry after restoring the filesystem, without recapturing slot 1.
+    assert step(root, raw, sha, pr, cr, mt5)["status"] == "SLOT_RETAINED"
+    assert runtime.load(checkpoint)["observed_at_utc"] == start+60
+    assert len(mt5.calls) == 14
+
+
+def test_active_campaign_gap_cannot_reopen_after_clock_rollback(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+120
+    result = step(root, raw, sha, pr, cr, mt5)
+    assert result["reconciliation"]["slots"][1]["status"] == "MISSING_EVIDENCE"
+    mt5.now = start+60
+    with pytest.raises(ValueError, match="persisted high-water"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert not list(root.glob("slot-002.*"))
+    assert len(mt5.calls) == 14
