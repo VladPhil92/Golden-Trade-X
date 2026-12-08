@@ -28,3 +28,15 @@ lock, independently attested clock, source authentication, real-terminal test,
 training or orders. Before a PC campaign, require real Windows timeout and
 resource measurements, dedicated terminal coordination, recovery instructions
 and a reviewed operator entry point.
+
+
+## Parent clock-reference and publication boundary regression
+
+The parent binds the independently verified capture's clock reference to the
+operator's requested symbol; internal agreement alone is insufficient.
+Immediately before exclusive publication, it also rejects a regressed host
+clock or an expired slot deadline. Three additional synthetic test instances
+exercise a valid but wrong clock reference, rollback and deadline expiration;
+none may publish the staged artifact. These checks are not a hard filesystem
+publication deadline or independent clock attestation. Fresh exact-head CI
+and independent review remain required.
