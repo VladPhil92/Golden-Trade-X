@@ -11,6 +11,7 @@ from pathlib import Path
 
 from scripts import agent_causal_data_intelligence as causal
 from scripts import agent_capture_evidence_preservation as preserve
+from scripts import agent_report_publication as publication
 from scripts import agent_evidence_gateway as gateway
 from scripts import agent_independent_evidence_attestation as attest
 from scripts import agent_integrated_decision_engine as decision
@@ -258,12 +259,11 @@ def main():
         parser.add_argument("--"+name, type=Path)
     args = parser.parse_args()
     try:
-        output = args.output.resolve()
         optional = [args.registration, args.trust_policy, args.registration_receipts, args.decision_request,
                     args.decision, args.envelope, args.envelope_receipts]
-        if any(p.resolve() == output or p.resolve() in output.parents for p in
-               [*args.training_bundle, *(args.decision_bundle or []), args.campaign, *(p for p in optional if p is not None)]):
-            raise ValueError("output must be outside retained inputs")
+        output = publication.output_path(
+            args.output, [*args.training_bundle, *(args.decision_bundle or []),
+                          args.campaign, *(p for p in optional if p is not None)])
         raw = preserve.read(args.campaign, causal.MAX_REQUEST)
         common = [args.training_bundle, raw, args.expected_campaign_sha256]
         def read_required(path, limit):
@@ -288,8 +288,7 @@ def main():
                 else:
                     result = verify_commitment(*common, read_required(args.envelope, MAX_OUTPUT),
                                                read_required(args.envelope_receipts, attest.MAX_RECEIPTS))
-        with args.output.open("xb") as stream:
-            stream.write(preserve.encoded(result))
+        publication.publish_bytes(output, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"model": result["model"], "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
         parser.exit(2, "Integrated campaign rejected: "+str(exc)+"\n")
