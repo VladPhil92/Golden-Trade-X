@@ -42,6 +42,7 @@
       "modules": [
         "scripts/agent_broker_ticks.py",
         "scripts/agent_capture_session.py",
+        "scripts/agent_daily_session_calendar.py",
         "scripts/agent_margin_contract.py",
         "scripts/agent_mt5_capture.py",
         "scripts/agent_timeframe_registry.py"
