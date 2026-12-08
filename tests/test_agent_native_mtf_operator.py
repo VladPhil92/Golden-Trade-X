@@ -1,7 +1,6 @@
 """Operator CLI regressions, no live MT5 or Windows connection."""
 import pytest
 
-from scripts import agent_timeframe_registry as tf
 from scripts import agent_native_mtf_operator as operator
 from tests.test_agent_native_mtf_campaign import setup
 
