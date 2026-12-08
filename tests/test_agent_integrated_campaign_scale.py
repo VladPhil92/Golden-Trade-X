@@ -1,4 +1,5 @@
 """Opt-in original-evidence scale regression; synthetic data and keys only."""
+from contextlib import contextmanager
 import json
 import os
 import time
@@ -119,6 +120,104 @@ def evaluate(fixture, entries):
                             evaluation_raw, preserve.digest(evaluation_raw), index_raw)
 
 
+@contextmanager
+def repinned_entry(root, entry, replacements):
+    """Modify synthetic artifacts and repin the index; restore original bytes."""
+    updated = dict(entry)
+    saved = {}
+    try:
+        for key, raw in replacements.items():
+            path = root/entry["origin_event_sha256"]/reconcile.FILES[key][0]
+            saved[path] = path.read_bytes()
+            path.write_bytes(raw)
+            updated[key] = preserve.digest(raw)
+        yield updated
+    finally:
+        for path, raw in saved.items():
+            path.write_bytes(raw)
+
+
+def adversarial_reconciliation(tmp_path, fixture, witnesses):
+    """Use original preserved inputs, not fabricated verification statuses.
+
+    Negative cases use one indexed commitment to bound repeated verification.
+    The evaluation denominator remains the full observed cohort except for
+    the explicitly separate one-origin late-archive experiment.
+    """
+    catalog, root, raw, campaign_sha, reg_raw, policy, reg_receipts, pins, entries = fixture
+    req_obj = campaign.request(raw, campaign_sha)
+    start, end = req_obj["window_start_utc"], req_obj["window_end_utc"]
+    keys = registration_fixtures.policy_for(witnesses, req_obj["training_cutoff_utc"], end)
+
+    def envelope(entry):
+        path = root/entry["origin_event_sha256"]/reconcile.FILES["envelope_sha256"][0]
+        return json.loads(path.read_bytes())
+
+    first = min(entries, key=lambda entry: envelope(entry)["decision_at_utc"])
+    original_envelope = envelope(first)
+    envelope_raw = preserve.encoded(original_envelope)
+    child = root/first["origin_event_sha256"]
+    receipts_path = child/reconcile.FILES["receipts_sha256"][0]
+    items = json.loads(receipts_path.read_bytes())
+    signature = items[0]["signature_hex"]
+    items[0]["signature_hex"] = ("0" if signature[0] != "0" else "1")+signature[1:]
+
+    # The new content digest and evaluation pin are internally consistent;
+    # the failure must occur at actual cryptographic signature verification.
+    with repinned_entry(root, first, {"receipts_sha256": preserve.encoded(items)}) as changed:
+        with pytest.raises(ValueError, match="invalid witness signature"):
+            evaluate(fixture, [changed])
+
+    # Even authentic signatures on a changed model digest cannot replace
+    # the registered decision envelope reconstructed from original evidence.
+    altered = dict(original_envelope, frozen_model_sha256="0"*64)
+    altered_raw = preserve.encoded(altered)
+    _, signed_altered = registration_fixtures.sign(
+        keys, altered_raw, [original_envelope["claimed_not_before_utc"],
+                            original_envelope["claimed_not_before_utc"]+1])
+    with repinned_entry(root, first, {"envelope_sha256": altered_raw,
+                                      "receipts_sha256": signed_altered}) as changed:
+        with pytest.raises(ValueError, match="envelope does not reproduce"):
+            evaluate(fixture, [changed])
+
+    # A mathematically valid signature at the exclusive horizon start is
+    # late. Its observed origin must remain in the denominator.
+    _, late = registration_fixtures.sign(
+        keys, envelope_raw, [original_envelope["claimed_not_before_utc"],
+                             original_envelope["horizon_start_utc"]])
+    with repinned_entry(root, first, {"receipts_sha256": late}) as changed:
+        result = evaluate(fixture, [changed])
+    assert result["summary"]["observed_eligible_origins"] == len(entries)
+    assert result["summary"]["signed_commitments"] == 0
+    row = next(r for r in result["ledger"] if r["origin_event_sha256"] == first["origin_event_sha256"])
+    assert row["commitment_status"] == "COMMITMENT_BLOCKED"
+    assert "MISSING_OR_INELIGIBLE_COMMITMENTS" in result["summary"]["review_flags"]
+    assert result["summary"]["conditional"] is None and not result["new_order_authorized"]
+
+    # Separate original-evidence experiment: retain the initial decision
+    # checkpoint, then preserve an actual archive of its outcome AFTER the
+    # frozen cutoff. Its candle timestamps are earlier, but availability
+    # is not. It cannot silently repair the unresolved label.
+    decision_request = json.loads((child/reconcile.FILES["decision_request_sha256"][0]).read_bytes())
+    late_journal = journal(tmp_path, "scale-late-outcome")
+    archive(late_journal, "late-outcome",
+            decision_fixtures.outcome_payload(start, CLASSES[0]), archived_at=end+1)
+    late_dir = tmp_path/"scale-late-outcome-retained"
+    _, late_pin = preserve.create(late_journal.path, late_dir, req(SOURCE), end+2)
+    late_catalog = dict(catalog, **{late_pin: late_dir})
+    late_pins = [*decision_request["preservation_manifest_sha256"], late_pin]
+    late_fixture = (late_catalog, root, raw, campaign_sha, reg_raw, policy,
+                    reg_receipts, late_pins, [first])
+    result = evaluate(late_fixture, [first])
+    assert result["summary"]["observed_eligible_origins"] == 1
+    assert result["summary"]["signed_commitments"] == 1
+    assert result["summary"]["resolved_outcomes"] == 0
+    assert result["ledger"][0]["label"]["status"] == "UNRESOLVED"
+    assert result["ledger"][0]["label"]["label_available_at_utc"] is None
+    assert "UNRESOLVED_OBSERVED_OUTCOMES" in result["summary"]["review_flags"]
+    assert result["summary"]["conditional"] is None and not result["new_order_authorized"]
+
+
 @pytest.mark.skipif(os.environ.get("GTX_SIGNED_CAMPAIGN_SCALE") not in ("4", "100"),
                     reason="explicit opt-in synthetic signed campaign scale run (4 or 100)")
 def test_signed_campaign_original_evidence_scale(tmp_path, witnesses):
@@ -164,7 +263,12 @@ def test_signed_campaign_original_evidence_scale(tmp_path, witnesses):
             evaluate(fixture, entries)
     finally:
         path.write_bytes(original)
+    adversarial_start = time.perf_counter()
+    adversarial_reconciliation(tmp_path, fixture, witnesses)
+    adversarial_seconds = time.perf_counter()-adversarial_start
     print(json.dumps({"synthetic_origins": count, "fixture_seconds": t1-t0,
+                      "adversarial_reconciliation_seconds": adversarial_seconds,
+                      "adversarial_cases_passed": 4,
                       "first_reconciliation_seconds": t2-t1,
                       "repeat_reconciliation_seconds": t3-t2,
                       "missing_commitment_reconciliation_seconds": t4-t3,
