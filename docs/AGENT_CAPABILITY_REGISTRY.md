@@ -21,7 +21,7 @@ create independent running agents or execute research modules.
 - scripts/agent_capability_registry.py: deterministic inventory and
   prerequisite planning, exclusive JSON reports.
 
-The initial catalog covers the 49 existing agent_* modules (including
+At the original 9.1 baseline the initial catalog covered the 49 existing agent_* modules (including
 8B.13) and the three new infrastructure modules: 17 capability groups.
 Ten offline capabilities may be proposed for metadata planning; the other
 seven are operator-only. Capture, official RSS networking, simulated order
@@ -79,3 +79,7 @@ contracts before any invocation. 9.3 may then add a bounded research
 orchestrator using static reviewed adapters. No changes to MQL5, frozen
 campaign dependencies, real-trading interlocks or the active PowerShell
 collection are necessary.
+
+## Inventory at integrated cut 3934219
+
+The curated catalog contains **77 capabilities / 113 distinct agent modules** (12 offline, 65 operator-only). Static comparison of the exact tree against the registry found no uncatalogued, missing or duplicate agent module paths. This is a structural comparison, not runtime readiness. [Capability index](CAPABILITY_INDEX.md) lists the actual IDs, source files and planning prerequisites. The pending #229 module is not counted. Re-run the registry at each later revision; do not infer approval from metadata. The [current implementation status](GTX_IMPLEMENTATION_STATUS.md) supersedes historical next-phase language above.

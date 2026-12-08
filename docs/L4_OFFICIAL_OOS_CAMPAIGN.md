@@ -65,6 +65,10 @@ The campaign config names `config/campaign_requirements.lock`.
 L4 now installs that exact lock before runtime attestation and Strategy Tester orchestration.
 The repository therefore validates and executes against the same pinned direct dependency set.
 
+## Validation scope (current overlay)
+
+The default generic campaign still references examples and a provisional build ID. Versioned alternatives `config/official_validation_campaign.xm_gold.json` and `config/official_validation_campaign.xm_btcusd.json` explicitly use `TARGET_BROKER_SINGLE`, the corresponding XM DEMO environment contract and the XM-only robustness template/policy. They do not demonstrate cross-broker portability or successful OOS. The two-broker instructions below refer to the default multi-broker scope only. Each scope must pass its own preflight, current runtime attestation, exact build binding and evidence integrity gates. No official completed OOS evidence was verified at the documented cut. See [configuration guide](../config/README.md).
+
 ## Required repository inputs
 
 Before L4 can run, `config/official_validation_campaign.json` must reference:

@@ -10,7 +10,7 @@ Only the current `main` branch and the latest published release are supported fo
 
 Do not open a public issue for a vulnerability that exposes credentials, enables unauthorized execution, bypasses risk controls or could facilitate account compromise.
 
-Prefer GitHub Private Vulnerability Reporting when it is enabled for this repository. If that channel is unavailable, contact the maintainer through the public project contact listed in `README.md` and clearly mark the message `SECURITY — Golden Trade X` without including live credentials.
+Prefer GitHub Private Vulnerability Reporting when it is enabled for this repository. If unavailable, contact the repository maintainer privately through an established channel and mark the report `SECURITY — Golden Trade X`. Do not disclose sensitive details in a public issue or PR.
 
 Include, where possible:
 
@@ -35,3 +35,7 @@ Never send real broker passwords, API keys, Telegram tokens or private keys in a
 ## Disclosure and remediation
 
 The maintainer will validate the report, prepare a focused fix with regression coverage, verify CI/MetaEditor where applicable, and document the remediation without publishing exploit-enabling secrets. A vulnerability is not considered resolved solely because a credential was deleted from the current tree; exposed credentials must also be rotated and repository history assessed.
+
+## Research evidence boundaries
+
+All offline registration, reconciliation, coverage and capability screens deny order and promotion authority. Exact hashes and Ed25519 signatures establish local byte identity and declared receipt claims, not independent witness control, trusted time or market completeness. Keep private signing keys and original journals outside Git; use only synthetic keys in tests. Preserve immutable evidence, reject existing outputs and review filesystem limitations; do not assume every CLI has the same atomic publication guarantees (#229 was pending at the documented cut). See [implementation status](docs/GTX_IMPLEMENTATION_STATUS.md) and [corrective audit](docs/audits/GTX_POST_MERGE_CORRECTIVE_20261207.md).

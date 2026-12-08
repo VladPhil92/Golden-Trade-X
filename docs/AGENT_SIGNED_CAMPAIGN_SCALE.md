@@ -60,3 +60,7 @@ financial or broker activity is involved. Actual timings and report
 digest appear only in a successful test log. A timeout or failure is
 not a passing result. Keep the run URL and exact commit alongside the
 review evidence. The workflow addition itself is not a measured result.
+
+## Recorded synthetic rehearsal
+
+At PR #228 head `d69b557c`, [the four-origin job](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47964528639/job/147134994185) actually completed: 2 passed in 198.55 s, fixture generation 77.40 s, first reconciliation 42.86 s, repeat 42.90 s, missing commitment 35.15 s, final fixture file total 18,887,260 bytes. Report SHA-256: `b2796377729caad6d67636b217533e54b4faca8faadfd8549a98f5f4ceb215ff`. The ordinary suite intentionally skipped the expensive case; it was executed separately in mode 4. Mode 100, peak memory and peak temporary disk remain unmeasured at this cut. Do not extrapolate a runtime estimate or claim economic validation.
