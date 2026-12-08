@@ -24,3 +24,20 @@ retained inputs and real CLI use of the validated destination.
 Acceptance: exact-head CI and independent review, compatible with current
 main and #226; no local broker or capture changes. No performance or
 profitability claims.
+
+
+## Complete-write and competing-publisher regression
+
+The shared helper now checks the byte count returned by the temporary
+file write before flush, sync or exclusive link publication. A short
+write is rejected as an I/O failure; no partial final artifact is
+published. Existing complete-write behavior, output bounds, hard-link
+exclusivity and no-overwrite policy are unchanged.
+
+Three additional synthetic cases inject a short write, inject a sync
+failure, and synchronize two competing publishers immediately before
+the exclusive link. The first two must leave no final or temporary
+artifact and permit a successful retry. The concurrent case must retain
+exactly one complete winner, reject the other and clean both temporary
+files. These are regression requirements, not a claim of power-loss
+durability, hostile-directory safety or cross-platform test success.
