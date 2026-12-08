@@ -128,3 +128,38 @@ def test_exact_matching_python_patch_versions_accepted(version):
     assert result["status"] == "OPERATOR_RECORDED_NOT_INDEPENDENTLY_VERIFIED"
     assert result["framework_selected"] is None
     assert result["ui02_accepted"] is result["operational_authority"] is False
+
+
+def test_bounded_jitter_uses_real_intervals_for_weighted_cpu():
+    record = complete()
+    samples = record["candidates"]["tkinter"]["idle_samples"]
+    samples[0]["elapsed_s"] = 7
+    samples[0]["cpu_pct"] = 10
+    result = evaluate(record)["candidates"]["tkinter"]["idle"]
+    assert result["cpu_mean_pct"] == pytest.approx((10 * 7 + 2 * 593) / 600)
+    assert result["timing"]["max_abs_jitter_s"] == 2
+    assert result["timing"]["min_interval_s"] == 3
+    assert result["timing"]["max_interval_s"] == 7
+
+
+@pytest.mark.parametrize("first,second", [(8.1, 10), (8, 8), (2, 12), (5, 13.1)])
+def test_excess_jitter_or_interval_rejected(first, second):
+    record = complete()
+    samples = record["candidates"]["tkinter"]["refresh_samples"]
+    samples[0]["elapsed_s"] = first
+    samples[1]["elapsed_s"] = second
+    with pytest.raises(EvidenceError):
+        evaluate(record)
+
+
+def test_short_diagnostic_cannot_be_accepted_as_benchmark():
+    record = complete()
+    samples = record["candidates"]["tkinter"]["refresh_samples"]
+    record["candidates"]["tkinter"]["refresh_samples"] = samples[:6]
+    with pytest.raises(EvidenceError):
+        evaluate(record)
+    record["candidates"]["tkinter"]["refresh_samples"] = {
+        "status": "INCOMPLETE", "samples": samples,
+    }
+    with pytest.raises(EvidenceError):
+        evaluate(record)

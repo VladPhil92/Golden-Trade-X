@@ -7,7 +7,7 @@ Preparation under GTX 15.7. Base eb36c1bc37c538f78ff60fff3416ccc22bb5ab56. No to
 From repository root, with Python 3.12 and Tk available:
 
     $python = py -3.12 -c "import sys; print(sys.executable)"
-    $candidate = Start-Process -FilePath $python -ArgumentList '-m','dashboard.benchmark.tk_candidate' -PassThru
+    $candidate = Start-Process -FilePath $python -ArgumentList '-m','dashboard.benchmark.tk_candidate' -NoNewWindow -PassThru
 
 Wait until the GUI is visible and verify the displayed fixture digest. Leave refresh unchecked for idle. Run:
 
@@ -19,10 +19,20 @@ Confirm MEASURE when ready. Then check Refresh 1 Hz in the GUI and run:
 
 Close the benchmark window manually when done. For Qt, use the exact approved isolated Python executable with PySide6 installed, module dashboard.benchmark.qt_candidate and -Candidate pyside6; use separate output filenames. A venv launcher may spawn a child or exit; if the supplied PID is rejected, identify the actual Python process running the module, and do not substitute an unrelated PID. Do not bypass Windows execution policy or security controls. The script can be run only if local policy allows it.
 
-Each complete run is 120 five-second interval samples. Four runs yield 480 samples. The script verifies candidate command line and process start time, refuses child processes rather than undercounting, uses a monotonic timer, and fails on missing counters or missed sample deadlines. It writes only after completion and refuses overwrite. An aborted collection is not evidence. CPU is normalized by logical processors, memory is decimal MB. Mode is operator-declared; the collector does not verify GUI toggle state, actual rendered navigation timing, package size or license approval. Candidate identity and single-process checks are sampled, not continuous attestation. The WMI measurement itself can add overhead; use the same method for both candidates and retain logs.
+Each complete run is 120 five-second interval samples. Four runs yield 480 samples. The script verifies candidate command line and process start time, refuses child processes rather than undercounting, uses a monotonic timer, and fails on missing counters or missed sample deadlines. It writes a complete array only after completion and refuses overwrite. A caught collection failure retains a separate .partial.json diagnostic with accepted samples, actual elapsed times, jitter and query durations; abrupt cancellation or process termination may prevent writing. Neither partial nor short diagnostic output is benchmark evidence. CPU is normalized by logical processors, memory is decimal MB. Mode is operator-declared; the collector does not verify GUI toggle state, actual rendered navigation timing, package size or license approval. Candidate identity and single-process checks are sampled, not continuous attestation. The WMI measurement itself can add overhead; use the same method for both candidates and retain logs.
 
-The output is a JSON array matching idle_samples or refresh_samples in the pending PR #268 evidence schema. Copy the arrays to the respective candidate fields after that evaluator is integrated. Record environment and toolkit versions, five cold-start and 30 navigation timings separately for each. Keep local logs private. Do not report a PASS solely on the basis of this collector.
+The output is a JSON array matching idle_samples or refresh_samples in the integrated benchmark evidence schema. Copy the arrays to the respective candidate fields using the matching evaluator version. Record environment and toolkit versions, five cold-start and 30 navigation timings separately for each. Keep local logs private. Do not report a PASS solely on the basis of this collector.
 
 References: [Microsoft WMI performance monitoring](https://learn.microsoft.com/en-us/windows/win32/wmisdk/monitoring-performance-data) and [Get-Process](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/get-process?view=powershell-5.1).
 
 No Windows runtime test or benchmark was performed in this intervention. Review PowerShell syntax and behavior on the actual Windows host before treating samples as valid; GUI and independent acceptance remain pending.
+
+## Timing correction and short diagnostic
+
+Two operator refresh attempts failed at the old ±1-second absolute deadline, while an idle run completed. The corrected protocol allows absolute jitter up to 3 seconds and actual intervals of 2–8 seconds, still requiring 120 observations and a final time of 597–603 seconds. CPU uses actual interval lengths; the matching evaluator weights CPU by those lengths and reports jitter and interval bounds. No samples are fabricated or rescheduled retroactively. Process, memory and CPU checks are unchanged. For final comparability, repeat both candidates and both modes with the same corrected collector and evaluator, under comparable conditions; retain the old idle file as exploratory evidence, never overwrite it.
+
+Before a full run, use the explicit short diagnostic (6 samples, approximately 30 seconds):
+
+    .\dashboard\benchmark\collect_windows_resources.ps1 -ProcessId $candidate.Id -Candidate tkinter -Mode refresh -DiagnosticOnly -OutputPath "$env:TEMP\gtx-tk-refresh-diagnostic-v2.json"
+
+Keep Refresh 1 Hz checked for this diagnostic and confirm MEASURE. The diagnostic is an envelope, not an array accepted by the benchmark evaluator. A new filename is required for retries. If the short run fails, inspect the .partial.json file rather than repeat blindly. This change has not yet been run on Windows. It cannot guarantee completion under severe host contention. No thresholds for trading or framework acceptance are changed.

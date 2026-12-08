@@ -4,7 +4,7 @@ import json
 import math
 import re
 from pathlib import Path
-from statistics import mean, median
+from statistics import median
 
 from dashboard.benchmark.fixture import digest
 
@@ -61,14 +61,22 @@ def _durations(values, count, label):
 def _samples(values, label):
     if not isinstance(values, list) or len(values) != 120:
         raise EvidenceError(f"{label}: 120 samples at five-second intervals required")
-    cpu, memory = [], []
+    cpu, memory, intervals, jitter = [], [], [], []
+    previous = 0.0
     for i, sample in enumerate(values, 1):
         _keys(sample, SAMPLE_FIELDS, label)
-        _number(sample["elapsed_s"], i * 5 - 1, i * 5 + 1, label + ".elapsed_s")
+        elapsed = _number(sample["elapsed_s"], i * 5 - 3, i * 5 + 3, label + ".elapsed_s")
+        interval = _number(elapsed - previous, 2, 8, label + ".interval_s")
+        intervals.append(interval)
+        jitter.append(abs(elapsed - i * 5))
         cpu.append(_number(sample["cpu_pct"], 0, 100, label + ".cpu_pct"))
         memory.append(_number(sample["private_ws_mb"], 0.001, 10000000, label + ".private_ws_mb"))
-    return {"cpu_mean_pct": mean(cpu), "private_ws_median_mb": median(memory),
-            "private_ws_peak_mb": max(memory)}
+        previous = elapsed
+    return {"cpu_mean_pct": math.fsum(c * dt for c, dt in zip(cpu, intervals)) / math.fsum(intervals),
+            "private_ws_median_mb": median(memory), "private_ws_peak_mb": max(memory),
+            "timing": {"protocol": "bounded-jitter-v2", "elapsed_s": previous,
+                       "max_abs_jitter_s": max(jitter), "min_interval_s": min(intervals),
+                       "max_interval_s": max(intervals)}}
 
 
 def evaluate(record):
