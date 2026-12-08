@@ -1,5 +1,8 @@
 """Synthetic contracts and actual quote replay; no financial evidence."""
 import copy
+import csv
+import io
+import json
 
 import pytest
 
@@ -128,3 +131,128 @@ def test_original_evidence_blocked_campaign_preserves_unknown_returns(evidence, 
     rejected = signed_econ.report(*changed)
     assert "PRE_WINDOW_ECONOMIC_POLICY_SIGNATURE_QUORUM_MISSING" in rejected["review_flags"]
     assert rejected["comparison"] is None
+
+
+def test_v2_contract_binds_account_and_magic_without_rewriting_v1(witnesses):
+    from scripts import agent_capture_session as session
+
+    start = NOW+prob.EMBARGO
+    keys = reg.policy_for(witnesses, NOW, start+7*86400)
+    raw = reg.make_request(["a"*64], NOW, start, keys[1])
+    obj = campaign.request(raw, preserve.digest(raw))
+    end = obj["window_end_utc"]
+    data = replay_fixtures.inputs(start, end, (start//900+1)*900)
+    original = economic_contract(raw, b"registration", data)
+    first = signed_econ.contract(original, preserve.digest(original), obj,
+                                preserve.digest(raw), b"registration")
+    assert first["schema"] == 1 and "account_binding" not in first
+    body = dict(first, schema=2, account_binding=session.binding(SOURCE["server"], 1),
+                observation_magic=1)
+    replay_obj = replay_fixtures.request([], start, end, data,
+                                        preservation_manifest_sha256=["a"*64])
+    replay_raw = preserve.encoded(replay_obj)
+
+    def parse(value):
+        encoded = preserve.encoded(value)
+        return signed_econ.contract(encoded, preserve.digest(encoded), obj,
+                                    preserve.digest(raw), b"registration")
+
+    signed_econ.bind_replay(obj, obj, parse(body), replay_raw, preserve.digest(replay_raw), data)
+    for changed in (dict(body, account_binding=session.binding(SOURCE["server"], 2)),
+                    dict(body, observation_magic=2)):
+        with pytest.raises(ValueError, match="observation identity differs"):
+            signed_econ.bind_replay(obj, obj, parse(changed), replay_raw,
+                                    preserve.digest(replay_raw), data)
+    signed_econ.bind_replay(obj, obj, first, replay_raw, preserve.digest(replay_raw), data)
+    assert preserve.encoded(first) == original
+    for changed in (dict(body, observation_magic=True), dict(body, observation_magic=0),
+                    dict(body, observation_magic=2**63), dict(body, account_binding="0"*64),
+                    dict(body, account_binding="not-a-digest"), dict(body, schema=3),
+                    dict(body, schema=1)):
+        with pytest.raises(ValueError):
+            parse(changed)
+    incomplete = dict(body)
+    del incomplete["observation_magic"]
+    with pytest.raises(ValueError, match="economic contract binding"):
+        parse(incomplete)
+
+
+def test_v2_signed_original_evidence_rejects_rehashed_identity_substitution(evidence, witnesses, tmp_path):
+    from scripts import agent_capture_session as session
+
+    paths, obj = evidence
+    cutoff, start = obj["training_cutoff_utc"], obj["decision_at_utc"]
+    end = start+8*86400
+    # Re-preserve an existing real synthetic training journal before the
+    # window, with its original checkpoint. Do not edit retained manifests.
+    early = tmp_path/"v2-training"
+    _, pin = preserve.create(paths[0]/preserve.DB, early, req(SOURCE), cutoff+1)
+    other = preserve.digest((paths[1]/preserve.MANIFEST).read_bytes())
+    pins = [pin, other]
+    keys = reg.policy_for(witnesses, cutoff, end)
+    raw = reg.make_request([pin], cutoff, start, keys[1])
+    campaign_obj = campaign.request(raw, preserve.digest(raw))
+    campaign_obj["window_end_utc"] = end
+    raw = preserve.encoded(campaign_obj)
+    registration = preserve.encoded(campaign.registration([early], raw, preserve.digest(raw)))
+    trust, receipts = reg.sign(keys, registration, [start-2, start-1])
+    index = b"[]"
+    evaluation = rec.evaluation(raw, registration, pins, index)
+    data = replay_fixtures.inputs(start, end, (start//900+1)*900)
+    v1 = economic_contract(raw, registration, data)
+    body = dict(json.loads(v1), schema=2, account_binding=session.binding(SOURCE["server"], 1),
+                observation_magic=1)
+    declared = preserve.encoded(body)
+    _, policy_receipts = reg.sign(keys, declared, [start-2, start-1])
+    root = tmp_path/"v2-commitments"
+    root.mkdir()
+
+    def run(contract_raw, signed, replay_data):
+        replay_req = replay_fixtures.request([], start, end, replay_data,
+                                             training_cutoff_utc=cutoff,
+                                             preservation_manifest_sha256=sorted(pins))
+        replay_raw = preserve.encoded(replay_req)
+        return signed_econ.report(dict(zip(pins, [early, paths[1]])), root, raw,
+                                  preserve.digest(raw), registration, trust, receipts,
+                                  evaluation, preserve.digest(evaluation), index,
+                                  contract_raw, preserve.digest(contract_raw), signed,
+                                  replay_raw, preserve.digest(replay_raw), replay_data)
+
+    result = run(declared, policy_receipts, data)
+    assert result["economic_contract_schema"] == 2
+    assert result["observation_identity"] == {
+        "account_binding": body["account_binding"], "magic": 1,
+        "declared_identity_matched": True, "account_authentication_verified": False}
+    assert result["economic_policy_signature_screen"]["declared_quorum_met"]
+    assert result["status"] == "ECONOMIC_CAMPAIGN_REVIEW_REQUIRED"
+    assert result["comparison"] is None and result["observed_eligible_origins"] == 1
+    assert all(v is None for v in result["ledger"][0]["net_r"].values())
+    assert not result["new_order_authorized"] and not result["profitability_verified"]
+    assert run(declared, policy_receipts, data) == result
+    _, v1_receipts = reg.sign(keys, v1, [start-2, start-1])
+    legacy = run(v1, v1_receipts, data)
+    assert "observation_identity" not in legacy and "economic_contract_schema" not in legacy
+    assert legacy["comparison"] is None
+
+    # A replacement CSV can be internally consistent and have correct new
+    # provenance and replay-request digests. It still cannot replace identity.
+    for field in ("Account", "Magic"):
+        reader = csv.DictReader(io.StringIO(data["observations"].decode()))
+        output = io.StringIO()
+        writer = csv.DictWriter(output, fieldnames=reader.fieldnames)
+        writer.writeheader()
+        for row in reader:
+            row[field] = "2"
+            writer.writerow(row)
+        alternate = dict(data, observations=output.getvalue().encode())
+        provenance = json.loads(data["provenance"])
+        provenance["observation_sha256"] = preserve.digest(alternate["observations"])
+        alternate["provenance"] = preserve.encoded(provenance)
+        with pytest.raises(ValueError, match="observation identity differs"):
+            run(declared, policy_receipts, alternate)
+        # Even updating the declaration to match the new identity cannot
+        # reuse receipts over the old contract's exact bytes.
+        modified = (dict(body, account_binding=session.binding(SOURCE["server"], 2))
+                    if field == "Account" else dict(body, observation_magic=2))
+        with pytest.raises(ValueError, match="receipt subject or trust domain binding mismatch"):
+            run(preserve.encoded(modified), policy_receipts, alternate)

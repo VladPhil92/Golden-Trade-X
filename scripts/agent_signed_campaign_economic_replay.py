@@ -12,6 +12,7 @@ from pathlib import Path
 
 from scripts import agent_causal_data_intelligence as causal
 from scripts import agent_capture_evidence_preservation as preserve
+from scripts import agent_capture_session as session
 from scripts import agent_independent_evidence_attestation as attest
 from scripts import agent_integrated_campaign_reconciliation as reconcile
 from scripts import agent_integrated_campaign_registration as campaign
@@ -31,10 +32,13 @@ def contract(raw, expected, req, campaign_sha, registration_raw):
     if not isinstance(raw, bytes) or preserve.digest(raw) != reconcile.digest(expected):
         raise ValueError("economic contract digest mismatch")
     obj = forward.parse(raw, MAX_CONTRACT)
-    if (not isinstance(obj, dict) or set(obj) != {
-            "schema", "campaign_request_sha256", "registration_sha256",
-            "policy_sha256", "clock_id", "git_sha", "preset_sha256", "execution_convention"}
-            or type(obj["schema"]) is not int or obj["schema"] != 1
+    fields = {"schema", "campaign_request_sha256", "registration_sha256",
+              "policy_sha256", "clock_id", "git_sha", "preset_sha256", "execution_convention"}
+    if not isinstance(obj, dict) or type(obj.get("schema")) is not int or obj["schema"] not in (1, 2):
+        raise ValueError("invalid economic contract binding")
+    if obj["schema"] == 2:
+        fields |= {"account_binding", "observation_magic"}
+    if (set(obj) != fields
             or obj["campaign_request_sha256"] != campaign_sha
             or obj["registration_sha256"] != preserve.digest(registration_raw)
             or obj["execution_convention"] != CONVENTION):
@@ -48,6 +52,12 @@ def contract(raw, expected, req, campaign_sha, registration_raw):
             or any(c not in "0123456789abcdef" for c in git) or git == "0"*40
             or not isinstance(clock, str) or not 0 < len(clock) <= 128 or clock != clock.strip()):
         raise ValueError("invalid economic build or clock identity")
+    if obj["schema"] == 2:
+        if not any(c != "0" for c in reconcile.digest(obj["account_binding"])):
+            raise ValueError("placeholder account binding")
+        magic = obj["observation_magic"]
+        if type(magic) is not int or not 1 <= magic < 2**63:
+            raise ValueError("invalid observation magic")
     # Reuse campaign window and source semantics; the registration bytes
     # themselves are reconstructed by reconcile.report, never trusted alone.
     if req["declared_source_type"] not in ("SYNTHETIC", "DEMO_SHADOW"):
@@ -70,6 +80,12 @@ def bind_replay(req, eval_req, declared, replay_raw, replay_sha, inputs):
             or provenance["git_sha"] != declared["git_sha"]
             or provenance["preset_sha256"] != declared["preset_sha256"]):
         raise ValueError("economic replay provenance differs from signed contract")
+    if declared["schema"] == 2:
+        for group in groups.values():
+            for observation in group.values():
+                if (session.binding(observation.server, observation.account) != declared["account_binding"]
+                        or observation.magic != declared["observation_magic"]):
+                    raise ValueError("economic observation identity differs from signed contract")
     return provenance, policy, groups, ticks, duplicates
 
 
@@ -170,6 +186,14 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_ra
                               "Only observed nonoverlapping opportunities; declared capture coverage remains separate.",
                               "Common-complete comparison is susceptible to missing-data bias; no official EA baseline.",
                               "No financial approval, G2 promotion or order authorization."]}
+    # V1 remains unchanged; V2 identity matching is not authentication.
+    if declared["schema"] == 2:
+        result["economic_contract_schema"] = 2
+        result["observation_identity"] = {
+            "account_binding": declared["account_binding"],
+            "magic": declared["observation_magic"],
+            "declared_identity_matched": True,
+            "account_authentication_verified": False}
     result["report_sha256"] = scenario.sha(result)
     if len(preserve.encoded(result)) > MAX_OUTPUT:
         raise ValueError("signed economic report exceeds output budget")
