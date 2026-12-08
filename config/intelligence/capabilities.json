@@ -1523,6 +1523,31 @@
       ],
       "limitations": "Bounded observed-origin screening only; no complete market capture, independent timestamps, economic parity, official OOS, actual trading or profitability.",
       "validation": "Synthetic preserved insufficient-cohort, late registration rejection, strict index, predictive gate, missing and blocked commitments, identity, exact window geometry and signed single-origin integration tests. Three additional regressions cover exclusive atomic output, fsync/link failure and retry without overwrite. Invocation-local verified registration reuse is checked by a real signed-origin call-count regression and a forged-registration rejection test."
+    },
+    {
+      "id": "signed_campaign_economic_replay",
+      "version": 1,
+      "description": "Offline signed pre-window cost contract and matched quote replay of reconstructed observed campaign decisions",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_signed_campaign_economic_replay.py"
+      ],
+      "requires": [
+        "integrated_campaign_reconciliation",
+        "integrated_economic_replay",
+        "independent_evidence_attestation",
+        "integrated_campaign_registration"
+      ],
+      "packages": [
+        "cryptography"
+      ],
+      "inputs": [
+        "Original campaign, registration, evaluation, commitments and retained bundles",
+        "Signed pre-window economic contract, exact replay request and original quote inputs"
+      ],
+      "limitations": "Hypothetical common-complete observed opportunities only; no independent timestamps, complete capture, official EA baseline, economic approval or trading.",
+      "validation": "Three synthetic tests cover policy and source binding, signed opportunity parity, two-sided quote replay, blocked original-evidence campaign and late signatures."
     }
   ]
 }

@@ -1,0 +1,211 @@
+"""Bounded offline economic replay of signed observed campaign decisions.
+
+A separately signed pre-window cost contract binds the exact replay policy.
+No broker connection, actual P&L, independent timestamps or trading authority.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+from scripts import agent_causal_data_intelligence as causal
+from scripts import agent_capture_evidence_preservation as preserve
+from scripts import agent_independent_evidence_attestation as attest
+from scripts import agent_integrated_campaign_reconciliation as reconcile
+from scripts import agent_integrated_campaign_registration as campaign
+from scripts import agent_integrated_decision_engine as decision
+from scripts import agent_integrated_economic_replay as econ
+from scripts import agent_prospective_demo_validation as forward
+from scripts import agent_report_publication as publication
+from scripts import agent_scenario_intelligence as scenario
+
+MODEL = "GTX_SIGNED_CAMPAIGN_ECONOMIC_REPLAY_V1"
+CONVENTION = "NEXT_M15_BOUNDARY_SHARED_SNAPSHOT_THEN_COST_AWARE_TICK_REPLAY"
+MAX_CONTRACT = 16384
+MAX_OUTPUT = 16*1024**2
+
+
+def contract(raw, expected, req, campaign_sha, registration_raw):
+    if not isinstance(raw, bytes) or preserve.digest(raw) != reconcile.digest(expected):
+        raise ValueError("economic contract digest mismatch")
+    obj = forward.parse(raw, MAX_CONTRACT)
+    if (not isinstance(obj, dict) or set(obj) != {
+            "schema", "campaign_request_sha256", "registration_sha256",
+            "policy_sha256", "clock_id", "git_sha", "preset_sha256", "execution_convention"}
+            or type(obj["schema"]) is not int or obj["schema"] != 1
+            or obj["campaign_request_sha256"] != campaign_sha
+            or obj["registration_sha256"] != preserve.digest(registration_raw)
+            or obj["execution_convention"] != CONVENTION):
+        raise ValueError("invalid economic contract binding")
+    for field in ("policy_sha256", "preset_sha256"):
+        if not any(c != "0" for c in reconcile.digest(obj[field])):
+            raise ValueError("placeholder economic digest")
+    git = obj["git_sha"]
+    clock = obj["clock_id"]
+    if (not isinstance(git, str) or len(git) != 40
+            or any(c not in "0123456789abcdef" for c in git) or git == "0"*40
+            or not isinstance(clock, str) or not 0 < len(clock) <= 128 or clock != clock.strip()):
+        raise ValueError("invalid economic build or clock identity")
+    # Reuse campaign window and source semantics; the registration bytes
+    # themselves are reconstructed by reconcile.report, never trusted alone.
+    if req["declared_source_type"] not in ("SYNTHETIC", "DEMO_SHADOW"):
+        raise ValueError("unsupported campaign source type")
+    return obj
+
+
+def bind_replay(req, eval_req, declared, replay_raw, replay_sha, inputs):
+    replay_req = econ.request(replay_raw, replay_sha)
+    if (replay_req["source"] != req["source"]
+            or replay_req["training_cutoff_utc"] != req["training_cutoff_utc"]
+            or replay_req["evaluation_start_utc"] != req["window_start_utc"]
+            or replay_req["evaluation_end_utc"] != req["window_end_utc"]
+            or replay_req["preservation_manifest_sha256"] != eval_req["preservation_manifest_sha256"]
+            or replay_req["clock_id"] != declared["clock_id"]
+            or replay_req["replay_sha256"]["policy"] != declared["policy_sha256"]):
+        raise ValueError("replay differs from registered economic scope")
+    provenance, policy, groups, ticks, duplicates = econ.replay_inputs(replay_req, inputs)
+    if (provenance["source_type"] != {"SYNTHETIC": "synthetic", "DEMO_SHADOW": "demo"}[req["declared_source_type"]]
+            or provenance["git_sha"] != declared["git_sha"]
+            or provenance["preset_sha256"] != declared["preset_sha256"]):
+        raise ValueError("economic replay provenance differs from signed contract")
+    return provenance, policy, groups, ticks, duplicates
+
+
+def bound_opportunities(cohort, fit, req, ledger):
+    """Internal join: each frozen candidate must match the reconstructed signed ledger."""
+    rows = econ.freeze_opportunities(cohort, fit, req["window_start_utc"], req["window_end_utc"])
+    if len(rows) != len(ledger):
+        raise ValueError("economic opportunity denominator differs from observed cohort")
+    for frozen, signed in zip(rows, ledger, strict=True):
+        if (signed["origin_event_sha256"] != frozen["row_id"]
+                or any(signed[k] != frozen[k] for k in
+                       ("decision_at_utc", "horizon_start_utc", "horizon_end_utc", "origin_contract_sha256"))
+                or signed["commitment_status"] != "SIGNED_REGISTERED_DECISION_SCREEN_PASS"
+                or signed["candidate_parity"] is not True
+                or signed["shadow_action"] != "NO_TRADE"
+                or econ.SIDES.get(signed["research_hypothesis"]) != frozen["directions"]["CONDITIONAL"]):
+            raise ValueError("economic opportunity differs from signed decision")
+    return rows
+
+
+def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_raw,
+           registration_receipts, evaluation_raw, evaluation_sha, index_raw,
+           contract_raw, contract_sha, contract_receipts, replay_raw, replay_sha, inputs):
+    req = campaign.request(campaign_raw, campaign_sha)
+    eval_req = reconcile.evaluation_request(evaluation_raw, evaluation_sha, req,
+                                             campaign_sha, registration_raw, index_raw)
+    declared = contract(contract_raw, contract_sha, req, campaign_sha, registration_raw)
+    provenance, policy, groups, ticks, duplicates = bind_replay(req, eval_req, declared,
+                                                               replay_raw, replay_sha, inputs)
+    predictive = reconcile.report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_raw,
+                                  registration_receipts, evaluation_raw, evaluation_sha, index_raw)
+    reg = forward.parse(registration_raw, campaign.MAX_OUTPUT)
+    receipts = campaign.signed_window(contract_raw, trust_raw, req["trust_policy_sha256"],
+                                      contract_receipts, reg["claimed_not_before_utc"], req["window_start_utc"])
+    flags = list(predictive["summary"]["review_flags"])
+    if not receipts["declared_quorum_met"]:
+        flags.append("PRE_WINDOW_ECONOMIC_POLICY_SIGNATURE_QUORUM_MISSING")
+    if not predictive["summary"]["predictive_screen_scored"]:
+        flags.append("PREDICTIVE_CAMPAIGN_SCREEN_BLOCKED")
+    observed = predictive["ledger"]
+    opportunities = None
+    comparison = None
+    snapshot = None
+    ledger = [{"row_id": r["origin_event_sha256"], "decision_at_utc": r["decision_at_utc"],
+               "commitment_status": r["commitment_status"], "research_hypothesis": r["research_hypothesis"],
+               "net_r": dict.fromkeys(econ.ARMS),
+               "statuses": dict.fromkeys(econ.ARMS, "CAMPAIGN_OR_POLICY_SCREEN_BLOCKED")} for r in observed]
+    if not flags:
+        # Same pins and fixed cutoff, not a fresh fit on evaluation data.
+        dirs = [reconcile.bundle(catalog, pin) for pin in eval_req["preservation_manifest_sha256"]]
+        raw = decision.cohort_request(eval_req, req["window_end_utc"])
+        cohort = causal.scenario_dataset(dirs, raw)
+        if cohort["report_sha256"] != predictive["evaluation_cohort_sha256"]:
+            raise ValueError("economic cohort differs from reconstructed campaign")
+        opportunities = bound_opportunities(cohort, reg["frozen_model"]["fit"], req, observed)
+        snapshot = causal.build(dirs, raw)
+        if (snapshot["preserved_campaign_inputs"] != cohort["preserved_campaign_inputs"]
+                or snapshot["archive_event_count"] != cohort["archive_event_count"]
+                or snapshot["bar_witness_count"] != cohort["bar_witness_count"]):
+            raise ValueError("economic reference snapshot differs from campaign cohort")
+        ledger = econ.evaluate(opportunities, groups, ticks, policy, req["source"]["offset_seconds"],
+                               econ.signal_index(snapshot, req["source"]))
+        for row, signed in zip(ledger, observed, strict=True):
+            row.update(commitment_status=signed["commitment_status"],
+                       research_hypothesis=signed["research_hypothesis"],
+                       envelope_sha256=signed["envelope_sha256"])
+        diagnostics = econ.summarize(ledger, cohort)
+        flags.extend(diagnostics["review_flags"])
+        # Do not expose an apparently favorable aggregate on a blocked screen.
+        comparison = diagnostics if not flags else {
+            k: v for k, v in diagnostics.items()
+            if k not in ("descriptive_metrics", "conditional_minus_reference_mean_r")}
+    result = {"schema": 1, "model": MODEL, "source": req["source"],
+              "status": "SIGNED_OBSERVED_ECONOMIC_SCREEN_SCORED" if not flags else "ECONOMIC_CAMPAIGN_REVIEW_REQUIRED",
+              "campaign_request_sha256": campaign_sha,
+              "registration_sha256": preserve.digest(registration_raw),
+              "economic_contract_sha256": contract_sha,
+              "economic_policy_signature_screen": receipts,
+              "evaluation_request_sha256": evaluation_sha, "replay_request_sha256": replay_sha,
+              "predictive_report_sha256": predictive["report_sha256"],
+              "frozen_model_sha256": predictive["frozen_model_sha256"],
+              "decision_policy_sha256": predictive["decision_policy_sha256"],
+              "evaluation_cohort_sha256": predictive["evaluation_cohort_sha256"],
+              "reference_snapshot_sha256": snapshot["report_sha256"] if snapshot is not None else None,
+              "replay_provenance": provenance, "exact_duplicate_observations": duplicates,
+              "execution_convention": CONVENTION, "observed_eligible_origins": len(observed),
+              "signed_commitments": predictive["summary"]["signed_commitments"],
+              "ledger": ledger, "ledger_sha256": scenario.sha(ledger),
+              "frozen_hypotheses_sha256": scenario.sha(opportunities),
+              "comparison": comparison, "review_flags": sorted(set(flags)),
+              "economic_parity_verified": False, "preregistration_verified": False,
+              "campaign_completeness_verified": False, "witness_independence_verified": False,
+              "capture_schedule_reconciled": False, "official_ea_baseline_verified": False,
+              "actual_account_pnl": None, "shadow_action": "NO_TRADE", "campaign_start_authorized": False,
+              **forward.authority(),
+              "limitations": ["Signed pre-window policy claims do not establish trusted time or independent witness identity.",
+                              "Retained replay has hypothetical costs, not broker fills or account P&L.",
+                              "Only observed nonoverlapping opportunities; declared capture coverage remains separate.",
+                              "Common-complete comparison is susceptible to missing-data bias; no official EA baseline.",
+                              "No financial approval, G2 promotion or order authorization."]}
+    result["report_sha256"] = scenario.sha(result)
+    if len(preserve.encoded(result)) > MAX_OUTPUT:
+        raise ValueError("signed economic report exceeds output budget")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    names = ("bundle-root", "commitment-root", "campaign", "registration", "trust-policy",
+             "registration-receipts", "evaluation", "index", "economic-contract", "economic-receipts",
+             "replay-request", *econ.INPUTS, "output")
+    for name in names:
+        parser.add_argument("--"+name, type=Path, required=True)
+    for name in ("campaign", "evaluation", "economic-contract", "replay-request"):
+        parser.add_argument("--expected-"+name+"-sha256", required=True)
+    args = parser.parse_args()
+    try:
+        out = publication.output_path(args.output, [getattr(args, n.replace("-", "_"))
+                                                   for n in names if n != "output"])
+        result = report(reconcile.DirectoryCatalog(args.bundle_root), args.commitment_root,
+                        preserve.read(args.campaign, causal.MAX_REQUEST), args.expected_campaign_sha256,
+                        preserve.read(args.registration, campaign.MAX_OUTPUT),
+                        preserve.read(args.trust_policy, attest.MAX_POLICY),
+                        preserve.read(args.registration_receipts, attest.MAX_RECEIPTS),
+                        preserve.read(args.evaluation, causal.MAX_REQUEST), args.expected_evaluation_sha256,
+                        preserve.read(args.index, reconcile.MAX_INDEX),
+                        preserve.read(args.economic_contract, MAX_CONTRACT), args.expected_economic_contract_sha256,
+                        preserve.read(args.economic_receipts, attest.MAX_RECEIPTS),
+                        preserve.read(args.replay_request, causal.MAX_REQUEST), args.expected_replay_request_sha256,
+                        {k: preserve.read(getattr(args, k), econ.MAX_BYTES) for k in econ.INPUTS})
+        publication.publish_bytes(out, preserve.encoded(result), MAX_OUTPUT)
+        print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
+                          "new_order_authorized": False}))
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
+        parser.exit(2, "Signed economic campaign rejected: "+str(exc)+"\n")
+
+
+if __name__ == "__main__":
+    main()
