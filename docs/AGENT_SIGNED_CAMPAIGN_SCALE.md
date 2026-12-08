@@ -91,3 +91,24 @@ Capacity acceptance still requires a completed 100-origin run and review of
 its measured resource record, reproducible report digest, failure cases and
 current budgets. Do not raise limits automatically. The four-origin result
 is not full acceptance. No actual market or trading activity.
+
+## Adversarial original-evidence checks (A2)
+
+The existing opt-in scale test now runs four additional negative cases:
+a cryptographically invalid receipt with a recomputed artifact/index/evaluation
+digest; a genuinely signed but changed frozen-model envelope; a genuine receipt
+at the exclusive horizon start; and an actual preserved outcome archived after
+the frozen evaluation cutoff. The first two must reject at signature or
+reconstruction validation rather than at the outer digest check. The third
+keeps the complete observed denominator with no eligible signed commitment.
+The fourth is a separate one-origin experiment with valid commitment and
+post-window preserved outcome; the label must remain unresolved. No synthetic
+PASS flags, production algorithm changes, sample reductions or authority.
+
+These cases reuse the existing synthetic fixture and index just one commitment
+to bound additional verification. They do not replace the full 100-origin
+positive path, missing-commitment case, original byte-tampering check, or exact
+repeat report. The four extra cases and their separate elapsed time appear
+only in a successfully completed opt-in run. The five-hour workflow budget
+is unchanged; a timeout is not acceptance. A 100-origin positive run and
+independent review are still required.
