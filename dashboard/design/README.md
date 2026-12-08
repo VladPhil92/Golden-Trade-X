@@ -1,5 +1,9 @@
 # UI-02 — Visual system preparation (GTX 15.7)
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). Preparación offline; herramientas integradas, medición y aceptación Windows pendientes. No seleccionar toolkit por disponibilidad de código. [Matriz de avance](../../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 Status: provisional offline preparation. UI-01 #256 and UI-02 #258 are merged; the original implementation baseline was fb4eb67ef6a3e2e967cf4627a4348ec0347b8aa6. At corrective inspection 447d0d2, all four workflows on each PR head succeeded; this is not independent acceptance of either package or a Windows GUI benchmark. No change to existing dashboards, engine, requirements, workflows, capture or permissions.
 
 ## Identity

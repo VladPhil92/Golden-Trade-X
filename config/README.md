@@ -1,5 +1,9 @@
 # Configuración versionada
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 42 archivos; conservar políticas y presets congelados; reconciliar contratos MTF sin modificar permisos. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 - Baseline: [GoldenTradeX.set](GoldenTradeX.set) y perfiles de investigación en [research/](research/). No modificar riesgo ni activar trading real.
 - [intelligence/](intelligence/): [capabilities](intelligence/capabilities.json) y [permissions](intelligence/permissions.json); catálogo de investigación, no tokens de autoridad.
 - [campaign_requirements.lock](campaign_requirements.lock): dependencias directas exactas de campañas.
