@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import math
-from types import MappingProxyType
 
 from scripts import agent_timeframe_registry as tf
 from scripts import agent_daily_session_calendar as calendar
@@ -16,10 +15,7 @@ MAX_BYTES = 1024**2
 MODEL = "GTX_NATIVE_MTF_OBSERVATION_ARTIFACT_V1"
 CAPTURE_MODEL = "GTX_NATIVE_MTF_CAPTURE_V1"
 # Independent MT5 ENUM_TIMEFRAMES contract; never trust the artifact or adapter.
-NATIVE_FRAME_IDS = MappingProxyType({
-    "M1": 1, "M5": 5, "M15": 15, "M30": 30,
-    "H1": 16385, "H4": 16388, "D1": 16408,
-})
+NATIVE_FRAME_IDS = tf.NATIVE_FRAME_IDS
 FALSE_FLAGS = ("historical_offsets_verified", "source_authentication_verified",
                "market_completeness_verified", "historical_receipt_verified",
                "training_authorized", "acquisition_authorized", "new_order_authorized")
