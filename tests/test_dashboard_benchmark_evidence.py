@@ -105,3 +105,26 @@ def test_cli_template_exclusive_and_evaluation(tmp_path, capsys):
     assert error.value.code == 2 and path.read_bytes() == original
     assert main(["evaluate", str(path)]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "NOT_MEASURED"
+
+
+@pytest.mark.parametrize("version", ["3.12.", "3.12.x", "3.12.01", "3.12.1rc1",
+                                     "3.12.1 ", "3.12.١", "3.12.1.2"])
+def test_matching_incomplete_or_noncanonical_python_versions_rejected(version):
+    record = complete()
+    record["environment"]["python_version"] = version
+    for run in record["candidates"].values():
+        run["python_version"] = version
+    with pytest.raises(EvidenceError, match="exact Python 3.12 patch version"):
+        evaluate(record)
+
+
+@pytest.mark.parametrize("version", ["3.12.0", "3.12.16"])
+def test_exact_matching_python_patch_versions_accepted(version):
+    record = complete()
+    record["environment"]["python_version"] = version
+    for run in record["candidates"].values():
+        run["python_version"] = version
+    result = evaluate(record)
+    assert result["status"] == "OPERATOR_RECORDED_NOT_INDEPENDENTLY_VERIFIED"
+    assert result["framework_selected"] is None
+    assert result["ui02_accepted"] is result["operational_authority"] is False
