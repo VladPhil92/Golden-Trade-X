@@ -1383,7 +1383,8 @@
       "maturity": "experimental",
       "modules": [
         "scripts/agent_causal_data_intelligence.py",
-        "scripts/agent_native_mtf_causal_normalization.py"
+        "scripts/agent_native_mtf_causal_normalization.py",
+        "scripts/agent_native_mtf_campaign_memory.py"
       ],
       "requires": [
         "acquisition_runtime",
