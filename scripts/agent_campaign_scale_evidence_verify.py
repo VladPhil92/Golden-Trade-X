@@ -35,7 +35,51 @@ def invalid_constant(_value):
     raise ValueError("nonfinite JSON constant")
 
 
-def screen(raw, expected_zip, checkout, run_id, attempt, scale):
+RECONCILIATION_PROPERTY = "gtx_scale_reconciliation_v1"
+SCALE_CASE = "test_signed_campaign_original_evidence_scale"
+MAX_RECONCILIATION_BYTES = 8192
+
+
+def reconciliation_summary(suite, cases, scale, required):
+    """Validate retained claims, not the authenticity of the test runner."""
+    properties = [p for p in suite.iter("property")
+                  if p.get("name") == RECONCILIATION_PROPERTY]
+    if not properties:
+        if required:
+            raise ValueError("retained reconciliation summary required")
+        return None
+    target = next(c for c in cases if c.get("name") == SCALE_CASE)
+    if (len(properties) != 1
+            or properties[0] not in target.findall("./properties/property")):
+        raise ValueError("unexpected reconciliation property inventory or placement")
+    raw = properties[0].get("value")
+    if not isinstance(raw, str) or not 0 < len(raw.encode("utf-8")) <= MAX_RECONCILIATION_BYTES:
+        raise ValueError("invalid reconciliation summary size")
+    obj = json.loads(raw, object_pairs_hook=strict_object, parse_constant=invalid_constant)
+    counts = {"schema": 1, "synthetic_origins": scale,
+              "observed_eligible_origins": scale, "signed_commitments": scale,
+              "resolved_outcomes": scale, "missing_case_observed_origins": scale,
+              "missing_case_signed_commitments": scale-1, "adversarial_cases_passed": 4}
+    booleans = {"repeated_exact_bytes": True, "missing_case_conditional_is_null": True,
+                "tampered_receipt_rejected": True, "synthetic_only": True,
+                "acceptance_certified": False, "new_order_authorized": False}
+    fields = set(counts) | set(booleans) | {"model", "status", "report_sha256",
+                                          "repeat_report_sha256"}
+    if (type(obj) is not dict or set(obj) != fields
+            or obj["model"] != "GTX_SYNTHETIC_SCALE_RECONCILIATION_V1"
+            or obj["status"] != ("OBSERVED_CAMPAIGN_PREDICTIVE_SCREEN_SCORED" if scale == 100
+                                 else "CAMPAIGN_REVIEW_REQUIRED")
+            or any(type(obj[k]) is not int or obj[k] != n for k, n in counts.items())
+            or any(obj[k] is not v for k, v in booleans.items())):
+        raise ValueError("reconciliation summary counts, status or claims mismatch")
+    report = obj["report_sha256"]
+    if (not isinstance(report, str) or not re.fullmatch("[0-9a-f]{64}", report)
+            or report == "0"*64 or obj["repeat_report_sha256"] != report):
+        raise ValueError("reconciliation report digest mismatch")
+    return obj
+
+
+def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_reconciliation=False):
     if type(raw) is not bytes or not 0 < len(raw) <= MAX_ZIP or digest(raw) != expected_zip:
         raise ValueError("ZIP size or retained digest mismatch")
     if (not isinstance(checkout, str) or not re.fullmatch("[0-9a-f]{40}", checkout)
@@ -111,7 +155,8 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale):
             or any(c.get("classname") != CLASSNAME or any(
                 child.tag in ("failure", "error", "skipped") for child in c.iter()) for c in cases)):
         raise ValueError("JUnit test identities or outcomes mismatch")
-    return {"schema": 1, "model": "GTX_SCALE_EVIDENCE_SCREEN_V1",
+    summary = reconciliation_summary(suite, cases, scale, require_reconciliation)
+    result = {"schema": 1, "model": "GTX_SCALE_EVIDENCE_SCREEN_V1",
             "status": "RETAINED_100_MODE_SCREEN_PASS" if scale == 100 else "REHEARSAL_4_MODE_SCREEN_PASS",
             "archive_sha256": expected_zip, "junit_sha256": digest(xml), "checkout_sha": checkout,
             "github_run_id": run_id, "github_run_attempt": attempt, "reported_synthetic_origins": scale,
@@ -121,6 +166,12 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale):
             "limitations": ["Checks retained bytes and claimed run identity, not GitHub origin authentication.",
                             "Does not reconstruct the signed campaign or verify log-only report digests.",
                             "Independent review and exact integrated revision remain required."]}
+    if summary is not None:
+        result["retained_reconciliation_summary"] = summary
+        result["limitations"][1] = (
+            "Retained claims are internally consistent; does not reconstruct the campaign "
+            "or independently verify the reported reconciliation digest.")
+    return result
 
 
 def main():
@@ -131,6 +182,8 @@ def main():
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--attempt", required=True)
     parser.add_argument("--scale", required=True, type=int, choices=(4, 100))
+    parser.add_argument("--require-reconciliation", action="store_true",
+                        help="reject artifacts without the retained reconciliation property")
     args = parser.parse_args()
     try:
         if args.artifact.is_symlink() or not args.artifact.is_file():
@@ -138,7 +191,8 @@ def main():
         with args.artifact.open("rb") as stream:
             raw = stream.read(MAX_ZIP+1)
         result = screen(raw, args.expected_zip_sha256, args.checkout_sha,
-                        args.run_id, args.attempt, args.scale)
+                        args.run_id, args.attempt, args.scale,
+                        require_reconciliation=args.require_reconciliation)
         print(json.dumps(result, sort_keys=True, allow_nan=False))
     except (ValueError, TypeError, KeyError, OSError, OverflowError, RecursionError,
             zipfile.BadZipFile, ET.ParseError, RuntimeError) as exc:
