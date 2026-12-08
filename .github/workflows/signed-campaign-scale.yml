@@ -1,0 +1,64 @@
+name: Signed Campaign Scale Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/signed-campaign-scale.yml'
+      - 'tests/test_agent_integrated_campaign_scale.py'
+      - 'tests/test_agent_integrated_campaign_registration.py'
+      - 'tests/test_agent_integrated_decision_engine.py'
+      - 'scripts/agent_integrated_campaign_*.py'
+      - 'scripts/agent_integrated_decision_engine.py'
+      - 'scripts/agent_causal_data_intelligence.py'
+      - 'scripts/agent_capture_evidence_preservation.py'
+      - 'scripts/agent_independent_evidence_attestation.py'
+      - 'scripts/agent_integrated_signed_parity.py'
+      - 'requirements.txt'
+      - 'config/campaign_requirements.lock'
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Synthetic signed campaign size (no broker or financial data)
+        required: true
+        default: '4'
+        type: choice
+        options:
+          - '4'
+          - '100'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  signed-campaign-scale:
+    name: Signed original-evidence campaign regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GTX_SIGNED_CAMPAIGN_SCALE: ${{ github.event_name == 'pull_request' && '4' || inputs.scale }}
+      PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: config/campaign_requirements.lock
+      - name: Install frozen supported environment
+        run: |
+          python -m pip install -r config/campaign_requirements.lock
+          python -m pip check
+      - name: Validate explicit synthetic mode
+        run: |
+          python -c 'import os; assert os.environ["GTX_SIGNED_CAMPAIGN_SCALE"] in ("4", "100")'
+      - name: Run original-evidence scale test and retain real timing in job log
+        run: |
+          python -m pytest tests/test_agent_integrated_campaign_scale.py -v -s --tb=short
