@@ -110,7 +110,7 @@ def bound_opportunities(cohort, fit, req, ledger):
 def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_raw,
            registration_receipts, evaluation_raw, evaluation_sha, index_raw,
            contract_raw, contract_sha, contract_receipts, replay_raw, replay_sha, inputs,
-           *, schedule_evidence=None):
+           *, schedule_evidence=None, include_boundary_inventory=False):
     req = campaign.request(campaign_raw, campaign_sha)
     eval_req = reconcile.evaluation_request(evaluation_raw, evaluation_sha, req,
                                              campaign_sha, registration_raw, index_raw)
@@ -240,6 +240,22 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_ra
             "complete_market_coverage_verified": False}
         result["limitations"][2] = ("Declared schedule and observed origins reconciled locally; "
                                     "no full market coverage or independent account authentication.")
+    if include_boundary_inventory:
+        # Inventory the original-evidence reconstructed observed denominator,
+        # even if commitments or policy screens block any economic scoring.
+        # Reuse the existing deterministic replay inventory; no new selection.
+        boundaries = [{"row_id": row["origin_event_sha256"],
+                       "horizon_start_utc": row["horizon_start_utc"]}
+                      for row in observed]
+        inventory = econ.boundary_inventory(boundaries, groups, req["source"]["offset_seconds"])
+        result["observed_boundary_inventory"] = {
+            "predictive_report_sha256": predictive["report_sha256"],
+            "replay_request_sha256": replay_sha,
+            "economic_scoring_blocked": bool(flags),
+            "inventory": inventory,
+            "quote_quality_verified": False,
+            "new_order_authorized": False,
+        }
     result["report_sha256"] = scenario.sha(result)
     if len(preserve.encoded(result)) > MAX_OUTPUT:
         raise ValueError("signed economic report exceeds output budget")
@@ -260,6 +276,8 @@ def main():
         parser.add_argument("--"+name, type=Path)
     parser.add_argument("--expected-schedule-sha256")
     parser.add_argument("--expected-schedule-index-sha256")
+    parser.add_argument("--include-boundary-inventory", action="store_true",
+                        help="account for observed campaign boundaries even when scoring is blocked")
     args = parser.parse_args()
     try:
         optional = [getattr(args, n.replace("-", "_")) for n in schedule_names]
@@ -288,7 +306,8 @@ def main():
                         preserve.read(args.economic_receipts, attest.MAX_RECEIPTS),
                         preserve.read(args.replay_request, causal.MAX_REQUEST), args.expected_replay_request_sha256,
                         {k: preserve.read(getattr(args, k), econ.MAX_BYTES) for k in econ.INPUTS},
-                        schedule_evidence=schedule_evidence)
+                        schedule_evidence=schedule_evidence,
+                        include_boundary_inventory=args.include_boundary_inventory)
         publication.publish_bytes(out, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
