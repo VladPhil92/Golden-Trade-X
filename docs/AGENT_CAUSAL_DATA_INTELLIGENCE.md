@@ -116,3 +116,41 @@ output bounds and the capability contract. Exact-head CI and independent
 review are required. This is permitted isolated preparatory work, not
 acceptance of 14.1 or 14.2; the real pilot and sustained campaign require
 separate evidence and review. No operator artifacts committed.
+
+
+## Cross-calendar native evidence memory (preparatory 14.2)
+
+`scripts.agent_native_mtf_campaign_memory.consolidate(groups, as_of_utc)`
+rebuilds an offline snapshot from original artifact bytes. Each group is
+an exact mapping of profile_sha256, calendar_sha256 and artifacts (a list
+of original byte/digest pairs). Groups identify profile/calendar versions,
+not proven independent campaigns. All original inputs must be independently
+pinned and accessible; this does not accept self-asserted derived reports.
+
+Reuses the native normalizer and canonical ledger for every group. Source
+(account binding, server, symbol, clock), fixed UTC offset, frame geometry
+and cadence must match exactly; only the calendar digest may vary. Explicit
+overlapping but nonidentical daily intervals across declarations fail closed;
+omitted intervals are not inferred closed or open. Calendar renewal does not
+rewrite prior profiles, timestamps or witnesses. The same origin across
+compatible calendars counts once; matching payloads retain all witnesses with
+both profile and calendar hashes. Contradictory payloads are quarantined with
+no usable bar, single end or availability. Missing/partial/stale diagnostics
+remain grouped by original artifact; no fill, backdating or chronology claim
+from later evidence. Availability is the earliest retained sweep cutoff, not
+independently authenticated archive time. Do not use a later snapshot to
+reconstruct an earlier decision.
+
+Global bounds: 32 groups, 512 supplied artifacts (including repeats), 64 MiB
+original bytes, 8 MiB output. Deterministic order and report SHA-256 are
+retained along with group-level normalization and ledger digests.
+`publish(output, groups, as_of_utc)` uses existing exclusive report
+publication; caller selects a new path outside retained evidence. This is
+rebuildable persistent snapshot publication, not a mutable database, full
+campaign continuity audit, unbounded history, independently authenticated
+calendar or market completeness. No collection, permissions, labels,
+training, trading or automatic restoration. Real sustained evidence and
+independent acceptance remain pending. Thirteen synthetic test instances
+cover renewed calendar deduplication, cross-calendar conflict, partial
+groups, identity/geometry/session conflict, duplicate groups, cutoff,
+global limits, exclusive publication and operator-only registration.
