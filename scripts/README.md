@@ -1,5 +1,9 @@
 # Python — Implementación y herramientas
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 191 archivos; registro, captura nativa, verificador, ledger, runtime y checkpoint integrados #257/#266/#270/#277/#280; #281/#283 abiertos; no afirmar campaña local. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 Los módulos `agent_*.py` son investigación y supervisión de alcance controlado; el [índice de capacidades](../docs/CAPABILITY_INDEX.md) relaciona los 113 módulos del corte. El resto incluye parser MT5, Strategy Tester, walk-forward, robustez, validación oficial, telemetría, reportes y controles de seguridad. Consulte cada contrato antes de ejecutar. Ejecute solamente sobre copias estables; los scripts de adquisición son explícitamente operator-run. No usar artefactos sintéticos como resultados financieros. Python 3.12; dependencias en [requirements.txt](../requirements.txt) y lock de campaña en [config](../config/campaign_requirements.lock).
 
 ## Archivos no agent del corte

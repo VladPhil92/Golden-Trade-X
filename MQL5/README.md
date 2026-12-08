@@ -1,5 +1,9 @@
 # MetaTrader 5 — EA y módulos
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 46 archivos; verificación Windows del head en curso. El baseline M15 no certifica decisiones independientes en siete marcos. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 El EA oficial [GoldenTradeX.mq5](Experts/GoldenTradeX/GoldenTradeX.mq5) conserva versión 2.64; [GoldenTradeXOpportunityShadow.mq5](Experts/GoldenTradeX/GoldenTradeXOpportunityShadow.mq5) es investigación shadow, no ejecución autorizada. [Includes](Include/GoldenTradeX/) separan señales, riesgo, ejecución, estado, calendario y telemetría; [tests MQL5](Scripts/Tests/) se compilan y ejecutan por el workflow Windows. No sustituirlos por las hipótesis Python de GTX 14.3. Mantener `InpAllowRealTrading=false`, presets y límites intactos. Ver [arquitectura](../docs/ARCHITECTURE.md) y [campaña oficial](../docs/L4_OFFICIAL_OOS_CAMPAIGN.md).
 
 ## Módulos y verificación

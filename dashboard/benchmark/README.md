@@ -1,5 +1,9 @@
 # UI-02 toolkit comparison — preparation for UI-03 (GTX 15.7)
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). Preparación offline; herramientas integradas, medición y aceptación Windows pendientes. No seleccionar toolkit por disponibilidad de código. [Matriz de avance](../../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 Status: executable synthetic benchmark candidates, not measured, not UI-03 integration. Main baseline ea8d3a138e84546bc2326f296728a51d3e57c1cf. At inspection PR #259 had three successful workflows and CI running; its acceptance is independent. No change to those files. UI-02 and UI-01 acceptance, original assets and independent review still gate UI-03. No production framework decision.
 
 ## Run on Windows (only when no active capture would be disrupted)

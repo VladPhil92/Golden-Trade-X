@@ -1,5 +1,9 @@
 # Documentación de Golden Trade X
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 161 archivos; inventario actual y matriz sustituyen índices históricos para navegación. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 Puntos de entrada: [Plan Maestro](GTX_MASTER_ROADMAP.md), [estado verificable](GTX_IMPLEMENTATION_STATUS.md), [mapa de repositorio](REPOSITORY_MAP.md), [arquitectura](ARCHITECTURE.md), [constitución GTX-FIO](AGENT_MASTER_SPECIFICATION.md), [índice de capacidades](CAPABILITY_INDEX.md), [campaña oficial](L4_OFFICIAL_OOS_CAMPAIGN.md), [ensayo de escala](AGENT_SIGNED_CAMPAIGN_SCALE.md) y [auditorías](audits/). Los documentos históricos conservan su alcance original; los estados vigentes se contrastan con el commit y los checks exactos.
 
 ## Documentos existentes al corte

@@ -1,5 +1,9 @@
 # Evidencia y datos retenidos
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 24 archivos; preservar artefactos de revisión y congelación. Evidencia de PC/campaña local no inspeccionada. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 [research/](research/) conserva artefactos de revisión y congelación del calendario económico y entornos XM. Mantener bytes, digests y procedencia originales. Los directorios calendar-sources, calendar-review, calendar-freeze, environment-review y environment-freeze tienen funciones separadas; no convertir un ejemplo, revisión o aprobación de configuración en evidencia OOS. No registrar credenciales, claves privadas, diarios activos o datos sintéticos como resultados reales. No existe campaña OOS completada verificada en este corte. Consultar [preservación](../docs/AGENT_CAPTURE_EVIDENCE_PRESERVATION.md) y [campaña oficial](../docs/L4_OFFICIAL_OOS_CAMPAIGN.md).
 
 ## Inventario del corte

@@ -1,5 +1,9 @@
 # Tests — Verificación y aceptación
 
+## Actualización de inventario — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). 181 archivos; el run predictivo 100 (47987991986) ya está documentado como exitoso sintético; economía 4 (47992451899), economía 100 no acreditada en esta revisión. Las listas inferiores son históricas. [Matriz de avance](../docs/GTX_COMPONENT_PROGRESS.md) · [Inventario completo](../docs/REPOSITORY_COMPONENT_INVENTORY.md). Secciones inferiores conservan su corte histórico.
+
 La suite ordinaria conserva las pruebas Python, los checks de configuración y el umbral existente de cobertura de los módulos configurados; la compilación y ejecución MQL5 ocurren en Windows. Ver [CI](../.github/workflows/ci.yml). La prueba [de escala firmada](test_agent_integrated_campaign_scale.py) exige modo explícito 4 o 100 para ejecutar el caso costoso; el workflow [dedicado](../.github/workflows/signed-campaign-scale.yml) ejecuta 4. Al corte, 4 pasó realmente; 100 pendiente. Los fixtures sintéticos comprueban contratos, no rentabilidad ni cobertura de mercado. No reducir floors o alterar expectativas para ocultar fallos.
 
 ## Inventario de pruebas del corte

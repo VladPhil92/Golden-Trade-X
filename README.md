@@ -1,5 +1,20 @@
 # Golden Trade X
 
+## Estado actual — 8 diciembre 2026
+
+Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a): 707 archivos y 34 directorios. [Matriz de fases con barras](docs/GTX_COMPONENT_PROGRESS.md) · [Inventario por componente](docs/REPOSITORY_COMPONENT_INVENTORY.md) · [Mapa](docs/REPOSITORY_MAP.md). GTX conserva M15 como baseline de investigación y cuenta con piloto nativo M1/M5/M15/M30/H1/H4/D1, no con siete estrategias aceptadas. Ruta crítica 14.1–14.3; 14.4 diseño offline; 15.7 UI preparatoria. PR #281/#282/#283 abiertos. Reproducible Validation exitoso; CI/Security/MQL5 Windows en curso en el head exacto. Gates G1–G5 sin aceptación acreditada; sin DEMO transaccional ni live.
+
+| Fase | Componente | Avance de hitos documentales/técnicos | Hitos ordenados (los primeros N están observados) | Evidencia al corte | Siguiente condición |
+|---|---|---|---|---|---|
+| 14.1 | Adquisición nativa MTF | `████░ 4/5` | Perfil 7 TF; captura; verificador/ledger; runtime/checkpoint; campaña local aceptada | #257, #266, #270, #277, #280; #281/#283 abiertos | Campaña real, exclusión de escritores y recuperación/recursos verificados |
+| 14.2 | Datos causales | `██░░ 2/4` | Contrato legacy; requisito MTF; cohorte MTF integrada; aceptación causal real | #213–214; #255 | Unir as-of siete marcos, disponibilidad y etiquetas sin fuga |
+| 14.3 | Motor integrado | `███░░ 3/5` | Motor legacy; escala predictiva 100; ensayo económico 4; economía 100 acreditada; G2 prospectivo | #242–254; runs 47987991986 y 47992451899 | Economía 100, política común, evidencia prospectiva, G1/G2 |
+| 14.4 | Guardián de riesgo | `█░░░ 1/4` | Diseño; integración independiente; carreras/restart; aceptación | #248 (diseño) | Reserva atómica, caducidad, kill switch; depende de 14.3 |
+| 15.7 | Command Center | `██░░░ 2/5` | UI-01 diseño; UI-02 herramientas; UI-02 aceptación; UI-03 shell; UI-04–11 integración/aceptación | #256, #258, #261, #268, #271–276, #278; #282 abierto | Benchmark Windows, identidad/licencia y shell; UI-03 preparatorio no cerrado |
+| 15.10 | Release Candidate | `█░░░ 1/4` | Criterios; candidato congelado; evidencia; dictamen | Plan Maestro | GO para revisión / NO-GO / DEFERRED; sin live |
+
+Barras = hitos observados de alcance desigual, no porcentajes de preparación. El resto de este README conserva información histórica; para estado actual prevalece el corte anterior y la matriz.
+
 [![CI](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/ci.yml/badge.svg)](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/ci.yml)
 [![MQL5 Windows Build](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/mql5-windows.yml/badge.svg)](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/mql5-windows.yml)
 [![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-blue.svg)](LICENSE)
