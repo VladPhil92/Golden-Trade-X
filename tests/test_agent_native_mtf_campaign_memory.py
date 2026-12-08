@@ -1,0 +1,148 @@
+"""Original synthetic evidence groups, not actual capture campaigns."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from scripts import agent_daily_session_calendar as cal
+from scripts import agent_native_mtf_campaign_memory as memory
+from scripts import agent_timeframe_registry as tf
+from tests.test_agent_native_mtf_evidence import synthetic, pack
+
+
+def group(e):
+    raw, sha, p, c = pack(e)
+    return {"profile_sha256": p, "calendar_sha256": c, "artifacts": [(raw, sha)]}
+
+
+def renew(e, change=None):
+    """A new explicit calendar with identical observed geometry by default."""
+    e = copy.deepcopy(e)
+    p, c = json.loads(e["profile_utf8"]), json.loads(e["calendar_utf8"])
+    c["coverage_end_utc"] += 86400
+    if change == "geometry":
+        p["observation_interval_seconds"] = 1 if p["observation_interval_seconds"] != 1 else 2
+    elif change == "overlap":
+        c["sessions"][1]["end_utc"] -= 3600
+    elif change == "source":
+        p["source"]["account_binding_sha256"] = "d"*64
+        c["source"] = p["source"]
+    cr = tf.encoded(c)
+    p["calendar_sha256"] = tf.digest(cr)
+    pr = tf.encoded(p)
+    e.update(profile_utf8=pr.decode(), calendar_utf8=cr.decode(),
+             profile_sha256=tf.digest(pr), calendar_sha256=tf.digest(cr))
+    r = e["capture"]
+    r.update(profile_sha256=e["profile_sha256"], calendar_sha256=e["calendar_sha256"],
+             source=p["source"])
+    for item in r["frames"]:
+        o = item["observation"]
+        o["source"] = p["source"]
+        if o["timeframe"] == "D1":
+            o["calendar_sha256"] = e["calendar_sha256"]
+            item["boundary"] = cal.verify_daily_boundary(cr, pr, e["profile_sha256"], o)
+        else:
+            item["boundary"] = tf.validate_closed_boundary(pr, e["profile_sha256"], o)
+    return e
+
+
+def test_renewed_calendar_deduplicates_origins_and_preserves_lineage():
+    e = synthetic()
+    cutoff = e["capture"]["as_of_utc"]
+    a, b = group(e), group(renew(e))
+    result = memory.consolidate([a, b], cutoff)
+    assert result["group_count"] == result["artifact_count"] == 2
+    assert len(result["rows"]) == 7
+    for row in result["rows"]:
+        assert row["status"] == "UNIQUE_PAYLOAD"
+        assert row["available_from_retained_sweep_utc"] == cutoff
+        assert len(row["variants"][0]["witnesses"]) == 2
+        assert {w["calendar_sha256"] for w in row["variants"][0]["witnesses"]} == {
+            a["calendar_sha256"], b["calendar_sha256"]}
+        assert row["bar"]["close"] == 101.
+    assert result == memory.consolidate([b, a], cutoff)
+    for flag in ("campaign_continuity_verified", "calendar_completeness_verified",
+                 "training_authorized", "new_order_authorized"):
+        assert result[flag] is False
+
+
+def test_conflicting_value_across_calendars_is_quarantined():
+    e = synthetic()
+    later = renew(e)
+    later["capture"]["frames"][0]["bar"]["close"] = 100.5
+    report = memory.consolidate([group(e), group(later)], e["capture"]["as_of_utc"])
+    row = report["rows"][0]
+    assert row["status"] == "QUARANTINED_CONFLICT"
+    assert row["bar"] is row["end_utc"] is row["available_from_retained_sweep_utc"] is None
+    assert len(row["variants"]) == 2
+    assert report["frame_counts"]["M1"]["conflicted_origins"] == 1
+
+
+def test_partial_group_preserved_and_duplicate_artifact_counted():
+    e = synthetic()
+    later = renew(e)
+    r = later["capture"]
+    r["frames"].pop(0)
+    r["rejected"]["M1"] = "NATIVE_CLOSED_BAR_UNAVAILABLE"
+    r["status"] = "PARTIAL_OR_STALE_PILOT"
+    a, b = group(e), group(later)
+    b["artifacts"] *= 2
+    report = memory.consolidate([a, b], e["capture"]["as_of_utc"])
+    assert report["duplicate_artifact_count"] == 1
+    assert report["frame_counts"]["M1"]["witnesses"] == 1
+    assert any(x["rejected"] == r["rejected"]
+               for g in report["groups"] for x in g["artifacts"])
+
+
+@pytest.mark.parametrize("change", ["geometry", "source", "overlap"])
+def test_incompatible_contracts_rejected(change):
+    e = synthetic()
+    with pytest.raises(ValueError, match="incompatible source|contradictory declared"):
+        memory.consolidate([group(e), group(renew(e, change))], e["capture"]["as_of_utc"])
+
+
+def test_duplicate_groups_and_future_artifacts_rejected():
+    e = synthetic()
+    a = group(e)
+    cutoff = e["capture"]["as_of_utc"]
+    with pytest.raises(ValueError, match="duplicate profile"):
+        memory.consolidate([a, a], cutoff)
+    with pytest.raises(ValueError, match="after ledger cutoff"):
+        memory.consolidate([a], cutoff-1)
+
+
+@pytest.mark.parametrize("limit,match", [
+    ("MAX_GROUPS", "group inventory"), ("MAX_ARTIFACTS", "artifact count"),
+    ("MAX_INPUT_BYTES", "input byte"), ("MAX_OUTPUT_BYTES", "output byte")])
+def test_global_budgets(monkeypatch, limit, match):
+    e = synthetic()
+    monkeypatch.setattr(memory, limit, 1)
+    with pytest.raises(ValueError, match=match):
+        memory.consolidate([group(e), group(renew(e))], e["capture"]["as_of_utc"])
+
+
+def test_exclusive_publication(tmp_path):
+    e = synthetic()
+    groups = [group(e), group(renew(e))]
+    cutoff = e["capture"]["as_of_utc"]
+    out = tmp_path/"memory.json"
+    receipt = memory.publish(out, groups, cutoff)
+    data = out.read_bytes()
+    assert receipt["memory_sha256"] == tf.digest(data)
+    assert json.loads(data) == memory.consolidate(groups, cutoff)
+    with pytest.raises(FileExistsError):
+        memory.publish(out, groups, cutoff)
+    assert out.read_bytes() == data
+
+
+def test_capability_stays_operator_only():
+    from scripts import agent_capability_contracts as contracts
+
+    config = Path(memory.__file__).resolve().parents[1]/"config"/"intelligence"
+    caps = contracts.registry((config/"capabilities.json").read_bytes())
+    allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
+    assert [k for k, v in caps.items() if "scripts/agent_native_mtf_campaign_memory.py"
+            in v["modules"]] == ["causal_data_intelligence"]
+    assert caps["causal_data_intelligence"]["mode"] == "operator_only"
+    assert "causal_data_intelligence" not in allowed
