@@ -64,3 +64,12 @@ policy, limits or order authority is changed. Future schedule integration
 must also compare this identity with the original schedule; that requires
 #233 and is not implemented here. Regression covers identity mismatch,
 strict schema validation and V1 compatibility.
+
+
+The V2 original-evidence regression also exercises the full report with
+an insufficient registered model and real ephemeral pre-window signatures.
+It checks reproducibility, null returns, V1 report shape, and replacement
+CSV files with recomputed observation, provenance and replay-request pins.
+Both account and magic substitution are rejected. Changing the signed
+declaration to match the replacement still cannot reuse the old receipts.
+This is an integrity regression, not a passing 100-origin economic screen.
