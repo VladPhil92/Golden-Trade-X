@@ -256,3 +256,128 @@ def test_v2_signed_original_evidence_rejects_rehashed_identity_substitution(evid
                     if field == "Account" else dict(body, observation_magic=2))
         with pytest.raises(ValueError, match="receipt subject or trust domain binding mismatch"):
             run(preserve.encoded(modified), policy_receipts, alternate)
+
+
+def test_schedule_linked_economics_reconstructs_originals_once_and_keeps_missing_slots(tmp_path, witnesses, monkeypatch):
+    from scripts import agent_campaign_capture_coverage as coverage
+    from scripts import agent_capture_session as session
+    from tests import test_agent_campaign_capture_coverage as cap
+
+    start, cutoff, end = cap.START, cap.START-prob.EMBARGO, cap.START+8*86400
+    training_start = start-10*86400
+    training_db = tmp_path/"training.sqlite"
+    session.initialize(training_db, cap.CONFIG, now=training_start-10, start=training_start,
+                       slots=1, server=cap.SOURCE["server"], login=123, offset=0)
+    recorded = cap.advance(training_db, training_start,
+                           lambda *a: ("OK", cap.sample_capture(training_start)))
+    assert recorded["counts"]["recorded"] == 1
+    early = tmp_path/"training"
+    _, pin = preserve.create(training_db, early, req(cap.SOURCE), cutoff+1)
+    keys = reg.policy_for(witnesses, cutoff, end)
+    proposal, _ = cap.inputs(witnesses, [{"start_at_utc": start, "slots": 2}])
+    obj = campaign.request(proposal[0], proposal[1])
+    obj["preservation_manifest_sha256"] = [pin]
+    raw = preserve.encoded(obj)
+    sha = preserve.digest(raw)
+    registration = preserve.encoded(campaign.registration([early], raw, sha))
+    trust, registration_receipts = reg.sign(keys, registration, [start-2, start-1])
+    scheduled = json.loads(proposal[2])
+    scheduled["campaign_request_sha256"] = sha
+    schedule_raw = preserve.encoded(scheduled)
+    schedule_sha = preserve.digest(schedule_raw)
+    _, schedule_receipts = reg.sign(keys, schedule_raw, [start-2, start-1])
+    path, eval_pin = cap.retained(tmp_path, 2, [
+        (start, lambda *a: ("OK", cap.sample_capture(start))), (start+900+121, None)])
+    catalog = {pin: early, eval_pin: path}
+    index = b"[]"
+    evaluation = rec.evaluation(raw, registration, list(catalog), index)
+    schedule_index = preserve.encoded({"schema": 1, "schedule_sha256": schedule_sha,
+                                       "sessions": [cap.row(eval_pin)]})
+    original_schedule = (schedule_raw, schedule_sha, schedule_receipts,
+                         schedule_index, preserve.digest(schedule_index))
+    data = replay_fixtures.inputs(start, end, (start//900+1)*900)
+    # Rebuild a valid same-source, same-account synthetic quote fixture.
+    data["observations"] = data["observations"].replace(b"TEST-DEMO,1,1,BTCUSD", b"TEST,123,1,BTCUSD")
+    data["ticks"] = data["ticks"].replace(b"TEST-DEMO,", b"TEST,")
+    provenance = json.loads(data["provenance"])
+    provenance.update(server="TEST", observation_sha256=preserve.digest(data["observations"]),
+                      tick_sha256=preserve.digest(data["ticks"]))
+    data["provenance"] = preserve.encoded(provenance)
+    replay_raw = preserve.encoded(replay_fixtures.request(
+        [], start, end, data, source=cap.SOURCE, training_cutoff_utc=cutoff,
+        preservation_manifest_sha256=sorted(catalog)))
+    v1 = economic_contract(raw, registration, data)
+    v2 = preserve.encoded(dict(json.loads(v1), schema=2,
+                              account_binding=session.binding("TEST", 123), observation_magic=1))
+    _, economic_receipts = reg.sign(keys, v2, [start-2, start-1])
+    root = tmp_path/"economic-schedule-commitments"
+    root.mkdir()
+    original = signed_econ.reconcile.report
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(signed_econ.reconcile, "report", counted)
+
+    def run(schedule_evidence, contract_raw=v2, receipts=economic_receipts):
+        return signed_econ.report(catalog, root, raw, sha, registration, trust, registration_receipts,
+                                  evaluation, preserve.digest(evaluation), index, contract_raw,
+                                  preserve.digest(contract_raw), receipts, replay_raw,
+                                  preserve.digest(replay_raw), data, schedule_evidence=schedule_evidence)
+
+    result = run(original_schedule)
+    assert len(calls) == 1
+    screen = result["declared_schedule_screen"]
+    assert screen["declared_account_identity_matched"]
+    assert screen["declared_schedule_signature_quorum_met"]
+    assert screen["planned_slots"] == 2 and screen["recorded_capture_slots"] == 1
+    assert screen["maximum_nonoverlapping_scheduled_origins"] == 1
+    assert "PLANNED_SLOTS_WITHOUT_VALID_CAPTURE_RECORD" in result["review_flags"]
+    assert "DECLARED_SCHEDULE_CANNOT_MEET_MINIMUM_ORIGINS" in result["review_flags"]
+    assert "DECLARED_SCHEDULE_ECONOMIC_SCREEN_BLOCKED" in result["review_flags"]
+    assert result["status"] == "ECONOMIC_CAMPAIGN_REVIEW_REQUIRED"
+    assert result["comparison"] is None
+    assert len(result["ledger"]) == result["observed_eligible_origins"]
+    assert result["observed_eligible_origins"] == 1
+    assert all(v is None for row in result["ledger"] for v in row["net_r"].values())
+    assert not result["capture_schedule_reconciled"] and not result["new_order_authorized"]
+    assert not screen["joint_schedule_economic_contract_attested"]
+    assert run(original_schedule) == result
+    assert len(calls) == 2
+    standalone = coverage.linked_report(catalog, root, raw, sha, registration, trust, registration_receipts,
+                                        evaluation, preserve.digest(evaluation), index, *original_schedule)
+    assert standalone["report_sha256"] == screen["lineage_report_sha256"]
+    assert len(calls) == 3
+    _, late = reg.sign(keys, schedule_raw, [start-1, start])
+    rejected = run((schedule_raw, schedule_sha, late, schedule_index, preserve.digest(schedule_index)))
+    assert "PRE_WINDOW_SCHEDULE_SIGNATURE_QUORUM_MISSING" in rejected["review_flags"]
+    assert rejected["comparison"] is None
+    wrong = preserve.encoded(dict(scheduled, account_binding=session.binding("TEST", 456)))
+    _, signed_wrong = reg.sign(keys, wrong, [start-2, start-1])
+    with pytest.raises(ValueError, match="schedule and economic account binding differ"):
+        run((wrong, preserve.digest(wrong), signed_wrong, schedule_index, preserve.digest(schedule_index)))
+    _, old_receipts = reg.sign(keys, v1, [start-2, start-1])
+    with pytest.raises(ValueError, match="requires contract schema 2"):
+        run(original_schedule, v1, old_receipts)
+    legacy = run(None)
+    assert "declared_schedule_screen" not in legacy
+    assert "DECLARED_SCHEDULE_ECONOMIC_SCREEN_BLOCKED" not in legacy["review_flags"]
+
+
+def test_schedule_linked_cli_rejects_partial_evidence(tmp_path, monkeypatch):
+    argv = ["economic"]
+    names = ("bundle-root", "commitment-root", "campaign", "registration", "trust-policy",
+             "registration-receipts", "evaluation", "index", "economic-contract", "economic-receipts",
+             "replay-request", *econ.INPUTS, "output")
+    for name in names:
+        argv.extend(["--"+name, str(tmp_path/name)])
+    for name in ("campaign", "evaluation", "economic-contract", "replay-request"):
+        argv.extend(["--expected-"+name+"-sha256", "a"*64])
+    argv.extend(["--schedule", str(tmp_path/"schedule")])
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        signed_econ.main()
+    assert exc.value.code == 2
+    assert not (tmp_path/"output").exists()

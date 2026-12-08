@@ -373,6 +373,16 @@ def linked_report(catalog, root, campaign_raw, campaign_sha, registration_raw, p
     predictive = reconcile.report(catalog, root, campaign_raw, campaign_sha, registration_raw,
                                   policy_raw, registration_receipts, evaluation_raw, evaluation_sha,
                                   commitment_index)
+    return _linked_from_verified(catalog, req, eval_req, campaign_sha, evaluation_sha,
+                                 schedule, predictive)
+
+
+def _linked_from_verified(catalog, req, eval_req, campaign_sha, evaluation_sha, schedule, predictive):
+    """Internal continuation of original-evidence verification in one invocation."""
+    if (predictive["campaign_request_sha256"] != campaign_sha
+            or predictive["evaluation_request_sha256"] != evaluation_sha
+            or schedule["campaign_request_sha256"] != campaign_sha):
+        raise ValueError("verified schedule or predictive scope differs")
     pins = eval_req["preservation_manifest_sha256"]
     directories = [reconcile.bundle(catalog, digest) for digest in pins]
     events, summaries = causal.collect(directories, causal.request(

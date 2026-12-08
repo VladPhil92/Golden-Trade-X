@@ -73,3 +73,31 @@ CSV files with recomputed observation, provenance and replay-request pins.
 Both account and magic substitution are rejected. Changing the signed
 declaration to match the replacement still cannot reuse the old receipts.
 This is an integrity regression, not a passing 100-origin economic screen.
+
+
+## Schedule-linked economic screen (optional, schema 2)
+
+Supply all five CLI arguments together:
+`--schedule`, `--expected-schedule-sha256`, `--schedule-receipts`,
+`--schedule-index`, `--expected-schedule-index-sha256`.
+The economic contract must be V2. The original independently signed
+schedule must bind the same campaign and declared account as the
+economic contract and the original quote observations. Reconstruct
+schedule coverage, run geometry/capacity preflight, reconstruct signed
+predictive decisions once, and reuse the internal verified lineage
+continuation. No externally supplied PASS report is accepted. Any
+schedule, geometry or lineage review flag blocks economic aggregate
+metrics and preserves the observed denominator with null net R.
+The new compact `declared_schedule_screen` includes exact schedule,
+index and reproducible coverage/lineage/preflight digests, identity
+correspondence, counts and flags; use the linked coverage command to
+reproduce the complete slot ledger. A V2 contract without these optional
+arguments retains its existing behavior and report bytes. V1 cannot
+use this mode. Separate signed artifacts do not prove a joint schedule
+and economic contract commitment, independent timestamp or account
+authentication. All authority and completeness flags remain false.
+Schedule support is BTCUSD-only until the durable capture contract
+supports additional symbols. The original-evidence regression exercises
+missing slots, geometry, mismatched account, late schedule signatures,
+one predictive reconstruction and exact linked report parity. The
+CLI regression rejects partial arguments. No 100-origin success claim.

@@ -11,6 +11,7 @@ import sqlite3
 from pathlib import Path
 
 from scripts import agent_causal_data_intelligence as causal
+from scripts import agent_campaign_capture_coverage as coverage
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_capture_session as session
 from scripts import agent_independent_evidence_attestation as attest
@@ -108,11 +109,25 @@ def bound_opportunities(cohort, fit, req, ledger):
 
 def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_raw,
            registration_receipts, evaluation_raw, evaluation_sha, index_raw,
-           contract_raw, contract_sha, contract_receipts, replay_raw, replay_sha, inputs):
+           contract_raw, contract_sha, contract_receipts, replay_raw, replay_sha, inputs,
+           *, schedule_evidence=None):
     req = campaign.request(campaign_raw, campaign_sha)
     eval_req = reconcile.evaluation_request(evaluation_raw, evaluation_sha, req,
                                              campaign_sha, registration_raw, index_raw)
     declared = contract(contract_raw, contract_sha, req, campaign_sha, registration_raw)
+    schedule = preflight = None
+    if schedule_evidence is not None:
+        if declared["schema"] != 2:
+            raise ValueError("schedule-linked economics requires contract schema 2")
+        if not isinstance(schedule_evidence, tuple) or len(schedule_evidence) != 5:
+            raise ValueError("complete original schedule evidence required")
+        schedule_raw, schedule_sha, schedule_receipts, schedule_index, schedule_index_sha = schedule_evidence
+        plan = coverage.plan(schedule_raw, schedule_sha, req, campaign_sha)
+        if plan["account_binding"] != declared["account_binding"]:
+            raise ValueError("signed schedule and economic account binding differ")
+        preflight = coverage.preflight_schedule(campaign_raw, campaign_sha, schedule_raw, schedule_sha)
+        schedule = coverage.report(catalog, campaign_raw, campaign_sha, schedule_raw, schedule_sha,
+                                   trust_raw, schedule_receipts, schedule_index, schedule_index_sha)
     provenance, policy, groups, ticks, duplicates = bind_replay(req, eval_req, declared,
                                                                replay_raw, replay_sha, inputs)
     predictive = reconcile.report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_raw,
@@ -125,6 +140,14 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_ra
         flags.append("PRE_WINDOW_ECONOMIC_POLICY_SIGNATURE_QUORUM_MISSING")
     if not predictive["summary"]["predictive_screen_scored"]:
         flags.append("PREDICTIVE_CAMPAIGN_SCREEN_BLOCKED")
+    lineage = None
+    if schedule is not None:
+        lineage = coverage._linked_from_verified(catalog, req, eval_req, campaign_sha, evaluation_sha,
+                                                 schedule, predictive)
+        flags.extend(preflight["review_flags"])
+        flags.extend(lineage["review_flags"])
+        if lineage["status"] != "DECLARED_SCHEDULE_ORIGIN_SCREEN_PASS" or preflight["review_flags"]:
+            flags.append("DECLARED_SCHEDULE_ECONOMIC_SCREEN_BLOCKED")
     observed = predictive["ledger"]
     opportunities = None
     comparison = None
@@ -194,6 +217,29 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_ra
             "magic": declared["observation_magic"],
             "declared_identity_matched": True,
             "account_authentication_verified": False}
+    if lineage is not None:
+        # Keep compact digest-bound diagnostics; the full slot ledger can
+        # be reproduced by the existing linked coverage command.
+        result["declared_schedule_screen"] = {
+            "schedule_sha256": schedule["schedule_sha256"],
+            "schedule_index_sha256": schedule["index_sha256"],
+            "coverage_report_sha256": schedule["report_sha256"],
+            "lineage_report_sha256": lineage["report_sha256"],
+            "preflight_report_sha256": preflight["report_sha256"],
+            "account_binding": declared["account_binding"], "declared_account_identity_matched": True,
+            "declared_schedule_signature_quorum_met": schedule["signature_screen"]["declared_quorum_met"],
+            "status": lineage["status"],
+            "planned_slots": lineage["planned_slots"],
+            "recorded_capture_slots": lineage["recorded_capture_slots"],
+            "matched_observed_origins": lineage["matched_observed_origins"],
+            "maximum_nonoverlapping_scheduled_origins": preflight["maximum_nonoverlapping_scheduled_origins"],
+            "unscheduled_archive_count": len(lineage["unscheduled_archive_sha256"]),
+            "unscheduled_observed_origin_count": len(lineage["unscheduled_observed_origin_sha256"]),
+            "review_flags": sorted(set(lineage["review_flags"] + preflight["review_flags"])),
+            "joint_schedule_economic_contract_attested": False,
+            "complete_market_coverage_verified": False}
+        result["limitations"][2] = ("Declared schedule and observed origins reconciled locally; "
+                                    "no full market coverage or independent account authentication.")
     result["report_sha256"] = scenario.sha(result)
     if len(preserve.encoded(result)) > MAX_OUTPUT:
         raise ValueError("signed economic report exceeds output budget")
@@ -209,10 +255,28 @@ def main():
         parser.add_argument("--"+name, type=Path, required=True)
     for name in ("campaign", "evaluation", "economic-contract", "replay-request"):
         parser.add_argument("--expected-"+name+"-sha256", required=True)
+    schedule_names = ("schedule", "schedule-receipts", "schedule-index")
+    for name in schedule_names:
+        parser.add_argument("--"+name, type=Path)
+    parser.add_argument("--expected-schedule-sha256")
+    parser.add_argument("--expected-schedule-index-sha256")
     args = parser.parse_args()
     try:
-        out = publication.output_path(args.output, [getattr(args, n.replace("-", "_"))
-                                                   for n in names if n != "output"])
+        optional = [getattr(args, n.replace("-", "_")) for n in schedule_names]
+        supplied = [*optional, args.expected_schedule_sha256, args.expected_schedule_index_sha256]
+        enabled = any(value is not None for value in supplied)
+        if enabled and any(value is None for value in supplied):
+            raise ValueError("all schedule evidence arguments required together")
+        out = publication.output_path(args.output, [
+            *[getattr(args, n.replace("-", "_")) for n in names if n != "output"],
+            *[p for p in optional if p is not None]])
+        schedule_evidence = None
+        if enabled:
+            schedule_evidence = (preserve.read(args.schedule, coverage.MAX_PLAN),
+                                 args.expected_schedule_sha256,
+                                 preserve.read(args.schedule_receipts, attest.MAX_RECEIPTS),
+                                 preserve.read(args.schedule_index, coverage.MAX_INDEX),
+                                 args.expected_schedule_index_sha256)
         result = report(reconcile.DirectoryCatalog(args.bundle_root), args.commitment_root,
                         preserve.read(args.campaign, causal.MAX_REQUEST), args.expected_campaign_sha256,
                         preserve.read(args.registration, campaign.MAX_OUTPUT),
@@ -223,7 +287,8 @@ def main():
                         preserve.read(args.economic_contract, MAX_CONTRACT), args.expected_economic_contract_sha256,
                         preserve.read(args.economic_receipts, attest.MAX_RECEIPTS),
                         preserve.read(args.replay_request, causal.MAX_REQUEST), args.expected_replay_request_sha256,
-                        {k: preserve.read(getattr(args, k), econ.MAX_BYTES) for k in econ.INPUTS})
+                        {k: preserve.read(getattr(args, k), econ.MAX_BYTES) for k in econ.INPUTS},
+                        schedule_evidence=schedule_evidence)
         publication.publish_bytes(out, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
