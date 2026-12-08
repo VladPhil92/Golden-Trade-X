@@ -120,6 +120,7 @@ def test_main_retains_evidence_without_masking_child_result(tmp_path, monkeypatc
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
 
     def fake_profile(command, root, env):
+        assert command[command.index("-o")+1] == "junit_family=xunit1"
         path = Path(command[command.index("--junitxml")+1])
         assert path.parent == root
         if xml:
@@ -139,3 +140,30 @@ def test_main_retains_evidence_without_masking_child_result(tmp_path, monkeypatc
     record = json.loads((destination/"resource-profile.json").read_bytes())
     assert record["resource_profile"]["child_exit_code"] == child_code
     assert (destination/"pytest.xml").exists() is xml
+
+
+def test_pytest_property_survives_bounded_artifact(tmp_path):
+    import hashlib
+    import json
+    import subprocess
+    import xml.etree.ElementTree as ET
+
+    # Small actual pytest subprocess checks the serialization/retention
+    # contract without running the expensive campaign or claiming its result.
+    test_file = tmp_path/"test_property.py"
+    test_file.write_text(
+        'def test_property(record_property):\n'
+        '    record_property("gtx_scale_reconciliation_v1", "{\\"schema\\":1}")\n',
+        encoding="utf-8")
+    xml = tmp_path/"pytest.xml"
+    subprocess.run([sys.executable, "-m", "pytest", str(test_file),
+                    "-q", "-o", "junit_family=xunit1", "--junitxml", str(xml)],
+                   cwd=tmp_path, check=True, capture_output=True)
+    destination = tmp_path/"evidence"
+    assert profiler.retain_evidence(destination, {"child_exit_code": 0}, xml) is None
+    raw = (destination/"pytest.xml").read_bytes()
+    props = ET.fromstring(raw).findall(".//testcase/properties/property")
+    assert len(props) == 1 and props[0].get("name") == "gtx_scale_reconciliation_v1"
+    assert json.loads(props[0].get("value")) == {"schema": 1}
+    record = json.loads((destination/"resource-profile.json").read_bytes())
+    assert record["junit_sha256"] == hashlib.sha256(raw).hexdigest()
