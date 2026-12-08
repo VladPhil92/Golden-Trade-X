@@ -146,3 +146,112 @@ def test_capability_stays_operator_only():
             in v["modules"]] == ["causal_data_intelligence"]
     assert caps["causal_data_intelligence"]["mode"] == "operator_only"
     assert "causal_data_intelligence" not in allowed
+
+
+def context_policy():
+    return {name: spec.nominal_seconds for name, spec in tf.FRAMES.items()}
+
+
+def test_context_seven_frames_rebuilds_originals_and_is_deterministic():
+    e = synthetic()
+    groups = [group(e), group(renew(e))]
+    cutoff = e["capture"]["as_of_utc"]
+    policy = context_policy()
+    result = memory.project_context(groups, cutoff, policy)
+    assert result["all_frames_available"] is True
+    assert [row["timeframe"] for row in result["frames"]] == list(tf.FRAMES)
+    assert all(row["bar"]["close"] == 101. for row in result["frames"])
+    assert all(row["available_from_retained_sweep_utc"] == cutoff
+               for row in result["frames"])
+    assert result["memory_report_sha256"] == memory.consolidate(groups, cutoff)["report_sha256"]
+    assert result == memory.project_context(list(reversed(groups)), cutoff, policy)
+    for flag in ("historical_artifact_availability_verified",
+                 "source_authentication_verified", "market_completeness_verified",
+                 "calendar_completeness_verified", "training_authorized",
+                 "acquisition_authorized", "new_order_authorized"):
+        assert result[flag] is False
+
+
+def test_context_conflict_never_exposes_bar():
+    e = synthetic()
+    changed = renew(e)
+    changed["capture"]["frames"][0]["bar"]["close"] = 100.5
+    result = memory.project_context([group(e), group(changed)],
+                                    e["capture"]["as_of_utc"], context_policy())
+    first = result["frames"][0]
+    assert first["status"] == "CONFLICT"
+    assert first["bar"] is first["payload_sha256"] is None
+    assert not result["all_frames_available"]
+
+
+def test_context_partial_latest_sweep_does_not_fall_back():
+    e = synthetic()
+    changed = renew(e)
+    r = changed["capture"]
+    r["frames"].pop(0)
+    r["rejected"]["M1"] = "NATIVE_CLOSED_BAR_UNAVAILABLE"
+    r["status"] = "PARTIAL_OR_STALE_PILOT"
+    cutoff = e["capture"]["as_of_utc"]
+    result = memory.project_context([group(e), group(changed)], cutoff, context_policy())
+    first = result["frames"][0]
+    assert first["status"] == "LATEST_SWEEP_REJECTED_OR_STALE"
+    assert first["bar"] is None
+    assert first["latest_sweep_issues"][0]["reason"] == "NATIVE_CLOSED_BAR_UNAVAILABLE"
+    absent = memory.project_context([group(changed)], cutoff, context_policy())
+    assert absent["frames"][0]["status"] == "MISSING"
+    assert absent["frames"][0]["bar"] is None
+    assert absent["frames"][0]["latest_sweep_issues"]
+
+
+def test_context_freshness_recomputed_at_requested_cutoff():
+    e = synthetic()
+    cutoff = e["capture"]["as_of_utc"]
+    groups = [group(e)]
+    result = memory.project_context(groups, cutoff + 60, context_policy())
+    assert result["frames"][0]["status"] == "STALE_BY_CLOSE_AGE"
+    assert result["frames"][0]["close_age_seconds"] >= 60
+    assert result["frames"][0]["bar"] is None
+    assert result["frames"][1]["status"] == "AVAILABLE"
+    assert result["latest_retained_sweep_cutoff_utc"] == cutoff
+
+
+def test_context_daily_threshold_explicit_and_policy_bound():
+    e = synthetic()
+    cutoff = e["capture"]["as_of_utc"]
+    policy = context_policy()
+    groups = [group(e)]
+    a = memory.project_context(groups, cutoff, policy)
+    policy["D1"] = 1
+    b = memory.project_context(groups, cutoff, policy)
+    assert a["frames"][-1]["status"] == "AVAILABLE"
+    assert b["frames"][-1]["status"] == "STALE_BY_CLOSE_AGE"
+    assert b["frames"][-1]["bar"] is None
+    assert a["freshness_policy_sha256"] != b["freshness_policy_sha256"]
+    assert a["report_sha256"] != b["report_sha256"]
+
+
+@pytest.mark.parametrize("change", ["missing", "extra", "zero", "bool", "over_budget"])
+def test_context_rejects_invalid_policy(change):
+    e = synthetic()
+    p = context_policy()
+    if change == "missing":
+        del p["D1"]
+    elif change == "extra":
+        p["W1"] = 1
+    else:
+        p["M1"] = {"zero": 0, "bool": True,
+                   "over_budget": memory.MAX_CLOSE_AGE_SECONDS + 1}[change]
+    with pytest.raises(ValueError):
+        memory.project_context([group(e)], e["capture"]["as_of_utc"], p)
+
+
+def test_context_rejects_later_artifacts_and_tampered_pins():
+    e = synthetic()
+    cutoff = e["capture"]["as_of_utc"]
+    g = group(e)
+    with pytest.raises(ValueError, match="after ledger cutoff"):
+        memory.project_context([g], cutoff - 1, context_policy())
+    raw, sha = g["artifacts"][0]
+    g["artifacts"] = [(raw + b" ", sha)]
+    with pytest.raises(ValueError, match="artifact digest mismatch"):
+        memory.project_context([g], cutoff, context_policy())

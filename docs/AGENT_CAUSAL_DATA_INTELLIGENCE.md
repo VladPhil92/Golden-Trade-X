@@ -154,3 +154,42 @@ independent acceptance remain pending. Thirteen synthetic test instances
 cover renewed calendar deduplication, cross-calendar conflict, partial
 groups, identity/geometry/session conflict, duplicate groups, cutoff,
 global limits, exclusive publication and operator-only registration.
+
+
+## Native seven-frame context projection (preparatory 14.2-C)
+
+`scripts.agent_native_mtf_campaign_memory.project_context(groups, as_of_utc,
+max_close_age_seconds)` reuses the original-byte cross-calendar memory
+contract. It constructs one offline context at the requested UTC cutoff;
+it does not accept a derived memory report or filter a later snapshot
+backwards. The caller supplies the seven exact frame keys with integer
+positive maximum close ages (seconds, at most 31 days); there is no
+implicit trading policy, and D1 age is a research tolerance, not a
+claim that broker sessions occur every 86400 seconds.
+
+For each frame select the latest retained origin by opening timestamp.
+A conflict stays quarantined even if an earlier bar was valid. The
+selected unique payload must be witnessed as fresh in every original
+artifact at the latest retained sweep cutoff; contradictory, rejected,
+stale or missing sweep observations cannot silently fall back to older
+context. Re-evaluate age at the requested cutoff, with age >= the
+declared limit treated as stale. Statuses: AVAILABLE, MISSING, CONFLICT,
+LATEST_SWEEP_REJECTED_OR_STALE, NOT_CONFIRMED_BY_LATEST_SWEEP, or
+STALE_BY_CLOSE_AGE. Only AVAILABLE exposes a bar. Latest sweep issues,
+origin/payload references, retained availability, age and candidate
+counts are retained even when an unavailable bar is withheld, where
+known. Report binds the memory digest, exact source, geometry and
+freshness policy digest. Later snapshots are not historical availability
+attestations. A latest sweep is an observed group of artifacts, not
+proof of complete market coverage or a complete schedule.
+
+The existing memory input/output bounds apply; output size is checked
+again for the projection. No acquisition, persistent writer, automatic
+feature/label generation, candidate selection, training, risk or order
+authority. This is a single-context preparatory API, not a multi-origin
+dataset or a completed G1/G2 gate. Eleven new synthetic test instances
+cover deterministic seven-frame projection, conflicts, missing/rejected
+sweeps, age recomputation, D1 threshold, malformed policy and pin/cutoff
+rejection. These tests are defined, not locally executed in this change;
+review exact-head CI and independent acceptance. Actual Windows
+campaign evidence remains a separate prerequisite for acceptance.

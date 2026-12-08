@@ -164,3 +164,99 @@ def publish(output, groups, as_of_utc):
     publication.publish_bytes(destination, raw, MAX_OUTPUT_BYTES)
     return {"memory_sha256": tf.digest(raw), "memory_bytes": len(raw),
             "report_sha256": report["report_sha256"], "new_order_authorized": False}
+
+
+CONTEXT_MODEL = "GTX_NATIVE_MTF_CAUSAL_CONTEXT_V1"
+MAX_CLOSE_AGE_SECONDS = 31 * 86400
+
+
+def project_context(groups, as_of_utc, max_close_age_seconds):
+    """Project one cutoff-bound context from original pinned observations.
+
+    Explicit, caller-supplied close-age thresholds are research policy, not
+    broker-session assertions. Never accept a derived later memory snapshot
+    or silently fall back to an older bar after a rejected/conflicting sweep.
+    """
+    tf.exact(max_close_age_seconds, tf.FRAMES)
+    policy = {name: tf.integer(max_close_age_seconds[name], 1,
+                               MAX_CLOSE_AGE_SECONDS) for name in tf.FRAMES}
+    report = consolidate(groups, as_of_utc)
+    latest_cutoff = max(a["capture_as_of_utc"] for g in report["groups"]
+                        for a in g["artifacts"])
+    latest = sorted(
+        (dict(a, profile_sha256=g["profile_sha256"],
+              calendar_sha256=g["calendar_sha256"])
+         for g in report["groups"] for a in g["artifacts"]
+         if a["capture_as_of_utc"] == latest_cutoff),
+        key=lambda a: (a["profile_sha256"], a["calendar_sha256"],
+                       a["artifact_sha256"]))
+    rows = []
+    for name in tf.FRAMES:
+        candidates = [r for r in report["rows"] if r["timeframe"] == name]
+        newest = max(candidates, key=lambda r: r["start_utc"], default=None)
+        issues = []
+        for a in latest:
+            if name in a["rejected"]:
+                issues.append({"artifact_sha256": a["artifact_sha256"],
+                               "reason": a["rejected"][name]})
+            elif name in a["stale_or_unknown_frames"]:
+                issues.append({"artifact_sha256": a["artifact_sha256"],
+                               "reason": "SWEEP_STALE_OR_UNKNOWN"})
+        item = {
+            "timeframe": name, "status": "MISSING", "origin_sha256": None,
+            "payload_sha256": None, "start_utc": None, "end_utc": None,
+            "available_from_retained_sweep_utc": None, "close_age_seconds": None,
+            "bar": None, "latest_sweep_issues": issues,
+            "candidate_origin_count": len(candidates),
+        }
+        if newest is not None:
+            item.update(origin_sha256=newest["origin_sha256"],
+                        start_utc=newest["start_utc"])
+            if newest["status"] == "QUARANTINED_CONFLICT":
+                item["status"] = "CONFLICT"
+            else:
+                variant = newest["variants"][0]
+                end = newest["end_utc"]
+                available = newest["available_from_retained_sweep_utc"]
+                age = as_of_utc - end
+                item.update(payload_sha256=variant["payload_sha256"],
+                            end_utc=end,
+                            available_from_retained_sweep_utc=available,
+                            close_age_seconds=age)
+                witness_keys = {
+                    (w["profile_sha256"], w["calendar_sha256"], w["artifact_sha256"])
+                    for w in variant["witnesses"]
+                    if w["capture_as_of_utc"] == latest_cutoff and w["fresh"] is True
+                }
+                latest_keys = {(a["profile_sha256"], a["calendar_sha256"],
+                                a["artifact_sha256"]) for a in latest}
+                if issues:
+                    item["status"] = "LATEST_SWEEP_REJECTED_OR_STALE"
+                elif not latest_keys <= witness_keys:
+                    item["status"] = "NOT_CONFIRMED_BY_LATEST_SWEEP"
+                elif age >= policy[name]:
+                    item["status"] = "STALE_BY_CLOSE_AGE"
+                else:
+                    item.update(status="AVAILABLE", bar=newest["bar"])
+        rows.append(item)
+    result = {
+        "schema": 1, "model": CONTEXT_MODEL, "as_of_utc": as_of_utc,
+        "source": report["source"],
+        "memory_report_sha256": report["report_sha256"],
+        "profile_geometry_sha256": report["profile_geometry_sha256"],
+        "latest_retained_sweep_cutoff_utc": latest_cutoff,
+        "max_close_age_seconds": policy,
+        "freshness_policy_sha256": tf.digest(tf.encoded(policy)),
+        "frames": rows,
+        "all_frames_available": all(r["status"] == "AVAILABLE" for r in rows),
+        "historical_artifact_availability_verified": False,
+        "source_authentication_verified": False,
+        "market_completeness_verified": False,
+        "calendar_completeness_verified": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    result["report_sha256"] = tf.digest(tf.encoded(result))
+    if len(tf.encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("context output byte budget exceeded")
+    return result
