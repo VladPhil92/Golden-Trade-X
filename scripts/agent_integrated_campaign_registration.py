@@ -151,65 +151,97 @@ def bind_registered_model(screen, req, decision_dirs, decision_req, artifact, re
     return "REGISTERED_PINS_PROJECTED"
 
 
+class _VerifiedRegistration:
+    """One invocation's verified, byte-bound registration.
+
+    No persistent cache or caller-supplied PASS artifact. Construction
+    always reconstructs the original registered training and checks its
+    receipts. Each commitment independently reconstructs its exact
+    decision inputs and validates its envelope and signatures.
+    """
+    def __init__(self, training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
+                 registration_receipts):
+        self._screen = verify_registration(training_dirs, campaign_raw, campaign_sha, registration_raw,
+                                           policy_raw, registration_receipts)
+        self._req = request(campaign_raw, campaign_sha)
+        self._campaign_sha = campaign_sha
+        self._policy_raw = policy_raw
+
+    @property
+    def registration_report(self):
+        # The report is returned by value, so a caller cannot mutate the
+        # context's internally verified registration state.
+        return forward.parse(preserve.encoded(self._screen), MAX_OUTPUT)
+
+    def commitment(self, decision_dirs, decision_raw, decision_sha, artifact):
+        screen, req = self._screen, self._req
+        campaign_sha, policy_raw = self._campaign_sha, self._policy_raw
+        if screen["status"] != "REGISTERED_MODEL_SIGNATURE_SCREEN_PASS":
+            raise ValueError("registered model signature screen blocked")
+        decision_req = decision.request(decision_raw, decision_sha)
+        if (decision_req["source"] != req["source"]
+                or decision_req["training_cutoff_utc"] != req["training_cutoff_utc"]
+                or not set(req["preservation_manifest_sha256"]) <= set(decision_req["preservation_manifest_sha256"])):
+            raise ValueError("decision source, cutoff or training pins differ from registration")
+        # Reuse exact-byte reconstruction and publication bounds. No signatures on
+        # the naked decision are required here: the separately signed envelope
+        # binds the exact decision digest and registration digest together.
+        rebuilt = parity.report(decision_dirs, decision_raw, decision_sha, artifact, policy_raw,
+                                req["trust_policy_sha256"], b"[]")
+        binding = bind_registered_model(screen, req, decision_dirs, decision_req, artifact, rebuilt)
+        if not (req["window_start_utc"] <= rebuilt["decision_at_utc"]
+                < rebuilt["horizon_start_utc"] < rebuilt["horizon_end_utc"] <= req["window_end_utc"]):
+            raise ValueError("decision outside registered campaign window")
+        if rebuilt["claimed_not_before_utc"] >= rebuilt["horizon_start_utc"]:
+            raise ValueError("no pre-horizon commitment interval")
+        result = {"schema": 1, "model": ENVELOPE, "registration_sha256": screen["registration_sha256"],
+                  "campaign_request_sha256": campaign_sha, "decision_artifact_sha256": preserve.digest(artifact),
+                  "decision_request_sha256": decision_sha, "decision_report_sha256": rebuilt["decision_report_sha256"],
+                  "source": dict(req["source"]), "frozen_model_sha256": screen["frozen_model_sha256"],
+                  "decision_frozen_model_sha256": rebuilt["frozen_model_sha256"], "training_model_binding": binding,
+                  "decision_policy_sha256": rebuilt["decision_policy_sha256"],
+                  "origin_event_sha256": rebuilt["origin_event_sha256"],
+                  "decision_at_utc": rebuilt["decision_at_utc"], "horizon_start_utc": rebuilt["horizon_start_utc"],
+                  "horizon_end_utc": rebuilt["horizon_end_utc"], "claimed_not_before_utc": rebuilt["claimed_not_before_utc"],
+                  "research_hypothesis": rebuilt["research_hypothesis"], "decision_reason_codes": rebuilt["decision_reason_codes"],
+                  "shadow_action": "NO_TRADE", "campaign_start_authorized": False, **forward.authority()}
+        return result
+
+    def verify(self, decision_dirs, decision_raw, decision_sha, artifact, envelope_raw, envelope_receipts):
+        envelope = self.commitment(decision_dirs, decision_raw, decision_sha, artifact)
+        req, policy_raw = self._req, self._policy_raw
+        if envelope_raw != preserve.encoded(envelope):
+            raise ValueError("campaign decision envelope does not reproduce")
+        signed = signed_window(envelope_raw, policy_raw, req["trust_policy_sha256"], envelope_receipts,
+                               envelope["claimed_not_before_utc"], envelope["horizon_start_utc"])
+        result = {"schema": 1, "model": ENVELOPE, "status": "SIGNED_REGISTERED_DECISION_SCREEN_PASS"
+                  if signed["declared_quorum_met"] else "COMMITMENT_BLOCKED",
+                  "envelope_sha256": preserve.digest(envelope_raw), "envelope": envelope,
+                  "signature_screen": signed, "exact_registered_model_reproduced": True,
+                  "preregistration_verified": False, "witness_independence_verified": False,
+                  "campaign_completeness_verified": False, "economic_parity_verified": False,
+                  "campaign_start_authorized": False, **forward.authority()}
+        result["report_sha256"] = scenario.sha(result)
+        if len(preserve.encoded(result)) > MAX_OUTPUT:
+            raise ValueError("commitment verification output exceeds budget")
+        return result
+
+
 def commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
                registration_receipts, decision_dirs, decision_raw, decision_sha, artifact):
     """Rebuild an unsigned envelope bound to the registered model and exact decision."""
-    screen = verify_registration(training_dirs, campaign_raw, campaign_sha, registration_raw,
-                                 policy_raw, registration_receipts)
-    if screen["status"] != "REGISTERED_MODEL_SIGNATURE_SCREEN_PASS":
-        raise ValueError("registered model signature screen blocked")
-    req = request(campaign_raw, campaign_sha)
-    decision_req = decision.request(decision_raw, decision_sha)
-    if (decision_req["source"] != req["source"]
-            or decision_req["training_cutoff_utc"] != req["training_cutoff_utc"]
-            or not set(req["preservation_manifest_sha256"]) <= set(decision_req["preservation_manifest_sha256"])):
-        raise ValueError("decision source, cutoff or training pins differ from registration")
-    # Reuse exact-byte reconstruction and publication bounds. No signatures on
-    # the naked decision are required here: the separately signed envelope
-    # binds the exact decision digest and registration digest together.
-    rebuilt = parity.report(decision_dirs, decision_raw, decision_sha, artifact, policy_raw,
-                            req["trust_policy_sha256"], b"[]")
-    binding = bind_registered_model(screen, req, decision_dirs, decision_req, artifact, rebuilt)
-    if not (req["window_start_utc"] <= rebuilt["decision_at_utc"]
-            < rebuilt["horizon_start_utc"] < rebuilt["horizon_end_utc"] <= req["window_end_utc"]):
-        raise ValueError("decision outside registered campaign window")
-    if rebuilt["claimed_not_before_utc"] >= rebuilt["horizon_start_utc"]:
-        raise ValueError("no pre-horizon commitment interval")
-    result = {"schema": 1, "model": ENVELOPE, "registration_sha256": screen["registration_sha256"],
-              "campaign_request_sha256": campaign_sha, "decision_artifact_sha256": preserve.digest(artifact),
-              "decision_request_sha256": decision_sha, "decision_report_sha256": rebuilt["decision_report_sha256"],
-              "source": req["source"], "frozen_model_sha256": screen["frozen_model_sha256"],
-              "decision_frozen_model_sha256": rebuilt["frozen_model_sha256"], "training_model_binding": binding,
-              "decision_policy_sha256": rebuilt["decision_policy_sha256"],
-              "origin_event_sha256": rebuilt["origin_event_sha256"],
-              "decision_at_utc": rebuilt["decision_at_utc"], "horizon_start_utc": rebuilt["horizon_start_utc"],
-              "horizon_end_utc": rebuilt["horizon_end_utc"], "claimed_not_before_utc": rebuilt["claimed_not_before_utc"],
-              "research_hypothesis": rebuilt["research_hypothesis"], "decision_reason_codes": rebuilt["decision_reason_codes"],
-              "shadow_action": "NO_TRADE", "campaign_start_authorized": False, **forward.authority()}
-    return result
+    context = _VerifiedRegistration(training_dirs, campaign_raw, campaign_sha, registration_raw,
+                                    policy_raw, registration_receipts)
+    return context.commitment(decision_dirs, decision_raw, decision_sha, artifact)
 
 
 def verify_commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
                       registration_receipts, decision_dirs, decision_raw, decision_sha, artifact,
                       envelope_raw, envelope_receipts):
-    envelope = commitment(training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
-                          registration_receipts, decision_dirs, decision_raw, decision_sha, artifact)
-    if envelope_raw != preserve.encoded(envelope):
-        raise ValueError("campaign decision envelope does not reproduce")
-    req = request(campaign_raw, campaign_sha)
-    signed = signed_window(envelope_raw, policy_raw, req["trust_policy_sha256"], envelope_receipts,
-                           envelope["claimed_not_before_utc"], envelope["horizon_start_utc"])
-    result = {"schema": 1, "model": ENVELOPE, "status": "SIGNED_REGISTERED_DECISION_SCREEN_PASS"
-              if signed["declared_quorum_met"] else "COMMITMENT_BLOCKED",
-              "envelope_sha256": preserve.digest(envelope_raw), "envelope": envelope,
-              "signature_screen": signed, "exact_registered_model_reproduced": True,
-              "preregistration_verified": False, "witness_independence_verified": False,
-              "campaign_completeness_verified": False, "economic_parity_verified": False,
-              "campaign_start_authorized": False, **forward.authority()}
-    result["report_sha256"] = scenario.sha(result)
-    if len(preserve.encoded(result)) > MAX_OUTPUT:
-        raise ValueError("commitment verification output exceeds budget")
-    return result
+    context = _VerifiedRegistration(training_dirs, campaign_raw, campaign_sha, registration_raw,
+                                    policy_raw, registration_receipts)
+    return context.verify(decision_dirs, decision_raw, decision_sha, artifact,
+                          envelope_raw, envelope_receipts)
 
 
 def main():

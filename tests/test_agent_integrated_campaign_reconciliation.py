@@ -198,6 +198,21 @@ def test_report_publication_link_failure_never_falls_back_to_write(tmp_path, mon
     reconcile.publish_report(target, result)
     assert target.read_bytes() == preserve.encoded(result)
 
+
+def test_registration_context_does_not_accept_external_pass_report(evidence, witnesses):
+    paths, obj = evidence
+    cutoff, start = obj["training_cutoff_utc"], obj["decision_at_utc"]+10
+    pin = preserve.digest((paths[0]/preserve.MANIFEST).read_bytes())
+    keys_policy = registration_fixtures.policy_for(witnesses, cutoff, start+7*86400)
+    raw = registration_fixtures.make_request([pin], cutoff, start, keys_policy[1])
+    expected = preserve.digest(raw)
+    reg = reconcile.campaign.registration(paths[:1], raw, expected)
+    reg["status"] = "LOCAL_INTEGRATED_MODEL_FROZEN"
+    forged = preserve.encoded(reg)
+    policy, signed = registration_fixtures.sign(keys_policy, forged, [start-2, start-1])
+    with pytest.raises(ValueError, match="registration artifact does not reproduce"):
+        reconcile.campaign._VerifiedRegistration(paths[:1], raw, expected, forged, policy, signed)
+
 def test_output_path_rejects_existing_and_dangling_symlink(tmp_path):
     target = tmp_path/"target.json"
     link = tmp_path/"report.json"

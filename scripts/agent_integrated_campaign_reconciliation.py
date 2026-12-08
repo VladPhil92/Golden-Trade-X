@@ -240,8 +240,9 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, policy_r
     if work > MAX_REVALIDATION_BYTES:
         raise ValueError("campaign revalidation work budget exceeded")
     loaded = load_entries(root, entries, catalog, training_dirs, work)
-    screen = campaign.verify_registration(training_dirs, campaign_raw, campaign_sha,
-                                          registration_raw, policy_raw, registration_receipts)
+    registration_context = campaign._VerifiedRegistration(
+        training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw, registration_receipts)
+    screen = registration_context.registration_report
     reg = forward.parse(registration_raw, campaign.MAX_OUTPUT)
     fitted = reg["frozen_model"]["fit"]
     if entries and screen["status"] != "REGISTERED_MODEL_SIGNATURE_SCREEN_PASS":
@@ -286,9 +287,8 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, policy_r
         verified = artifact = None
         if origin in loaded:
             dirs, blobs = loaded[origin]
-            verified = campaign.verify_commitment(
-                training_dirs, campaign_raw, campaign_sha, registration_raw, policy_raw,
-                registration_receipts, dirs, blobs["decision_request_sha256"],
+            verified = registration_context.verify(
+                dirs, blobs["decision_request_sha256"],
                 entries[origin]["decision_request_sha256"], blobs["decision_artifact_sha256"],
                 blobs["envelope_sha256"], blobs["receipts_sha256"])
             artifact = forward.parse(blobs["decision_artifact_sha256"], decision.MAX_OUTPUT)
