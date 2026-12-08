@@ -128,3 +128,47 @@ def test_original_evidence_blocked_campaign_preserves_unknown_returns(evidence, 
     rejected = signed_econ.report(*changed)
     assert "PRE_WINDOW_ECONOMIC_POLICY_SIGNATURE_QUORUM_MISSING" in rejected["review_flags"]
     assert rejected["comparison"] is None
+
+
+def test_v2_contract_binds_account_and_magic_without_rewriting_v1(witnesses):
+    from scripts import agent_capture_session as session
+
+    start = NOW+prob.EMBARGO
+    keys = reg.policy_for(witnesses, NOW, start+7*86400)
+    raw = reg.make_request(["a"*64], NOW, start, keys[1])
+    obj = campaign.request(raw, preserve.digest(raw))
+    end = obj["window_end_utc"]
+    data = replay_fixtures.inputs(start, end, (start//900+1)*900)
+    original = economic_contract(raw, b"registration", data)
+    first = signed_econ.contract(original, preserve.digest(original), obj,
+                                preserve.digest(raw), b"registration")
+    assert first["schema"] == 1 and "account_binding" not in first
+    body = dict(first, schema=2, account_binding=session.binding(SOURCE["server"], 1),
+                observation_magic=1)
+    replay_obj = replay_fixtures.request([], start, end, data,
+                                        preservation_manifest_sha256=["a"*64])
+    replay_raw = preserve.encoded(replay_obj)
+
+    def parse(value):
+        encoded = preserve.encoded(value)
+        return signed_econ.contract(encoded, preserve.digest(encoded), obj,
+                                    preserve.digest(raw), b"registration")
+
+    signed_econ.bind_replay(obj, obj, parse(body), replay_raw, preserve.digest(replay_raw), data)
+    for changed in (dict(body, account_binding=session.binding(SOURCE["server"], 2)),
+                    dict(body, observation_magic=2)):
+        with pytest.raises(ValueError, match="observation identity differs"):
+            signed_econ.bind_replay(obj, obj, parse(changed), replay_raw,
+                                    preserve.digest(replay_raw), data)
+    signed_econ.bind_replay(obj, obj, first, replay_raw, preserve.digest(replay_raw), data)
+    assert preserve.encoded(first) == original
+    for changed in (dict(body, observation_magic=True), dict(body, observation_magic=0),
+                    dict(body, observation_magic=2**63), dict(body, account_binding="0"*64),
+                    dict(body, account_binding="not-a-digest"), dict(body, schema=3),
+                    dict(body, schema=1)):
+        with pytest.raises(ValueError):
+            parse(changed)
+    incomplete = dict(body)
+    del incomplete["observation_magic"]
+    with pytest.raises(ValueError, match="economic contract binding"):
+        parse(incomplete)

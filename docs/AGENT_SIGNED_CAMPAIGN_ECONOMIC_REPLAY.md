@@ -45,3 +45,22 @@ Three synthetic regressions: binding and provenance mismatch; exact
 observed denominator, signed hypothesis and actual two-sided quote replay;
 blocked original-evidence campaign with no financial scores and late
 policy receipt rejection. Full-scale economic success is not yet tested.
+
+
+## Version 2: declared observation identity
+
+New contracts may use schema 2, with exactly the V1 fields plus
+`account_binding` (the SHA-256 identity derived by the durable capture
+session from server and login) and `observation_magic` (positive signed-64-bit
+integer). Sign the complete exact V2 bytes before the campaign. Every
+retained observation's account binding and magic must match the contract.
+A homogeneous replay from another account or magic is not sufficient.
+V1 remains readable with unchanged semantics and report shape; it does
+not bind account/magic. V2 reports add the declared hashed identity and
+magic and an explicit false account-authentication flag. Hash matching
+is not broker authentication; ticks are not account-authenticated.
+No raw login is added to the report. No existing signed artifact, capture
+policy, limits or order authority is changed. Future schedule integration
+must also compare this identity with the original schedule; that requires
+#233 and is not implemented here. Regression covers identity mismatch,
+strict schema validation and V1 compatibility.
