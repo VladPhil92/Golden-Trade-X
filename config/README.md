@@ -51,3 +51,7 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 - [robustness_template.xm_single.v1.json](robustness_template.xm_single.v1.json)
 - [walk_forward_plan.example.json](walk_forward_plan.example.json)
 - [walk_forward_plan.v1.json](walk_forward_plan.v1.json)
+
+## CMI-02.2 — External financial sources
+
+[Descriptive registry V1](external_financial_sources.v1.json) · [contract and offline report](../docs/AGENT_EXTERNAL_SOURCE_REGISTRY.md). Not an executable allowlist, provider approval, subscription or schedule.
