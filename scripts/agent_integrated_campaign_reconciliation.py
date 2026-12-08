@@ -389,7 +389,7 @@ def main():
                         preserve.read(args.registration_receipts, attest.MAX_RECEIPTS),
                         preserve.read(args.evaluation, causal.MAX_REQUEST), args.expected_evaluation_sha256,
                         preserve.read(args.index, MAX_INDEX))
-        publish_report(args.output, result)
+        publish_report(out, result)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
