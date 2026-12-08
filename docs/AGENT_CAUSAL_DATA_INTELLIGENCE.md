@@ -78,3 +78,41 @@ is unchanged. Four additional synthetic tests cover cross-journal
 outcomes and cutoff, late origin or outcome conflict without origin
 deletion, and same-time ambiguous origins. The historical reference positive test
 also checks the actual 11.3 create/verify boundary. CI is required.
+
+
+## Native seven-frame causal normalization (preparatory 14.2)
+
+The isolated `scripts.agent_native_mtf_causal_normalization.normalize`
+function consumes original observation artifact bytes and independently
+retained SHA-256 pins, a single profile/calendar digest pair and an
+explicit UTC cutoff. It reuses `agent_native_mtf_ledger.consolidate`
+and does not replace the existing M15 multi-campaign adapter. Every
+distinct artifact is replayed by the existing verifier before projection.
+Artifacts after the cutoff, mixed offsets, invalid pins and excessive
+input/output bytes fail closed.
+
+Rows are ordered by timeframe, UTC origin and origin digest. A unique
+payload exposes the original OHLCV/spread fields, opening/closing time
+and earliest retained sweep cutoff; conflicting origins expose no usable
+bar, end time or single availability. All variant digests and witnesses
+remain, including claimed receipt, sweep cutoff and observed freshness.
+Partial/missing frames remain visible in artifact diagnostics and counts;
+no filling, forward propagation or retrospective receipt reconstruction.
+The original payload can be recovered from its pinned witnesses.
+The ledger report digest links the derivation to the existing canonical
+consolidation. Freshness is that of each witness at its own sweep, not
+a new assertion of freshness at the snapshot cutoff.
+
+The earliest retained sweep cutoff is a conservative local boundary,
+not independently attested historical availability. Do not use a later
+snapshot for an earlier decision. Calendar renewal and cross-profile
+lineage, as-of joins, labels, partitioning, feature construction and
+training remain separate tasks. No input files are written, no live
+connection, no automatic scheduler, no authority granted.
+The existing operator-only capability owns this module. Ten synthetic
+test instances cover seven-frame projection, duplicate evidence,
+quarantine, missing frames, late sweep availability, pin/cutoff rejection,
+output bounds and the capability contract. Exact-head CI and independent
+review are required. This is permitted isolated preparatory work, not
+acceptance of 14.1 or 14.2; the real pilot and sustained campaign require
+separate evidence and review. No operator artifacts committed.
