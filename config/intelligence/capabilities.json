@@ -359,7 +359,8 @@
       "maturity": "experimental",
       "modules": [
         "scripts/agent_official_context.py",
-        "scripts/agent_official_context_campaign.py"
+        "scripts/agent_official_context_campaign.py",
+        "scripts/agent_official_publication_ledger.py"
       ],
       "requires": [],
       "packages": [],

@@ -12,3 +12,7 @@ CLI (replace the placeholders; do not run against active evidence):
     python -m scripts.agent_official_context_campaign run --directory NEW-DIR --expected-plan-sha256 RETAINED-PIN --acknowledge-public-rss
 
 Use step instead of run for a single explicit invocation. No external requests happen during initialization or synthetic tests. Tests cover scheduled execution, missing and late slots, duplicates, incomplete attempts, tampering, locks, rollback, overruns, unavailable feeds and invalid plans. Exact-head CI and independent review required; no real provider test is claimed. Next CMI package: retained external source registry and a causal publication ledger (deduplication/vintages), followed by numerical release parsing and technical/fundamental fusion. Preserve GTX 15.10, permissions and gates.
+
+## CMI-02.3 — Offline publication ledger
+
+Use stable copies of retained completed snapshots and separately retained manifest hashes with [the publication memory reader](AGENT_OFFICIAL_PUBLICATION_LEDGER.md). No changes to capture cadence or active journals.
