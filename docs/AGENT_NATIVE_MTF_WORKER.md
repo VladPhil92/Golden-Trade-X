@@ -40,3 +40,15 @@ exercise a valid but wrong clock reference, rollback and deadline expiration;
 none may publish the staged artifact. These checks are not a hard filesystem
 publication deadline or independent clock attestation. Fresh exact-head CI
 and independent review remain required.
+
+## Foreground campaign integration regressions
+
+Two synthetic end-to-end scheduler/collector cases exercise a complete
+three-slot foreground campaign and a timeout in its second slot. The
+latter must stop the campaign, preserve the first triplet byte-for-byte,
+leave the ambiguous attempt and refuse another launch even on explicit
+restart. These use fake MT5 and a simulated subprocess boundary; they
+are not real Windows IPC measurements. The generic spawned diagnostic
+in #281 is not the operational connector: the fixed-module subprocess
+path here owns staging and parent publication and is the proposed
+single production candidate, subject to review. No new authority.

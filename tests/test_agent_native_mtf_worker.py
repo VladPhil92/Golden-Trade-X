@@ -153,3 +153,69 @@ def test_prepublication_clock_regression_or_expiration_rejected(tmp_path, monkey
     assert len(mt5.calls) == 7
     assert mt5.shutdowns == 1
     assert not (tmp_path/"capture.json").exists()
+
+def test_foreground_isolated_campaign_three_slots(tmp_path, monkeypatch):
+    root, raw, sha, pr, cr, mt5, start = runtime_setup(tmp_path)
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    install_worker(monkeypatch, mt5)
+    mt5.now = start-1
+    waits = []
+
+    def sleeper(seconds):
+        waits.append(seconds)
+        mt5.now += seconds
+
+    result = runtime.run_foreground(root, raw, sha, pr, cr, None,
+                                    expected_server="synthetic", expected_login=123,
+                                    clock_reference="BTCUSD", clock=lambda: mt5.now,
+                                    sleep=sleeper, collector=partial(connector.collect, terminal=terminal))
+    assert result["status"] == "CAMPAIGN_ELAPSED"
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 3
+    assert len(mt5.calls) == 21
+    assert len(mt5.initializations) == mt5.shutdowns == 3
+    assert waits == [1, 60, 60, 60]
+    assert len(list(root.glob("slot-*.receipt.json"))) == 3
+    assert not result["training_authorized"] and not result["new_order_authorized"]
+
+
+def test_foreground_isolated_timeout_stops_campaign_without_retry(tmp_path, monkeypatch):
+    root, raw, sha, pr, cr, mt5, start = runtime_setup(tmp_path)
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    install_worker(monkeypatch, mt5)
+    original = connector.subprocess.run
+    mt5.now = start
+    waits = []
+    launches = []
+
+    def run(command, **options):
+        launches.append(mt5.now)
+        if len(launches) == 2:
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return original(command, **options)
+
+    def sleeper(seconds):
+        waits.append(seconds)
+        mt5.now += seconds
+
+    monkeypatch.setattr(connector.subprocess, "run", run)
+    args = (root, raw, sha, pr, cr, None)
+    options = dict(expected_server="synthetic", expected_login=123,
+                   clock_reference="BTCUSD", clock=lambda: mt5.now, sleep=sleeper,
+                   collector=partial(connector.collect, terminal=terminal))
+    with pytest.raises(ValueError, match="isolated connector timeout"):
+        runtime.run_foreground(*args, **options)
+    assert launches == [start, start+60] and waits == [60]
+    assert len(mt5.calls) == 7
+    prior = {p.name: p.read_bytes() for p in root.glob("slot-001.*")}
+    assert len(prior) == 3
+    assert (root/"slot-002.attempt.json").is_file()
+    assert not (root/"slot-002.artifact.json").exists()
+    assert not (root/"slot-002.receipt.json").exists()
+    assert not list(root.glob("slot-003.*"))
+    mt5.now = start+120
+    with pytest.raises(ValueError, match="ambiguous interrupted slot"):
+        runtime.run_foreground(*args, **options)
+    assert launches == [start, start+60]
+    assert {p.name: p.read_bytes() for p in root.glob("slot-001.*")} == prior
