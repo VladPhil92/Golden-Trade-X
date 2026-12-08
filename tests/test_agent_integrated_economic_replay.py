@@ -216,3 +216,72 @@ def test_reference_snapshot_rejects_conflicts_and_wrong_source():
     snapshot["status"] = "CAUSAL_BAR_SNAPSHOT_AVAILABLE"
     with pytest.raises(ValueError, match="source or conflict"):
         econ.signal_index(snapshot, dict(SOURCE, symbol="GOLD"))
+
+
+def test_boundary_inventory_retains_missing_and_unused_groups():
+    from dataclasses import replace
+
+    start = NOW+prob.EMBARGO
+    end = start+14400
+    first = origin(start)
+    second = dict(origin(start+7200), row_id="b"*64)
+    frozen = econ.freeze_opportunities({"features": [first, second]},
+                                        prob.fit(synthetic_rows(200)), start, end)
+    boundary = first["horizon_start_utc"]
+    data = inputs(start, end, boundary)
+    _, policy, groups, ticks, _ = econ.replay_inputs(request([], start, end, data), data)
+    other = boundary+900
+    groups[other] = {arm: replace(obs, decision=other, observed=other+1,
+                                  signal=other-900, quote_time=other+1)
+                     for arm, obs in groups[boundary].items()}
+    result = econ.boundary_inventory(frozen, groups, 0)
+    assert (result["eligible_origins"], result["retained_replay_groups"]) == (2, 2)
+    assert (result["matched_groups"], result["missing_groups"], result["unused_groups"]) == (1, 1, 1)
+    assert result["match_fraction"] == .5
+    assert result["matched"][0]["origin_event_sha256"] == first["row_id"]
+    assert result["missing"][0]["origin_event_sha256"] == second["row_id"]
+    assert result["unused"][0]["boundary_utc"] == other
+    assert not result["new_order_authorized"] and not result["economic_parity_verified"]
+    assert result == econ.boundary_inventory(frozen, dict(reversed(list(groups.items()))), 0)
+    assert result["report_sha256"] == scenario.sha({k: v for k, v in result.items()
+                                                    if k != "report_sha256"})
+    ledger = econ.evaluate(frozen, groups, ticks, policy, 0, references(first))
+    assert len(ledger) == 2
+    assert ledger[1]["net_r"] == dict.fromkeys(econ.ARMS)
+    assert ledger[1]["statuses"] == dict.fromkeys(econ.ARMS, "MISSING_SHADOW_BOUNDARY")
+    with pytest.raises(ValueError, match="share a replay boundary"):
+        econ.boundary_inventory([frozen[0], dict(frozen[0], row_id="c"*64)], groups, 0)
+
+
+def test_boundary_inventory_normalizes_clock_offset_and_empty_denominator():
+    start = NOW+prob.EMBARGO
+    f = origin(start)
+    frozen = econ.freeze_opportunities({"features": [f]}, prob.fit(synthetic_rows(200)),
+                                        start, start+7200)
+    offset = 3600
+    data = inputs(start+offset, start+7200+offset, f["horizon_start_utc"]+offset)
+    obj = request([], start, start+7200, data, source=dict(SOURCE, offset_seconds=offset))
+    _, _, groups, _, _ = econ.replay_inputs(obj, data)
+    result = econ.boundary_inventory(frozen, groups, offset)
+    assert result["matched"][0]["boundary_utc"] == f["horizon_start_utc"]
+    empty = econ.boundary_inventory([], groups, offset)
+    assert empty["match_fraction"] is None and empty["unused_groups"] == 1
+    assert empty["eligible_origins"] == 0
+
+
+def test_opt_in_inventory_is_null_when_original_training_is_blocked(tmp_path):
+    j = journal(tmp_path, "inventory")
+    archive(j, "a", payload(NOW))
+    start, end = NOW+prob.EMBARGO, NOW+prob.EMBARGO+7200
+    archive(j, "b", payload(start))
+    dest = tmp_path/"retained-inventory"
+    _, pin = preserve.create(j.path, dest, req(SOURCE), start+1)
+    data = inputs(start, end, origin(start)["horizon_start_utc"])
+    raw = preserve.encoded(request([(dest, pin)], start, end, data))
+    legacy = econ.build([dest], raw, preserve.digest(raw), data)
+    result = econ.build([dest], raw, preserve.digest(raw), data, include_boundary_inventory=True)
+    assert "boundary_inventory" not in legacy
+    assert result["boundary_inventory"] is None
+    assert result["ledger"] is None and result["comparison"] is None
+    assert {k: v for k, v in result.items() if k not in ("boundary_inventory", "report_sha256")} == {
+        k: v for k, v in legacy.items() if k != "report_sha256"}

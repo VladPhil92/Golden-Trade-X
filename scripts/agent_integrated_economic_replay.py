@@ -128,6 +128,44 @@ def signal_index(snapshot, source):
     return indexed
 
 
+def boundary_inventory(rows, groups, offset):
+    """Account for all parsed replay groups without treating extra scans as trades.
+
+    Inputs come from the frozen opportunity generator and validated replay
+    parser. The boundary key is in broker clock seconds; expose UTC separately.
+    """
+    expected = {}
+    for row in rows:
+        boundary = row["horizon_start_utc"]+offset
+        if boundary in expected:
+            raise ValueError("multiple frozen origins share a replay boundary")
+        expected[boundary] = row["row_id"]
+    matched = sorted(set(expected) & set(groups))
+    missing = sorted(set(expected)-set(groups))
+    unused = sorted(set(groups)-set(expected))
+
+    def identity(boundary):
+        return {"boundary_utc": boundary-offset,
+                "replay_group_sha256": scenario.sha(
+                    {arm: asdict(obs) for arm, obs in sorted(groups[boundary].items())})}
+
+    result = {"schema": 1, "model": "GTX_ECONOMIC_REPLAY_BOUNDARY_INVENTORY_V1",
+              "eligible_origins": len(expected), "retained_replay_groups": len(groups),
+              "matched_groups": len(matched), "missing_groups": len(missing),
+              "unused_groups": len(unused),
+              "matched": [dict(identity(b), origin_event_sha256=expected[b]) for b in matched],
+              "missing": [{"boundary_utc": b-offset, "origin_event_sha256": expected[b]} for b in missing],
+              "unused": [identity(b) for b in unused],
+              "match_fraction": len(matched)/len(expected) if expected else None,
+              "market_completeness_verified": False, "economic_parity_verified": False,
+              "new_order_authorized": False,
+              "limitations": ["Boundary correspondence only; not quote quality, outcome or execution validation.",
+                              "Unused groups may be legitimate scans outside selected nonoverlapping horizons.",
+                              "No inference of unobserved market opportunities."]}
+    result["report_sha256"] = scenario.sha(result)
+    return result
+
+
 def evaluate(rows, groups, ticks, policy, offset, references):
     """One next-boundary shared snapshot, identical cost policy for all arms."""
     if 2*len(rows)*len(ticks) > MAX_WORK:
@@ -214,7 +252,7 @@ def summarize(ledger, cohort):
                               for arm in ARMS}}
 
 
-def build(directories, raw, expected, inputs):
+def build(directories, raw, expected, inputs, *, include_boundary_inventory=False):
     req = request(raw, expected)
     provenance, policy, groups, ticks, duplicates = replay_inputs(req, inputs)
     train = causal.scenario_dataset(directories, decision.cohort_request(req, req["training_cutoff_utc"]))
@@ -265,6 +303,10 @@ def build(directories, raw, expected, inputs):
                               "Exact signal-close consistency only; ATR, quote path and availability remain unattested.",
                               "Imported shadow arms are not the official EA OOS baseline.",
                               "No independent clock/source attestation, strategy promotion, orders or profitability claim."]}
+    if include_boundary_inventory:
+        result["boundary_inventory"] = (
+            boundary_inventory(opportunities, groups, req["source"]["offset_seconds"])
+            if opportunities is not None else None)
     result["report_sha256"] = scenario.sha(result)
     if len(preserve.encoded(result)) > MAX_OUTPUT:
         raise ValueError("economic replay report exceeds output budget")
@@ -277,13 +319,19 @@ def main():
     parser.add_argument("--expected-request-sha256", required=True)
     for key in ("request", "output", *INPUTS):
         parser.add_argument("--"+key, type=Path, required=True)
+    parser.add_argument("--include-boundary-inventory", action="store_true",
+                        help="include explicit matched, missing and unused replay boundaries")
     args = parser.parse_args()
     try:
         output = publication.output_path(
             args.output, [*args.bundle, args.request, *(getattr(args, k) for k in INPUTS)])
         raw = preserve.read(args.request, causal.MAX_REQUEST)
         inputs = {k: preserve.read(getattr(args, k), MAX_BYTES) for k in INPUTS}
-        result = build(args.bundle, raw, args.expected_request_sha256, inputs)
+        if args.include_boundary_inventory:
+            result = build(args.bundle, raw, args.expected_request_sha256, inputs,
+                           include_boundary_inventory=True)
+        else:
+            result = build(args.bundle, raw, args.expected_request_sha256, inputs)
         publication.publish_bytes(output, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))

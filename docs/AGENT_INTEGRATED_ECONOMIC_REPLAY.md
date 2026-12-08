@@ -96,3 +96,22 @@ schema, digests, candidate rules, economic metrics or authority flags changed.
 Six CLI regressions use synthetic stub reports to test publication, not economic
 performance. Existing full-evidence replay tests remain unchanged. Windows
 filesystem compatibility requires separate validation.
+
+
+## Optional boundary accounting
+
+The retrospective evaluator accepts `--include-boundary-inventory`.
+When frozen training is eligible, this adds a deterministic inventory of
+all expected next-M15 boundaries, matched replay groups, missing groups
+and unused groups. Group hashes cover every parsed strategy observation;
+times are normalized to UTC using the declared offset. Unused groups are
+often legitimate nonselected scans, not evidence of fraud or missed trades.
+A missing group retains its existing null-return opportunity. The
+inventory does not change candidate selection, replay metrics or
+acceptance flags. With blocked training it is null, not an empty success.
+Default report shape and bytes are unchanged. The optional report remains
+subject to the existing output budget; no additional file or broker access.
+Three regressions exercise real parsed quote replay, denominator accounting,
+offset normalization, duplicate-boundary rejection and original-evidence
+blocked training. This helper is available for later signed schedule
+integration but does not claim to complete it.
