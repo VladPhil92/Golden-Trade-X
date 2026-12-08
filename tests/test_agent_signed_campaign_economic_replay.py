@@ -125,6 +125,34 @@ def test_original_evidence_blocked_campaign_preserves_unknown_returns(evidence, 
     assert all(v is None for v in result["ledger"][0]["net_r"].values())
     assert not result["new_order_authorized"] and not result["profitability_verified"]
     assert not result["economic_parity_verified"] and not result["capture_schedule_reconciled"]
+    # Optional accounting binds the actual original-evidence denominator
+    # even when all economic returns are blocked. Legacy reports stay exact.
+    detailed = signed_econ.report(*args, include_boundary_inventory=True)
+    inventory = detailed["boundary_inventory"]
+    assert inventory["eligible_origins"] == 1
+    assert inventory["retained_replay_groups"] == inventory["matched_groups"] == 1
+    assert inventory["missing_groups"] == inventory["unused_groups"] == 0
+    assert inventory["matched"][0]["origin_event_sha256"] == obj["origin_event_sha256"]
+    assert detailed["ledger"] == result["ledger"] and detailed["comparison"] is None
+    assert not inventory["economic_parity_verified"] and not inventory["new_order_authorized"]
+    assert signed_econ.report(*args, include_boundary_inventory=True) == detailed
+    assert signed_econ.report(*args) == result
+    assert "boundary_inventory" not in result
+
+    # A different valid scan boundary cannot replace the observed origin.
+    alternate = replay_fixtures.inputs(start, start+7*86400, (start//900+2)*900)
+    alternate_req = replay_fixtures.request([], start, start+7*86400, alternate,
+                                             training_cutoff_utc=cutoff,
+                                             preservation_manifest_sha256=sorted(pins))
+    alternate_raw = preserve.encoded(alternate_req)
+    shifted = signed_econ.report(*args[:-3], alternate_raw, preserve.digest(alternate_raw),
+                                alternate, include_boundary_inventory=True)
+    boundary = shifted["boundary_inventory"]
+    assert boundary["eligible_origins"] == 1
+    assert boundary["matched_groups"] == 0
+    assert boundary["missing_groups"] == boundary["unused_groups"] == 1
+    assert boundary["missing"][0]["origin_event_sha256"] == obj["origin_event_sha256"]
+    assert shifted["ledger"] == result["ledger"] and shifted["comparison"] is None
     _, late = reg.sign(keys, declared, [start-1, start])
     changed = copy.copy(args)
     changed[12] = late
