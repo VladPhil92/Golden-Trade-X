@@ -8,6 +8,7 @@ from pathlib import Path
 
 from scripts import agent_causal_data_intelligence as causal
 from scripts import agent_capture_evidence_preservation as preserve
+from scripts import agent_report_publication as publication
 from scripts import agent_evidence_gateway as gateway
 from scripts import agent_probabilistic_intelligence as prob
 from scripts import agent_prospective_demo_validation as forward
@@ -208,14 +209,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
-        out = args.output.resolve()
-        if any(Path(p).resolve() == out or Path(p).resolve() in out.parents
-               for p in [*args.bundle, args.request]):
-            raise ValueError("output must be outside retained inputs")
+        output = publication.output_path(args.output, [*args.bundle, args.request])
         result = build(args.bundle, preserve.read(args.request, MAX_REQUEST),
                        args.expected_request_sha256)
-        with args.output.open("xb") as stream:
-            stream.write(preserve.encoded(result))
+        publication.publish_bytes(output, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "shadow_action": result["shadow_action"], "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:

@@ -1393,7 +1393,8 @@
       "mode": "operator_only",
       "maturity": "experimental",
       "modules": [
-        "scripts/agent_integrated_decision_engine.py"
+        "scripts/agent_integrated_decision_engine.py",
+        "scripts/agent_report_publication.py"
       ],
       "requires": [
         "causal_data_intelligence",

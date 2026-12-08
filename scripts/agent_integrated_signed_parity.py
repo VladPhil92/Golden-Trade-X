@@ -10,6 +10,7 @@ import sqlite3
 from pathlib import Path
 
 from scripts import agent_capture_evidence_preservation as preserve
+from scripts import agent_report_publication as publication
 from scripts import agent_independent_evidence_attestation as attest
 from scripts import agent_integrated_decision_engine as decision
 from scripts import agent_prospective_demo_validation as forward
@@ -120,16 +121,13 @@ def main():
     parser.add_argument("--expected-policy-sha256", required=True)
     args = parser.parse_args()
     try:
-        output = args.output.resolve()
-        if any(p.resolve() == output or p.resolve() in output.parents
-               for p in [*args.bundle, args.request, args.decision, args.trust_policy, args.receipts]):
-            raise ValueError("output must be outside retained inputs")
+        output = publication.output_path(
+            args.output, [*args.bundle, args.request, args.decision, args.trust_policy, args.receipts])
         result = report(args.bundle, preserve.read(args.request, decision.MAX_REQUEST),
                         args.expected_request_sha256, preserve.read(args.decision, decision.MAX_OUTPUT),
                         preserve.read(args.trust_policy, attest.MAX_POLICY), args.expected_policy_sha256,
                         preserve.read(args.receipts, attest.MAX_RECEIPTS))
-        with args.output.open("xb") as stream:
-            stream.write(preserve.encoded(result))
+        publication.publish_bytes(output, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
