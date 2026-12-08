@@ -36,3 +36,17 @@ Before a full run, use the explicit short diagnostic (6 samples, approximately 3
     .\dashboard\benchmark\collect_windows_resources.ps1 -ProcessId $candidate.Id -Candidate tkinter -Mode refresh -DiagnosticOnly -OutputPath "$env:TEMP\gtx-tk-refresh-diagnostic-v2.json"
 
 Keep Refresh 1 Hz checked for this diagnostic and confirm MEASURE. The diagnostic is an envelope, not an array accepted by the benchmark evaluator. A new filename is required for retries. If the short run fails, inspect the .partial.json file rather than repeat blindly. This change has not yet been run on Windows. It cannot guarantee completion under severe host contention. No thresholds for trading or framework acceptance are changed.
+
+## Native read-only diagnostic backend
+
+Operator evidence from the incomplete v2 refresh run showed 55 accepted samples, median read duration 0.709 s, and sample 56 read duration 8.953 s (query started approximately 280.005 s). This locates the delay within the read path, not specifically one individual OS call. The six-sample diagnostic had median read duration 0.532 s. No raw local logs are committed.
+
+The opt-in NativeCounters path replaces per-sample WMI process-tree and memory queries with Toolhelp and GetProcessMemoryInfo(EX2). Initial identity and processor-count checks still use WMI outside the timed loop. It preserves process identity, no-child, timing and resource bounds, reports separate child/memory read times and distinguishes private resident working set, total working set and private commit. EX2 requires supported updated Windows 10/11; unsupported or denied calls fail rather than substituting a different metric. Add-Type compiles the checked-in read-only helper before sampling; do not bypass local policy. Native mode is intentionally diagnostic-only until verified on the target Windows host; it cannot create acceptance-eligible arrays.
+
+In the separate test checkout, with the benchmark already running, refresh enabled and no competing capture likely to be disturbed:
+
+    .\dashboard\benchmark\collect_windows_resources.ps1 -ProcessId $candidate.Id -Candidate tkinter -Mode refresh -NativeCounters -DiagnosticOnly -DiagnosticSamples 60 -OutputPath "$env:TEMP\gtx-tk-native-diagnostic.json"
+
+Confirm MEASURE. This is a 60-sample, nominal five-minute diagnostic (not a comparative benchmark); it extends beyond the previous failure at sample 56. A partial diagnostic is preserved on caught errors. If the native path succeeds, review its timing and memory evidence before enabling a common full benchmark protocol. No security policy bypass or new package. Native code compilation and runtime have not been verified on the target host.
+
+References: https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2 ; https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo ; https://learn.microsoft.com/en-us/windows/win32/toolhelp/taking-a-snapshot-and-viewing-processes .
