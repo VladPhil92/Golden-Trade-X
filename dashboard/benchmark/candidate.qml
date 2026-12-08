@@ -1,0 +1,101 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: window
+    visible: true
+    width: 1050
+    height: 720
+    minimumWidth: 720
+    minimumHeight: 480
+    title: "GTX | Benchmark QML | SYNTHETIC"
+    property var fixture: JSON.parse(fixtureJson)
+    property int selected: 0
+    property int frameIndex: 0
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: refreshCheck.checked
+        onTriggered: {
+            window.frameIndex = 1 - window.frameIndex
+            chart.requestPaint()
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 12
+        spacing: 12
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Repeater {
+                model: window.fixture.views
+                Button {
+                    required property int index
+                    required property string modelData
+                    Layout.fillWidth: true
+                    text: modelData
+                    onClicked: window.selected = index
+                }
+            }
+            CheckBox {
+                id: refreshCheck
+                text: "Refresh 1 Hz"
+                checked: false
+            }
+            Label { text: "Fixture: " + fixtureHash }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Label { text: "SINTÉTICO · N/D cuenta · SIN ÓRDENES" }
+            Label {
+                text: window.fixture.views[window.selected]
+                font.pixelSize: 22
+            }
+            Canvas {
+                id: chart
+                Layout.fillWidth: true
+                Layout.preferredHeight: 200
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.fillStyle = "#1A1D27"
+                    ctx.fillRect(0, 0, width, height)
+                    const points = window.fixture.frames[window.frameIndex].points
+                    ctx.beginPath()
+                    ctx.strokeStyle = "#C6A36D"
+                    ctx.lineWidth = 2
+                    for (let i = 0; i < points.length; ++i) {
+                        const x = i * Math.max(width - 1, 1) / (points.length - 1)
+                        const y = (100 - points[i]) * Math.max(height - 1, 1) / 100
+                        if (i === 0) ctx.moveTo(x, y)
+                        else ctx.lineTo(x, y)
+                    }
+                    ctx.stroke()
+                }
+            }
+            RowLayout {
+                Label { text: "ID sintético"; Layout.fillWidth: true }
+                Label { text: "Valor arbitrario"; Layout.fillWidth: true }
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: window.fixture.frames[window.frameIndex].rows
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 26
+                    Label { text: modelData.id; Layout.fillWidth: true }
+                    Label { text: modelData.value.toString(); Layout.fillWidth: true }
+                }
+            }
+        }
+    }
+}
