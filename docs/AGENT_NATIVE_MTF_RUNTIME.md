@@ -39,3 +39,17 @@ state, not an external immutable time attestation; it does not certify
 power-loss durability or protect against rewriting all retained files.
 PR #280's aggregate external checkpoint is complementary and must remain
 outside the runtime directory.
+
+
+## Bounded foreground scheduler
+
+run_foreground explicitly drives the existing step function, with at most
+slot_count+2 calls and waits of at most 60 seconds. Launch within one
+minute of the first slot or resume a retained campaign explicitly.
+It waits for the next scheduled boundary, records overslept slots as
+missing through reconciliation, stops on early wake or ambiguous error,
+and propagates operator interruption. No retries or historical fill.
+Locks are per step, not an exclusive whole-campaign process lease.
+No daemon, automatic initialization, CLI or hard IPC timeout. A native
+call that never returns can still block this foreground loop; subprocess
+isolation and actual Windows/XM validation remain mandatory before use.

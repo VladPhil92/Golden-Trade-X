@@ -248,3 +248,39 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         put(receipt, {"schema": 1, "plan_sha256": plan_sha, "slot": i,
                       "artifact_sha256": r["artifact_sha256"], "artifact_bytes": len(raw)})
         return output
+
+
+def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
+                   expected_server, expected_login, clock_reference,
+                   clock=time.time, sleep=time.sleep):
+    """Explicit bounded loop over one campaign, never retries an uncertain read.
+
+    No daemon or terminal initialization. An operator interruption propagates.
+    Each step retains its own lock and checkpoint; other cooperating callers
+    may run between steps, but cannot duplicate a retained slot.
+    """
+    plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    target = None
+    start = plan["start_utc"]
+    end = start+plan["slot_count"]*campaign.CADENCE
+    # At most one initial WAITING, one call per slot, and one final elapsed call.
+    for _ in range(plan["slot_count"]+2):
+        outcome = step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5,
+                       expected_server=expected_server, expected_login=expected_login,
+                       clock_reference=clock_reference, clock=clock, sleep=sleep)
+        now = outcome["reconciliation"]["as_of_utc"]
+        if target is not None and now < target:
+            raise ValueError("foreground wait returned before next scheduled boundary")
+        if outcome["status"] == "CAMPAIGN_ELAPSED":
+            return outcome
+        if outcome["status"] == "WAITING":
+            target = start
+        elif outcome["status"] in ("SLOT_RETAINED", "SLOT_ALREADY_RETAINED"):
+            target = min(end, start+((now-start)//campaign.CADENCE+1)*campaign.CADENCE)
+        else:
+            raise ValueError("unexpected foreground runtime outcome")
+        delay = target-now
+        if not 0 < delay <= campaign.CADENCE:
+            raise ValueError("foreground wait outside bounded minute interval")
+        sleep(delay)
+    raise ValueError("foreground step budget exhausted")

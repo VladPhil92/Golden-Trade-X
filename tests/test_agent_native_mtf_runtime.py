@@ -131,3 +131,56 @@ def test_missing_clock_checkpoint_fails_closed(tmp_path):
     with pytest.raises(ValueError, match="retained runtime file"):
         step(root, raw, sha, pr, cr, mt5)
     assert not mt5.calls
+
+
+def foreground(root, raw, sha, pr, cr, mt5, sleeper):
+    return runtime.run_foreground(root, raw, sha, pr, cr, mt5,
+                                  expected_server="synthetic", expected_login=123,
+                                  clock_reference="BTCUSD", clock=lambda: mt5.now,
+                                  sleep=sleeper)
+
+
+def test_foreground_three_slots_and_bounded_waits(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start-1
+    waits = []
+
+    def sleeper(seconds):
+        waits.append(seconds)
+        mt5.now += seconds
+
+    result = foreground(root, raw, sha, pr, cr, mt5, sleeper)
+    assert result["status"] == "CAMPAIGN_ELAPSED"
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 3
+    assert len(mt5.calls) == 21
+    assert waits == [1, 60, 60, 60]
+
+
+def test_foreground_oversleep_preserves_gap(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    waits = []
+
+    def sleeper(seconds):
+        waits.append(seconds)
+        mt5.now += seconds+60 if len(waits) == 1 else seconds
+
+    result = foreground(root, raw, sha, pr, cr, mt5, sleeper)
+    assert result["status"] == "CAMPAIGN_ELAPSED"
+    assert result["reconciliation"]["counts"]["MISSING_EVIDENCE"] == 1
+    assert len(mt5.calls) == 14
+
+
+def test_foreground_early_wake_and_interrupt_do_not_retry(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    with pytest.raises(ValueError, match="wait returned before"):
+        foreground(root, raw, sha, pr, cr, mt5, lambda _: None)
+    assert len(mt5.calls) == 7
+
+    def interrupted(_):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        foreground(root, raw, sha, pr, cr, mt5, interrupted)
+    assert len(mt5.calls) == 7
