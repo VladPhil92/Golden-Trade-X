@@ -69,3 +69,21 @@ exception or a reason to retry. The scheduler records the blocked slot
 and prevents further collection on that journal. Exception messages are
 not persisted. Three additional cases exercise these boundary failures
 through the real session journal and incident-report adapter.
+
+## Collection boundary normalization (14.1 corrective maintenance)
+
+The scheduler validates the connector response before using it in a slot:
+only a two-item tuple, a known outcome, and the exact successful artifact
+fields are accepted. Unknown or contradictory failure responses, including
+an IPC outcome accompanied by data, become generic blocked incidents.
+Malformed success responses become invalid-artifact blocked incidents;
+they cannot override slot identity or attempt counters. Filesystem and
+Unicode failures escaping the connector workspace boundary also block
+without persisting exception text. Candidate and output serialization is
+preflighted before proposing a successful event. No journal schema,
+historical classification, grace window, retry limits or permission
+rules changed. Operator interruption, clock regression and journal
+storage/transaction failures are not converted into fabricated durable
+outcomes. A durable incident still requires a functioning journal.
+Fourteen synthetic regression cases exercise these boundaries; existing
+IPC retry and valid capture tests are unchanged. No live MT5 claim.

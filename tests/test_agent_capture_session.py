@@ -344,3 +344,73 @@ def test_connector_boundary_failure_is_durably_blocked(db, monkeypatch, failure)
     assert "private" not in json.dumps(event)
     assert report(db, START)["incidents"][0]["classification"] == "CONNECTOR_REJECTION_UNSPECIFIED"
     assert advance(db, START+900) == result
+
+@pytest.mark.parametrize("response,incident", [
+    (None, "CONNECTOR_REJECTED"),
+    (("OK",), "CONNECTOR_REJECTED"),
+    (([], None), "CONNECTOR_REJECTED"),
+    (("UNKNOWN_OUTCOME", None), "CONNECTOR_REJECTED"),
+    (("IPC_INITIALIZATION", {}), "CONNECTOR_REJECTED"),
+    (("CLOCK_REFERENCE_EXHAUSTED", {}), "CONNECTOR_REJECTED"),
+    (("OK", None), "INVALID_ARTIFACT"),
+    (("OK", {"perception": {}, "capture_manifest": {}}), "INVALID_ARTIFACT"),
+    (("OK", {"perception": [], "capture_manifest": {}, "original_report": {}}),
+     "INVALID_ARTIFACT"),
+    (("OK", {"perception": {}, "capture_manifest": {}, "original_report": {}, "attempts": 3}),
+     "INVALID_ARTIFACT"),
+])
+def test_malformed_connector_contract_blocks_durably(db, response, incident):
+    from scripts.agent_incident_intelligence import report
+
+    calls = []
+    def collect(*args):
+        calls.append(1)
+        return response
+
+    result = advance(db, START, collect)
+    assert calls == [1]
+    assert result["state"] == "BLOCKED"
+    assert result["counts"] == {"recorded": 0, "missed": 0, "ipc_exhausted": 0, "blocked": 1}
+    event = Journal(db).history()[-1]
+    assert event["input"] == {"slot": 1, "scheduled_at": START, "attempts": 1, "incident": incident}
+    assert event["output"] == session.output("CAPTURE_SESSION_BLOCKED")
+    assert len(report(db, START)["incidents"]) == 1
+    assert advance(db, START+900) == result
+
+
+def test_temporary_workspace_failure_is_durably_blocked(db, monkeypatch):
+    def fail(*args, **kwargs):
+        raise OSError("private temporary path")
+
+    monkeypatch.setattr(session.tempfile, "TemporaryDirectory", fail)
+    result = advance(db, START, session.connector)
+    assert result["state"] == "BLOCKED"
+    event = Journal(db).history()[-1]
+    assert event["input"]["incident"] == "CONNECTOR_REJECTED"
+    assert "private" not in json.dumps(event)
+
+
+def test_success_cannot_override_slot_attempts(db):
+    data = dict(sample_capture(START), attempts=3)
+    result = advance(db, START, lambda *args: ("OK", data))
+    assert result["counts"]["blocked"] == 1
+    assert Journal(db).history()[-1]["input"]["attempts"] == 1
+
+
+def test_nonserializable_capture_is_blocked_before_append(db):
+    data = sample_capture(START)
+    data["capture_manifest"]["unexpected"] = float("nan")
+    result = advance(db, START, lambda *args: ("OK", data))
+    assert result["counts"]["blocked"] == 1
+    assert Journal(db).history()[-1]["input"]["incident"] == "INVALID_ARTIFACT"
+
+
+def test_operator_interrupt_not_converted_to_incident(db):
+    before = Journal(db).history()
+
+    def interrupted(*args):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        advance(db, START, interrupted)
+    assert Journal(db).history() == before

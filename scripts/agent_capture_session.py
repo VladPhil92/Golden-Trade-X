@@ -233,6 +233,33 @@ def connector(config, login, terminal, timeout):
             return "INVALID_ARTIFACT", None
 
 
+CAPTURE_FIELDS = frozenset(("perception", "capture_manifest", "original_report"))
+FAILURE_OUTCOMES = frozenset(("IPC_INITIALIZATION", "CONNECTOR_REJECTED",
+                             "CONNECTOR_TIMEOUT", "INVALID_ARTIFACT", *CLOCK_ERRORS.values()))
+
+
+def checked_collection(collect, config, login, terminal, timeout):
+    """Normalize the connector boundary without promoting failures to IPC."""
+    try:
+        response = collect(config, login, terminal, timeout)
+    except (OSError, UnicodeError):
+        # Includes temporary-directory creation/cleanup outside subprocess.run.
+        return "CONNECTOR_REJECTED", None
+    if type(response) is not tuple or len(response) != 2:
+        return "CONNECTOR_REJECTED", None
+    outcome, data = response
+    if type(outcome) is not str:
+        return "CONNECTOR_REJECTED", None
+    if outcome == "OK":
+        if (type(data) is not dict or set(data) != CAPTURE_FIELDS
+                or any(type(data[k]) is not dict for k in CAPTURE_FIELDS)):
+            return "INVALID_ARTIFACT", None
+        return outcome, data
+    if outcome not in FAILURE_OUTCOMES or data is not None:
+        return "CONNECTOR_REJECTED", None
+    return outcome, None
+
+
 def step(db, login, terminal, *, clock=time.time, sleep=time.sleep, collect=connector):
     """Process at most one due slot. No action before its scheduled time."""
     j = Journal(db)
@@ -264,7 +291,8 @@ def step(db, login, terminal, *, clock=time.time, sleep=time.sleep, collect=conn
                 now = before
                 break
             inp["attempts"] = attempt
-            outcome, data = collect(config, login, terminal, min(40, max(1, scheduled+GRACE-before+1)))
+            outcome, data = checked_collection(collect, config, login, terminal,
+                                               min(40, max(1, scheduled+GRACE-before+1)))
             now = int(clock())
             if now < before:
                 # Cannot safely append a chronologically regressed event.
@@ -285,8 +313,12 @@ def step(db, login, terminal, *, clock=time.time, sleep=time.sleep, collect=conn
                                  "kind": "CYCLE", "event_time": now, "input": candidate,
                                  "output": out, "event_hash": "uncommitted"}
                     try:
+                        # Preflight journal serialization before the successful
+                        # event is proposed for a transaction.
+                        canonical(candidate)
+                        canonical(out)
                         validate_history(events+[synthetic])
-                    except (ValueError, TypeError, KeyError, OverflowError):
+                    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
                         reason, incident = "CAPTURE_SESSION_BLOCKED", "INVALID_ARTIFACT"
                     else:
                         inp, reason, incident = candidate, "MARKET_OBSERVATION_ARCHIVED", None
