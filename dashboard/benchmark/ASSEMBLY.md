@@ -13,3 +13,7 @@ The assembler requires distinct regular files, rejects reuse, identical validate
     python -m pytest tests/test_dashboard_benchmark_assembly.py tests/test_dashboard_benchmark_evidence.py -q
 
 Twelve new synthetic test cases are defined. Windows runtime, actual performance, original asset approval, native accessibility/DPI, license review and independent acceptance remain pending. No changes to production dependencies, capture, trading, workflows, permissions or roadmap.
+
+## Native full envelopes
+
+The collector can now emit RESOURCE_RUN_COMPLETE native envelopes. Use four native files from the same protocol; the assembler checks candidate/mode, scope, processor count, timing consistency and extra memory observations, then validates the ordinary sample arrays. Diagnostic-only and incomplete envelopes are rejected. Legacy arrays remain supported only as a separate all-legacy campaign. Record the native GUI-process-only scope (launcher excluded) in the measurement method and preserve raw envelopes; assembled records do not include their extra counters or attest provenance. Do not label the GUI-only results as total deployment footprint or substitute them for independent acceptance.

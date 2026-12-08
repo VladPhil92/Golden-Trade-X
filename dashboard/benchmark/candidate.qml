@@ -10,6 +10,7 @@ ApplicationWindow {
     minimumWidth: 720
     minimumHeight: 480
     title: "GTX | Benchmark QML | SYNTHETIC"
+    color: "#1A1D27"
     property var fixture: JSON.parse(fixtureJson)
     property int selected: 0
     property int frameIndex: 0
@@ -69,15 +70,23 @@ ApplicationWindow {
                 id: refreshCheck
                 text: "Refresh 1 Hz"
                 checked: false
+                contentItem: Text {
+                    text: refreshCheck.text
+                    font: refreshCheck.font
+                    color: "#F0EDE6"
+                    leftPadding: refreshCheck.indicator.width + refreshCheck.spacing
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
-            Label { text: "Fixture: " + fixtureHash }
+            Label { color: "#F0EDE6"; text: "Fixture: " + fixtureHash }
         }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Label { text: "SINTÉTICO · N/D cuenta · SIN ÓRDENES" }
+            Label { color: "#F0EDE6"; text: "SINTÉTICO · N/D cuenta · SIN ÓRDENES" }
             Label {
                 id: viewTitle
+                color: "#F0EDE6"
                 text: window.fixture.views[window.selected]
                 font.pixelSize: 22
             }
@@ -105,8 +114,8 @@ ApplicationWindow {
                 }
             }
             RowLayout {
-                Label { text: "ID sintético"; Layout.fillWidth: true }
-                Label { text: "Valor arbitrario"; Layout.fillWidth: true }
+                Label { color: "#F0EDE6"; text: "ID sintético"; Layout.fillWidth: true }
+                Label { color: "#F0EDE6"; text: "Valor arbitrario"; Layout.fillWidth: true }
             }
             ListView {
                 id: rowsView
@@ -119,8 +128,8 @@ ApplicationWindow {
                     required property var modelData
                     width: ListView.view.width
                     height: 26
-                    Label { text: modelData.id; Layout.fillWidth: true }
-                    Label { text: modelData.value.toString(); Layout.fillWidth: true }
+                    Label { color: "#F0EDE6"; text: modelData.id; Layout.fillWidth: true }
+                    Label { color: "#F0EDE6"; text: modelData.value.toString(); Layout.fillWidth: true }
                 }
             }
         }

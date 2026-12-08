@@ -15,10 +15,13 @@ def main(argv=None):
         from PySide6.QtCore import QTimer, QUrl
         from PySide6.QtGui import QGuiApplication
         from PySide6.QtQml import QQmlApplicationEngine
+        from PySide6.QtQuickControls2 import QQuickStyle
     except ImportError as exc:
         raise SystemExit("PySide6 is not installed in the isolated benchmark environment.") from exc
 
     app = QGuiApplication(sys.argv[:1])
+    # Use a customizable style before any QML controls are loaded.
+    QQuickStyle.setStyle("Basic")
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("fixtureJson", serialized())
     engine.rootContext().setContextProperty("fixtureHash", digest()[:12])
