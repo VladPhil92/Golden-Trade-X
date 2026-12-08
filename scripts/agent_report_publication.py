@@ -34,7 +34,8 @@ def publish_bytes(output, raw, limit):
                                          prefix=".gtx-research-", suffix=".tmp",
                                          delete=False) as stream:
             temporary = Path(stream.name)
-            stream.write(raw)
+            if stream.write(raw) != len(raw):
+                raise OSError("incomplete research report write")
             stream.flush()
             os.fsync(stream.fileno())
         os.link(temporary, output)
