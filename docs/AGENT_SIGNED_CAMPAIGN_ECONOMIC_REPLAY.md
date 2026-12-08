@@ -101,3 +101,22 @@ supports additional symbols. The original-evidence regression exercises
 missing slots, geometry, mismatched account, late schedule signatures,
 one predictive reconstruction and exact linked report parity. The
 CLI regression rejects partial arguments. No 100-origin success claim.
+
+
+## Optional replay boundary inventory
+
+Use `--include-boundary-inventory` (Python API:
+`include_boundary_inventory=True`) to account for all validated replay
+groups against the original reconstructed observed campaign denominator.
+This is available with or without schedule evidence, including blocked
+predictive or economic screens. It reuses the retrospective boundary
+inventory implementation: matched and unused groups carry parsed-group
+digests, missing boundaries carry the original origin identity, and
+broker clock boundaries are normalized using the exact source offset.
+A boundary match does not establish quote validity, a fill, profitability,
+complete market coverage or economic parity. Unused scans are not
+classified as trades. Duplicate expected boundaries fail closed.
+No scoring rule, cost, threshold, authority or default report bytes
+change. Output remains subject to the existing 16 MiB bound.
+The original-evidence regression tests matched and shifted boundaries,
+null blocked returns, deterministic repeat and legacy report parity.
