@@ -1,0 +1,188 @@
+"""Operator-only, isolated native MTF connector for a single DEMO sweep.
+
+The parent owns campaign state. The worker can write only its private
+staging artifact/receipt under normal cooperative use. No orders or retry.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+from scripts import agent_timeframe_registry as tf
+from scripts import agent_daily_session_calendar as calendar
+from scripts import agent_native_mtf_capture as capture
+from scripts import agent_native_mtf_evidence as evidence
+from scripts import agent_report_publication as publication
+
+MAX_REQUEST_BYTES = 1024**2
+MAX_RECEIPT_BYTES = 8192
+MAX_TIMEOUT_SECONDS = 40
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path, limit):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("isolated connector output missing or invalid")
+    with path.open("rb") as stream:
+        raw = stream.read(limit+1)
+    if not 0 < len(raw) <= limit:
+        raise ValueError("isolated connector byte budget exceeded")
+    return raw
+
+
+def decode(raw):
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=tf.strict_object,
+                      parse_constant=calendar.reject_constant)
+
+
+def terminal_path(value):
+    path = Path(value).resolve(strict=True)
+    if not path.is_file() or path.name.lower() != "terminal64.exe":
+        raise ValueError("explicit terminal64.exe required")
+    return path
+
+
+def collect(output, profile_raw, profile_sha256, calendar_raw, *,
+            terminal, expected_server, expected_login, server_offset_seconds,
+            clock_reference, deadline_utc, clock=time.time):
+    """Launch one fixed worker command; never publish on timeout or rejection.
+
+    The subprocess timeout covers the worker after process creation,
+    including MT5 initialization, reads, shutdown and staging writes.
+    It does not bound OS process creation, native terminal lifetime, or
+    filesystem stalls. A failed attempt remains ambiguous in the runtime.
+    """
+    destination = publication.output_path(output, ())
+    if not destination.parent.is_dir():
+        raise FileNotFoundError("capture output directory unavailable")
+    terminal = terminal_path(terminal)
+    profile = tf.parse_profile(profile_raw, profile_sha256)
+    calendar.parse_calendar(calendar_raw, profile_raw, profile_sha256)
+    source = profile["source"]
+    if (source["server"] != expected_server or source["account_binding_sha256"]
+            != capture.account_binding(expected_server, expected_login)):
+        raise ValueError("profile account binding mismatch")
+    tf.integer(server_offset_seconds, -50400, 50400)
+    if server_offset_seconds % 900:
+        raise ValueError("invalid fixed offset")
+    tf.identity(clock_reference, 64)
+    deadline = tf.integer(deadline_utc, 1, tf.MAX_TIMESTAMP-1)
+    request = {"schema": 1, "profile_utf8": profile_raw.decode("utf-8"),
+               "calendar_utf8": calendar_raw.decode("utf-8"), "profile_sha256": profile_sha256,
+               "terminal": str(terminal), "server": expected_server, "login": expected_login,
+               "offset": server_offset_seconds, "reference": clock_reference,
+               "deadline_utc": deadline}
+    raw_request = tf.encoded(request)
+    if len(raw_request) > MAX_REQUEST_BYTES:
+        raise ValueError("isolated connector request byte budget exceeded")
+    with tempfile.TemporaryDirectory(prefix="gtx-mtf-worker-") as folder:
+        staging = Path(folder)
+        before = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
+        timeout = min(MAX_TIMEOUT_SECONDS, deadline-before-1)
+        if timeout < 1:
+            raise ValueError("insufficient isolated connector slot budget")
+        command = [sys.executable, "-m", "scripts.agent_native_mtf_worker", "--worker", str(staging)]
+        try:
+            result = subprocess.run(command, input=raw_request, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, cwd=ROOT, timeout=timeout,
+                                    check=False, shell=False)
+        except subprocess.TimeoutExpired:
+            raise ValueError("isolated connector timeout; operator inspection required") from None
+        except OSError:
+            raise ValueError("isolated connector launch rejected") from None
+        after = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
+        if not before <= after < deadline:
+            raise ValueError("isolated connector clock or deadline rejected")
+        if result.returncode != 0:
+            raise ValueError("isolated connector worker rejected; operator inspection required")
+        receipt = decode(read(staging/"receipt.json", MAX_RECEIPT_BYTES))
+        tf.exact(receipt, ("artifact_sha256", "artifact_bytes", "capture_sha256", "status",
+                           "training_authorized", "new_order_authorized"))
+        raw = read(staging/"artifact.json", capture.MAX_ARTIFACT_BYTES)
+        if (tf.integer(receipt["artifact_bytes"], 1, capture.MAX_ARTIFACT_BYTES) != len(raw)
+                or receipt["training_authorized"] is not False or receipt["new_order_authorized"] is not False):
+            raise ValueError("isolated connector receipt invalid")
+        screen = evidence.verify(raw, receipt["artifact_sha256"], profile_sha256, tf.digest(calendar_raw))
+        if (screen["capture_sha256"] != receipt["capture_sha256"]
+                or screen["capture_status"] != receipt["status"]
+                or screen["server_offset_seconds"] != server_offset_seconds
+                or not before <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] <= after):
+            raise ValueError("isolated connector evidence chronology or receipt mismatch")
+        if int(clock()) >= deadline:
+            raise ValueError("isolated connector publication deadline rejected")
+        publication.publish_bytes(destination, raw, capture.MAX_ARTIFACT_BYTES)
+        return receipt
+
+
+def worker(staging, request, mt5, *, clock=time.time, sleep=time.sleep):
+    """Single explicit terminal connection; shutdown before receipt publication."""
+    tf.exact(request, ("schema", "profile_utf8", "calendar_utf8", "profile_sha256",
+                       "terminal", "server", "login", "offset", "reference", "deadline_utc"))
+    if type(request["schema"]) is not int or request["schema"] != 1:
+        raise ValueError("unsupported worker request")
+    terminal = terminal_path(request["terminal"])
+    profile_raw = request["profile_utf8"].encode("utf-8")
+    calendar_raw = request["calendar_utf8"].encode("utf-8")
+    profile = tf.parse_profile(profile_raw, request["profile_sha256"])
+    calendar.parse_calendar(calendar_raw, profile_raw, request["profile_sha256"])
+    if (profile["source"]["server"] != request["server"]
+            or profile["source"]["account_binding_sha256"] != capture.account_binding(request["server"], request["login"])):
+        raise ValueError("worker account binding mismatch")
+    offset = tf.integer(request["offset"], -50400, 50400)
+    if offset % 900:
+        raise ValueError("worker offset invalid")
+    tf.identity(request["reference"], 64)
+    deadline = tf.integer(request["deadline_utc"], 1, tf.MAX_TIMESTAMP-1)
+    previous = None
+
+    def checked_clock():
+        nonlocal previous
+        now = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
+        if now >= deadline or (previous is not None and now < previous):
+            raise ValueError("worker clock or deadline rejected")
+        previous = now
+        return now
+
+    checked_clock()
+    initialized = mt5.initialize(str(terminal), timeout=10000)
+    if not initialized:
+        raise ValueError("worker MT5 initialization rejected")
+    try:
+        checked_clock()
+        receipt = capture.capture_to_file(
+            staging/"artifact.json", mt5, profile_raw, request["profile_sha256"], calendar_raw,
+            expected_server=request["server"], expected_login=request["login"],
+            server_offset_seconds=offset, clock_reference=request["reference"],
+            clock=checked_clock, sleep=sleep)
+    finally:
+        mt5.shutdown()
+    checked_clock()
+    publication.publish_bytes(publication.output_path(staging/"receipt.json", ()),
+                              tf.encoded(receipt), MAX_RECEIPT_BYTES)
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] != "--worker":
+        return 2
+    try:
+        staging = Path(sys.argv[2])
+        if staging.is_symlink() or not staging.is_dir() or any(staging.iterdir()):
+            return 2
+        raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES+1)
+        if not 0 < len(raw) <= MAX_REQUEST_BYTES:
+            return 2
+        request = decode(raw)
+        import MetaTrader5 as mt5
+        worker(staging, request, mt5)
+    except (Exception, KeyboardInterrupt):
+        # Do not disclose account details or local paths to retained logs.
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

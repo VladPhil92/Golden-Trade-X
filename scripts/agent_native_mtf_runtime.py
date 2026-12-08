@@ -169,7 +169,7 @@ def recover(root, plan, plan_sha, now):
 
 def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
          expected_server, expected_login, clock_reference,
-         clock=time.time, sleep=time.sleep):
+         clock=time.time, sleep=time.sleep, collector=None):
     """Process at most the currently open slot, never an elapsed one.
 
     After a crash between intent, artifact and receipt, fail closed. No
@@ -231,11 +231,15 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         attempted = slot_clock()
         put(attempt, {"schema": 1, "plan_sha256": plan_sha,
                       "slot": i, "attempted_at_utc": attempted})
-        r = capture.capture_to_file(
-            artifact, mt5, profile_raw, plan["profile_sha256"], calendar_raw,
-            expected_server=expected_server, expected_login=expected_login,
-            server_offset_seconds=plan["server_offset_seconds"],
-            clock_reference=clock_reference, clock=slot_clock, sleep=sleep)
+        options = {"expected_server": expected_server, "expected_login": expected_login,
+                   "server_offset_seconds": plan["server_offset_seconds"],
+                   "clock_reference": clock_reference, "clock": slot_clock}
+        if collector is None:
+            r = capture.capture_to_file(artifact, mt5, profile_raw, plan["profile_sha256"],
+                                        calendar_raw, sleep=sleep, **options)
+        else:
+            r = collector(artifact, profile_raw, plan["profile_sha256"], calendar_raw,
+                          deadline_utc=deadline, **options)
         raw = read(artifact, evidence.MAX_BYTES)
         if len(raw) != r["artifact_bytes"]:
             raise ValueError("producer receipt byte length mismatch")
@@ -252,7 +256,7 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
 
 def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
                    expected_server, expected_login, clock_reference,
-                   clock=time.time, sleep=time.sleep):
+                   clock=time.time, sleep=time.sleep, collector=None):
     """Explicit bounded loop over one campaign, never retries an uncertain read.
 
     No daemon or terminal initialization. An operator interruption propagates.
@@ -267,7 +271,8 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     for _ in range(plan["slot_count"]+2):
         outcome = step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5,
                        expected_server=expected_server, expected_login=expected_login,
-                       clock_reference=clock_reference, clock=clock, sleep=sleep)
+                       clock_reference=clock_reference, clock=clock, sleep=sleep,
+                       collector=collector)
         now = outcome["reconciliation"]["as_of_utc"]
         if target is not None and now < target:
             raise ValueError("foreground wait returned before next scheduled boundary")
