@@ -1453,6 +1453,26 @@
       "validation": "Nine synthetic regression cases exercise real fit and quote replay, unknown paths, preserved evidence, provenance/window/work boundaries, full-path frozen model parity and retrospective signal-close consistency."
     },
     {
+      "id": "signed_campaign_resource_profile",
+      "version": 1,
+      "description": "Linux resource observation of the opt-in synthetic signed campaign regression",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_campaign_scale_profile.py"
+      ],
+      "requires": [
+        "integrated_campaign_reconciliation"
+      ],
+      "packages": [],
+      "inputs": [
+        "Explicit synthetic scale 4 or 100 and isolated temporary directory",
+        "Existing signed campaign regression with frozen Python dependencies"
+      ],
+      "limitations": "Linux child RSS and sampled scratch only; not aggregate process-tree RSS or exact disk peak, market evidence, economic validation or execution authority.",
+      "validation": "Five synthetic profiler tests cover regular files, symlinks, hardlink accounting, exit status, transient scratch and invalid intervals; scale workflow required for measured campaign results."
+    },
+    {
       "id": "campaign_capture_coverage",
       "version": 1,
       "description": "Offline signed declared capture schedule and preserved durable session slot coverage screen",
