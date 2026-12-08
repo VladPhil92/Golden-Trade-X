@@ -108,3 +108,26 @@ def test_catalog_operator_only():
     allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
     assert [k for k, v in caps.items() if "scripts/agent_native_mtf_runtime.py" in v["modules"]] == ["capture"]
     assert "capture" not in allowed
+
+
+def test_elapsed_status_persists_clock_and_prevents_reopening(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+180
+    assert step(root, raw, sha, pr, cr, mt5)["status"] == "CAMPAIGN_ELAPSED"
+    assert runtime.load(root/"clock.json")["observed_at_utc"] == start+180
+    mt5.now = start+60
+    with pytest.raises(ValueError, match="persisted high-water"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert len(mt5.calls) == 7
+    assert not (root/"slot-002.attempt.json").exists()
+
+
+def test_missing_clock_checkpoint_fails_closed(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    (root/"clock.json").unlink()
+    mt5.now = start
+    with pytest.raises(ValueError, match="retained runtime file"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert not mt5.calls

@@ -24,3 +24,18 @@ all files, directory replacement, or power loss is claimed. No order,
 training, automatic resume, CLI, real terminal test, resource measurement
 or scheduler is provided. Next: operator-reviewed bounded foreground loop,
 terminal lifecycle/IPC deadline isolation and explicit recovery procedure.
+
+
+## Persisted observed clock high-water mark
+
+The local mutable clock.json checkpoint is initialized before the first slot
+and advanced under the existing directory lock, including WAITING,
+SLOT_ALREADY_RETAINED and CAMPAIGN_ELAPSED outcomes. It uses a complete
+temporary write, fsync and same-directory atomic replacement. Evidence,
+attempt markers and receipts are never replaced. Missing, inconsistent or
+regressed checkpoints stop the runtime. A process interruption leaving an
+unexpected temporary file remains fail-closed. This is local cooperative
+state, not an external immutable time attestation; it does not certify
+power-loss durability or protect against rewriting all retained files.
+PR #280's aggregate external checkpoint is complementary and must remain
+outside the runtime directory.

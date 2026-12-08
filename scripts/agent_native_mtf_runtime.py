@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
+import tempfile
 import time
 
 from scripts import agent_timeframe_registry as tf
@@ -63,6 +65,39 @@ def initialize(path, plan_raw, plan_sha, profile_raw, calendar_raw, *, now):
     root.mkdir(mode=0o700, parents=False, exist_ok=False)
     root = directory(root)
     put(root/"manifest.json", manifest(plan_sha))
+    put(root/"clock.json", clock_record(plan_sha, now))
+
+
+def clock_record(plan_sha, now):
+    return {"schema": 1, "plan_sha256": plan_sha, "observed_at_utc": now}
+
+
+def clock_high_water(root, plan_sha, declared):
+    obj = load(root/"clock.json")
+    tf.exact(obj, ("schema", "plan_sha256", "observed_at_utc"))
+    now = tf.integer(obj["observed_at_utc"], declared, tf.MAX_TIMESTAMP-1)
+    if not evidence.exact_bytes(obj, clock_record(plan_sha, now)):
+        raise ValueError("runtime clock checkpoint identity mismatch")
+    return now
+
+
+def advance_clock(root, plan_sha, now):
+    """Atomically replace only the mutable local clock checkpoint under lock."""
+    path = root/"clock.json"
+    raw = tf.encoded(clock_record(plan_sha, now))
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=root, prefix=".clock-",
+                                         suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            if stream.write(raw) != len(raw):
+                raise OSError("incomplete clock checkpoint write")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -90,7 +125,10 @@ def recover(root, plan, plan_sha, now):
     """Recheck every retained receipt and its original artifact before new reads."""
     if not evidence.exact_bytes(load(root/"manifest.json"), manifest(plan_sha)):
         raise ValueError("runtime plan pin mismatch")
-    allowed = {"manifest.json", ".runtime.lock"}
+    high_water = clock_high_water(root, plan_sha, plan["declared_at_utc"])
+    if now < high_water:
+        raise ValueError("runtime clock regression against persisted high-water mark")
+    allowed = {"manifest.json", ".runtime.lock", "clock.json"}
     entries, total, last = [], 0, plan["declared_at_utc"]
     for i in range(1, plan["slot_count"]+1):
         attempt, artifact, receipt = paths(root, i)
@@ -124,8 +162,8 @@ def recover(root, plan, plan_sha, now):
         entries.append((i, raw, r["artifact_sha256"]))
     if any(p.name not in allowed for p in root.iterdir()):
         raise ValueError("unexpected runtime file; operator inspection required")
-    if now < last:
-        raise ValueError("runtime clock regression")
+    if now < last or high_water < last:
+        raise ValueError("runtime clock regression or inconsistent checkpoint")
     return entries, total
 
 
@@ -140,12 +178,19 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
     root = directory(path)
     previous = None
+    high_water = None
 
     def current():
-        nonlocal previous
+        nonlocal previous, high_water
         now = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
         if previous is not None and now < previous:
             raise ValueError("runtime clock regression")
+        if high_water is not None:
+            if now < high_water:
+                raise ValueError("runtime clock regression against persisted high-water mark")
+            if now > high_water:
+                advance_clock(root, plan_sha, now)
+                high_water = now
         previous = now
         return now
 
@@ -158,6 +203,10 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     with locked(root):
         now = current()
         entries, total = recover(root, plan, plan_sha, now)
+        high_water = clock_high_water(root, plan_sha, plan["declared_at_utc"])
+        if now > high_water:
+            advance_clock(root, plan_sha, now)
+            high_water = now
         now = current()
         start = plan["start_utc"]
         if now < start:
