@@ -191,3 +191,47 @@ def test_capture_failure_or_publication_budget_never_leaves_final_file(tmp_path,
     with pytest.raises(ValueError, match="output budget"):
         publish(tmp_path, mt5, pr, sha, raw)
     assert not list(tmp_path.iterdir())
+
+@pytest.mark.parametrize("malformed", [123, object(), {"unexpected": 1}])
+def test_malformed_native_container_is_partial_not_success(malformed):
+    mt5, pr, sha, raw = setup()
+    original = mt5.copy_rates_from_pos
+
+    def rates(symbol, native, position, count):
+        result = original(symbol, native, position, count)
+        return malformed if native == mt5.TIMEFRAME_M1 else result
+
+    mt5.copy_rates_from_pos = rates
+    report = run(mt5, pr, sha, raw)
+    assert report["status"] == "PARTIAL_OR_STALE_PILOT"
+    assert report["rejected"] == {"M1": "INVALID_NATIVE_CLOSED_BAR_OR_BOUNDARY"}
+    assert len(report["frames"]) == 6
+    assert not report["training_authorized"] and not report["new_order_authorized"]
+
+
+def test_frame_that_ages_during_sweep_is_not_fresh_at_final_cutoff():
+    mt5, pr, sha, raw = setup()
+    original = mt5.copy_rates_from_pos
+
+    def rates(symbol, native, position, count):
+        if native == mt5.TIMEFRAME_M5:
+            mt5.now += 60
+        return original(symbol, native, position, count)
+
+    mt5.copy_rates_from_pos = rates
+    report = run(mt5, pr, sha, raw)
+    first = report["frames"][0]
+    assert first["observation"]["timeframe"] == "M1"
+    assert first["observation"]["as_of_utc"] - first["observation"]["received_at_utc"] == 60
+    assert first["boundary"]["nominal_stale"] is True
+    assert first["fresh_relative_to_declared_geometry"] is False
+    assert "M1" in report["stale_or_unknown_frames"]
+    assert report["status"] == "PARTIAL_OR_STALE_PILOT"
+
+
+def test_missing_output_parent_rejected_before_native_queries(tmp_path):
+    mt5, pr, sha, raw = setup()
+    with pytest.raises(FileNotFoundError, match="output directory"):
+        publish(tmp_path, mt5, pr, sha, raw, name="missing/capture.json")
+    assert not mt5.calls
+    assert not list(tmp_path.iterdir())

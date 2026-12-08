@@ -96,10 +96,13 @@ def capture(mt5, profile_raw, profile_sha256, calendar_raw, *,
         rates = mt5.copy_rates_from_pos(source["symbol"], native[name], 1, 1)
         received = checked_clock()
         legacy.verify_terminal(mt5, expected_server, expected_login)
-        if rates is None or len(rates) != 1:
+        if rates is None:
             rejected[name] = "NATIVE_CLOSED_BAR_UNAVAILABLE"
             continue
         try:
+            if len(rates) != 1:
+                rejected[name] = "NATIVE_CLOSED_BAR_UNAVAILABLE"
+                continue
             bar = native_bar(rates[0])
             start = tf.integer(bar["raw_start"]-server_offset_seconds, 1, tf.MAX_TIMESTAMP-1)
             if received-start > 14*86400:
@@ -167,6 +170,8 @@ def capture_to_file(output, mt5, profile_raw, profile_sha256, calendar_raw, **op
     No automatic retry, background loop, backfill or replacement.
     """
     destination = publication.output_path(output, ())
+    if not destination.parent.is_dir():
+        raise FileNotFoundError("capture output directory unavailable")
     report = capture(mt5, profile_raw, profile_sha256, calendar_raw, **options)
     envelope = {"schema": 1, "model": "GTX_NATIVE_MTF_OBSERVATION_ARTIFACT_V1",
                 "profile_utf8": profile_raw.decode("utf-8"),

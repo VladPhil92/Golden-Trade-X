@@ -47,3 +47,15 @@ Inputs are supplied as bytes; the caller must preserve originals and use
 a dedicated output directory. A future verifier must independently replay
 the retained contract, and a bounded continuous protocol must separately
 handle duplicate origins, conflicting bar revisions, restarts and gaps.
+
+## Native boundary and publication regression follow-up
+
+A malformed non-null rates container is now treated as invalid frame data
+rather than aborting an otherwise valid sweep solely because its length
+cannot be inspected. Absent or non-singleton containers retain the existing
+unavailable classification. Native call exceptions, identity and clock
+failures still fail closed; no fabricated receipts or retries. The output
+parent must exist before requesting native data. Five additional synthetic
+regression cases exercise malformed containers, M1 staleness at the final
+sweep cutoff and missing output parents. This is not a filesystem race
+guarantee or evidence of live MT5 performance.
