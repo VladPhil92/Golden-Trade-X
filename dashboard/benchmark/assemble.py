@@ -38,6 +38,14 @@ def assemble(metadata, sample_paths):
         run[mode + "_samples"] = samples
     record["status"] = "OPERATOR_RECORDED"
     report = evaluate(record)
+    # Distinct filenames do not establish distinct observations. Compare the
+    # validated numeric arrays, independent of JSON formatting or key order.
+    observed = []
+    for candidate, mode in SLOTS:
+        samples = candidates[candidate][mode + "_samples"]
+        if any(samples == previous for previous in observed):
+            raise EvidenceError("Identical resource observations across candidate/mode slots; recollect and review provenance")
+        observed.append(samples)
     return record, report
 
 
