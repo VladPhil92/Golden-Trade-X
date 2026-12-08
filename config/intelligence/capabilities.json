@@ -44,7 +44,9 @@
         "scripts/agent_capture_session.py",
         "scripts/agent_margin_contract.py",
         "scripts/agent_mt5_capture.py",
-        "scripts/agent_timeframe_registry.py"
+        "scripts/agent_timeframe_registry.py",
+        "scripts/agent_m1_pilot_audit.py",
+        "scripts/agent_mtf_profile.py"
       ],
       "requires": [],
       "packages": [
