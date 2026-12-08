@@ -37,3 +37,28 @@ read-only reproducibility, missing sessions, missed/blocked slots, late
 records, account mismatch, pinned index, overlaps and claimed signature
 timing. No genuine market data, account access or independent time
 attestation. The 100-origin benchmark remains a separate acceptance gap.
+
+
+## Linked declared schedule and observed signed decisions
+
+Optional all-or-none CLI inputs: `--commitment-root`, `--registration`,
+`--registration-receipts`, `--evaluation`, `--expected-evaluation-sha256`,
+`--commitment-index`. Existing arguments retain their original meaning.
+The linked mode reconstructs the schedule and predictive campaign from
+original evidence with their existing verifiers, then re-collects exact
+pinned evaluation archives at the frozen cutoff. It joins by event hash,
+manifest membership and time, keeps unsuccessful and absent slots,
+distinguishes captured but noneligible origins from missing evidence,
+and lists unscheduled archives and eligible origins separately. No
+exclusion reason is invented and no missing capture is assigned a return.
+Schedule manifests absent from evaluation, absent archives, unscheduled
+archives/origins and any existing predictive or schedule review flag
+block the combined screen. Additional reconstruction is subject to the
+existing causal byte/event bounds; no measured speedup claim.
+The result is not full market coverage or economic approval. This
+independent diagnostic is a prerequisite to integrating declared
+coverage into future economic evaluation; it does not alter #231.
+Both modes now use the shared exclusive publisher with the validated
+absolute output path. Three extra regressions cover original evidence,
+omitted scheduled evidence, unscheduled vs noneligible lineage and
+partial CLI arguments. Exact-head checks are required.

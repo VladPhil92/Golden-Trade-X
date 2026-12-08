@@ -109,3 +109,88 @@ def test_overlap_and_late_signatures_rejected(witnesses):
     assert not result["signature_screen"]["declared_quorum_met"]
     assert "PRE_WINDOW_SCHEDULE_SIGNATURE_QUORUM_MISSING" in result["review_flags"]
     assert result["slot_status_counts"] == {"MISSING_SESSION_EVIDENCE": 1}
+
+
+def test_linked_original_schedule_and_blocked_campaign(tmp_path, witnesses):
+    from scripts.agent_memory import Journal
+    from tests.test_agent_integrated_campaign_reconciliation import evaluation
+
+    args, keys = inputs(witnesses, [{"start_at_utc": START, "slots": 2}])
+    early = tmp_path/"training"
+    _, training_pin = preserve.create(Journal(tmp_path/"training.sqlite").path, early,
+                                      req(SOURCE), START-prob.EMBARGO+1)
+    obj = coverage.campaign.request(args[0], args[1])
+    obj["preservation_manifest_sha256"] = [training_pin]
+    raw = preserve.encoded(obj)
+    sha = preserve.digest(raw)
+    schedule_obj = coverage.plan(args[2], args[3],
+                                 coverage.campaign.request(args[0], args[1]), args[1])
+    schedule_obj["campaign_request_sha256"] = sha
+    schedule = preserve.encoded(schedule_obj)
+    trust, schedule_receipts = fixtures.sign(keys, schedule, [START-2, START-1])
+    registration = preserve.encoded(coverage.campaign.registration([early], raw, sha))
+    _, reg_receipts = fixtures.sign(keys, registration, [START-2, START-1])
+    path, digest = retained(tmp_path, 2, [(START, lambda *a: ("OK", sample_capture(START))),
+                                          (START+900+121, None)])
+    catalog = {training_pin: early, digest: path}
+    schedule_index = preserve.encoded({"schema": 1, "schedule_sha256": preserve.digest(schedule),
+                                       "sessions": [row(digest)]})
+    root = tmp_path/"commitments"
+    root.mkdir()
+    index = b"[]"
+    ev = evaluation(raw, registration, list(catalog), index)
+    call = [catalog, root, raw, sha, registration, trust, reg_receipts,
+            ev, preserve.digest(ev), index, schedule, preserve.digest(schedule), schedule_receipts,
+            schedule_index, preserve.digest(schedule_index)]
+    result = coverage.linked_report(*call)
+    assert result["status"] == "DECLARED_SCHEDULE_ORIGIN_REVIEW_REQUIRED"
+    assert result["planned_slots"] == 2 and result["recorded_capture_slots"] == 1
+    assert result["slots"][0]["lineage_status"] in (
+        "MATCHED_OBSERVED_ORIGIN", "EVALUATION_ARCHIVE_NOT_ELIGIBLE_ORIGIN")
+    assert result["slots"][1]["lineage_status"] == "NO_SUCCESSFUL_CAPTURE_RECORD"
+    assert not result["unscheduled_archive_sha256"]
+    assert not result["capture_completeness_verified"] and not result["new_order_authorized"]
+    omitted = evaluation(raw, registration, [training_pin], index)
+    call[7:9] = [omitted, preserve.digest(omitted)]
+    result = coverage.linked_report(*call)
+    assert result["slots"][0]["lineage_status"] == "CAPTURE_ABSENT_FROM_EVALUATION_EVIDENCE"
+    assert result["missing_schedule_manifest_sha256"] == [digest]
+    assert "SCHEDULED_ARCHIVE_NOT_IN_EVALUATION" in result["review_flags"]
+
+
+def test_lineage_keeps_unscheduled_eligible_and_noneligible_distinct():
+    digest = "a"*64
+    scheduled, outside, other = ("b"*64, "c"*64, "d"*64)
+    cov = {"campaign_request_sha256": "e"*64, "source": SOURCE,
+           "window_start_utc": START, "window_end_utc": START+7200, "review_flags": [],
+           "sessions": [{"start_at_utc": START, "manifest_sha256": digest,
+                         "slot_ledger": [{"status": "MARKET_OBSERVATION_ARCHIVED",
+                                          "event_sha256": scheduled, "event_time_utc": START,
+                                          "slot": 1, "scheduled_at_utc": START}]}]}
+    pred = {"campaign_request_sha256": cov["campaign_request_sha256"], "source": SOURCE,
+            "evaluation_cutoff_utc": cov["window_end_utc"], "summary": {"review_flags": []},
+            "ledger": [{"origin_event_sha256": outside, "decision_at_utc": START+900,
+                        "commitment_status": "MISSING_COMMITMENT"}]}
+    events = {scheduled: ({"event_time": START}, {digest}),
+              outside: ({"event_time": START+900}, {digest}),
+              other: ({"event_time": START+1800}, {digest})}
+    linked = coverage.link_observed(cov, pred, events, {digest})
+    assert linked["slots"][0]["lineage_status"] == "EVALUATION_ARCHIVE_NOT_ELIGIBLE_ORIGIN"
+    assert linked["unscheduled_archive_sha256"] == [outside, other]
+    assert linked["unscheduled_observed_origin_sha256"] == [outside]
+    assert linked["observed_eligible_origins"] == 1
+    assert "OBSERVED_ORIGINS_OUTSIDE_DECLARED_SCHEDULE" in linked["review_flags"]
+
+
+def test_coverage_cli_rejects_partial_linked_inputs(tmp_path, monkeypatch):
+    argv = ["coverage"]
+    for name in ("bundle-root", "campaign", "schedule", "trust-policy", "schedule-receipts", "index", "output"):
+        argv.extend(["--"+name, str(tmp_path/name)])
+    for name in ("campaign", "schedule", "index"):
+        argv.extend(["--expected-"+name+"-sha256", "a"*64])
+    argv.extend(["--evaluation", str(tmp_path/"evaluation")])
+    monkeypatch.setattr("sys.argv", argv)
+    with pytest.raises(SystemExit) as exc:
+        coverage.main()
+    assert exc.value.code == 2
+    assert not (tmp_path/"output").exists()

@@ -15,11 +15,13 @@ from scripts import agent_causal_data_intelligence as causal
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_capture_session as session
 from scripts import agent_evidence_gateway as gateway
+from scripts import agent_integrated_decision_engine as decision
 from scripts import agent_independent_evidence_attestation as attest
 from scripts import agent_integrated_campaign_registration as campaign
 from scripts import agent_integrated_campaign_reconciliation as reconcile
 from scripts import agent_prospective_demo_validation as forward
 from scripts import agent_scenario_intelligence as scenario
+from scripts import agent_report_publication as publication
 from scripts.agent_memory import Journal
 
 MODEL = "GTX_CAMPAIGN_CAPTURE_COVERAGE_V1"
@@ -207,25 +209,155 @@ def report(catalog, campaign_raw, campaign_sha, schedule_raw, schedule_sha,
     return result
 
 
+def link_observed(coverage, predictive, events, eval_pins):
+    """Internal join of independently reconstructed schedule, archives and decisions.
+
+    Successful capture is not automatically an eligible decision origin:
+    nonoverlapping horizons and causal eligibility are retained unchanged.
+    """
+    if (coverage["campaign_request_sha256"] != predictive["campaign_request_sha256"]
+            or coverage["source"] != predictive["source"]
+            or coverage["window_end_utc"] != predictive["evaluation_cutoff_utc"]):
+        raise ValueError("schedule and campaign reconciliation scope differs")
+    eligible = {r["origin_event_sha256"]: r for r in predictive["ledger"]}
+    if len(eligible) != len(predictive["ledger"]):
+        raise ValueError("duplicate observed decision origin")
+    slots, captured, missing_pins = [], set(), set()
+    for session_row in coverage["sessions"]:
+        manifest = session_row["manifest_sha256"]
+        if manifest is not None and manifest not in eval_pins:
+            missing_pins.add(manifest)
+        for slot in session_row["slot_ledger"]:
+            identity = slot["event_sha256"]
+            linked = None
+            state = "NO_SUCCESSFUL_CAPTURE_RECORD"
+            if slot["status"] == "MARKET_OBSERVATION_ARCHIVED":
+                if identity in captured:
+                    raise ValueError("duplicate scheduled archive identity")
+                captured.add(identity)
+                item = events.get(identity)
+                if item is None or manifest not in item[1]:
+                    state = "CAPTURE_ABSENT_FROM_EVALUATION_EVIDENCE"
+                elif item[0]["event_time"] != slot["event_time_utc"]:
+                    raise ValueError("scheduled archive time differs from evaluation evidence")
+                elif identity in eligible:
+                    origin = eligible[identity]
+                    if origin["decision_at_utc"] != slot["event_time_utc"]:
+                        raise ValueError("scheduled archive time differs from decision origin")
+                    state = "MATCHED_OBSERVED_ORIGIN"
+                    linked = origin["commitment_status"]
+                else:
+                    state = "EVALUATION_ARCHIVE_NOT_ELIGIBLE_ORIGIN"
+            slots.append({**slot, "session_start_at_utc": session_row["start_at_utc"],
+                          "manifest_sha256": manifest, "lineage_status": state,
+                          "commitment_status": linked})
+    # Distinguish unscheduled observations from unscheduled *eligible* origins.
+    # Training events and post-window records are not in this denominator.
+    window_archives = {key for key, (event, _) in events.items()
+                       if coverage["window_start_utc"] <= event["event_time"] <= coverage["window_end_utc"]}
+    if not set(eligible) <= window_archives:
+        raise ValueError("observed origin absent from reconstructed archive inventory")
+    outside = sorted(window_archives-captured)
+    unmatched = sorted(set(eligible)-captured)
+    counts = Counter(r["lineage_status"] for r in slots)
+    flags = set(coverage["review_flags"])
+    flags.update(predictive["summary"]["review_flags"])
+    if missing_pins:
+        flags.add("SCHEDULE_MANIFEST_NOT_IN_EVALUATION")
+    if counts["CAPTURE_ABSENT_FROM_EVALUATION_EVIDENCE"]:
+        flags.add("SCHEDULED_ARCHIVE_NOT_IN_EVALUATION")
+    if outside:
+        flags.add("EVALUATION_ARCHIVES_OUTSIDE_DECLARED_SCHEDULE")
+    if unmatched:
+        flags.add("OBSERVED_ORIGINS_OUTSIDE_DECLARED_SCHEDULE")
+    return {"slots": slots, "lineage_status_counts": dict(sorted(counts.items())),
+            "missing_schedule_manifest_sha256": sorted(missing_pins),
+            "unscheduled_archive_sha256": outside, "unscheduled_observed_origin_sha256": unmatched,
+            "observed_eligible_origins": len(eligible),
+            "matched_observed_origins": counts["MATCHED_OBSERVED_ORIGIN"],
+            "review_flags": sorted(flags)}
+
+
+def linked_report(catalog, root, campaign_raw, campaign_sha, registration_raw, policy_raw,
+                  registration_receipts, evaluation_raw, evaluation_sha, commitment_index,
+                  schedule_raw, schedule_sha, schedule_receipts, schedule_index, schedule_index_sha):
+    """Reconstruct originals; never accept an external PASS or report as input."""
+    req = campaign.request(campaign_raw, campaign_sha)
+    eval_req = reconcile.evaluation_request(evaluation_raw, evaluation_sha, req,
+                                            campaign_sha, registration_raw, commitment_index)
+    schedule = report(catalog, campaign_raw, campaign_sha, schedule_raw, schedule_sha,
+                      policy_raw, schedule_receipts, schedule_index, schedule_index_sha)
+    predictive = reconcile.report(catalog, root, campaign_raw, campaign_sha, registration_raw,
+                                  policy_raw, registration_receipts, evaluation_raw, evaluation_sha,
+                                  commitment_index)
+    pins = eval_req["preservation_manifest_sha256"]
+    directories = [reconcile.bundle(catalog, digest) for digest in pins]
+    events, summaries = causal.collect(directories, causal.request(
+        decision.cohort_request(eval_req, req["window_end_utc"])))
+    if {s["manifest_sha256"] for s in summaries} != set(pins):
+        raise ValueError("evaluation archive inventory differs from pinned manifests")
+    lineage = link_observed(schedule, predictive, events, set(pins))
+    result = {"schema": 1, "model": "GTX_DECLARED_SCHEDULE_ORIGIN_LINEAGE_V1",
+              "status": "DECLARED_SCHEDULE_ORIGIN_SCREEN_PASS" if not lineage["review_flags"]
+              else "DECLARED_SCHEDULE_ORIGIN_REVIEW_REQUIRED",
+              "campaign_request_sha256": campaign_sha, "evaluation_request_sha256": evaluation_sha,
+              "capture_coverage_report_sha256": schedule["report_sha256"],
+              "predictive_report_sha256": predictive["report_sha256"],
+              "source": req["source"], "evaluation_cutoff_utc": req["window_end_utc"],
+              "planned_slots": schedule["planned_slots"], "recorded_capture_slots": schedule["recorded_capture_slots"],
+              "aligned_slots_not_scheduled": schedule["aligned_slots_not_scheduled"],
+              **lineage, "capture_completeness_verified": False, "campaign_completeness_verified": False,
+              "economic_parity_verified": False, "preregistration_verified": False,
+              "unobserved_market_opportunities": None, "campaign_start_authorized": False,
+              **forward.authority(),
+              "limitations": ["Declared schedule only, not complete market opportunities.",
+                              "Non-eligible captured archives are retained without inventing exclusion reasons.",
+                              "Signed time claims are not independent timestamp certification.",
+                              "No economic or operational gate approval."]}
+    result["report_sha256"] = scenario.sha(result)
+    if len(preserve.encoded(result)) > MAX_OUTPUT:
+        raise ValueError("schedule lineage report exceeds output budget")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bundle-root", "campaign", "schedule", "trust-policy", "schedule-receipts", "index", "output"):
         parser.add_argument("--"+name, type=Path, required=True)
     for name in ("campaign", "schedule", "index"):
         parser.add_argument("--expected-"+name+"-sha256", required=True)
+    linked = ("commitment-root", "registration", "registration-receipts", "evaluation", "commitment-index")
+    for name in linked:
+        parser.add_argument("--"+name, type=Path)
+    parser.add_argument("--expected-evaluation-sha256")
     args = parser.parse_args()
     try:
-        out = args.output.resolve()
-        if any(p.resolve() == out or p.resolve() in out.parents for p in
-               (args.bundle_root, args.campaign, args.schedule, args.trust_policy, args.schedule_receipts, args.index)):
-            raise ValueError("output must be outside retained inputs")
-        result = report(reconcile.DirectoryCatalog(args.bundle_root),
-                        preserve.read(args.campaign, causal.MAX_REQUEST), args.expected_campaign_sha256,
-                        preserve.read(args.schedule, MAX_PLAN), args.expected_schedule_sha256,
-                        preserve.read(args.trust_policy, attest.MAX_POLICY),
-                        preserve.read(args.schedule_receipts, attest.MAX_RECEIPTS),
-                        preserve.read(args.index, MAX_INDEX), args.expected_index_sha256)
-        reconcile.publish_report(args.output, result)
+        optional = [getattr(args, n.replace("-", "_")) for n in linked]
+        enabled = any(p is not None for p in optional) or args.expected_evaluation_sha256 is not None
+        if enabled and (any(p is None for p in optional) or args.expected_evaluation_sha256 is None):
+            raise ValueError("all linked evaluation inputs are required together")
+        out = publication.output_path(args.output, [
+            args.bundle_root, args.campaign, args.schedule, args.trust_policy,
+            args.schedule_receipts, args.index, *[p for p in optional if p is not None]])
+        catalog = reconcile.DirectoryCatalog(args.bundle_root)
+        campaign_raw = preserve.read(args.campaign, causal.MAX_REQUEST)
+        policy_raw = preserve.read(args.trust_policy, attest.MAX_POLICY)
+        schedule_raw = preserve.read(args.schedule, MAX_PLAN)
+        receipts_raw = preserve.read(args.schedule_receipts, attest.MAX_RECEIPTS)
+        index_raw = preserve.read(args.index, MAX_INDEX)
+        if enabled:
+            result = linked_report(catalog, args.commitment_root, campaign_raw, args.expected_campaign_sha256,
+                                   preserve.read(args.registration, campaign.MAX_OUTPUT), policy_raw,
+                                   preserve.read(args.registration_receipts, attest.MAX_RECEIPTS),
+                                   preserve.read(args.evaluation, causal.MAX_REQUEST), args.expected_evaluation_sha256,
+                                   preserve.read(args.commitment_index, reconcile.MAX_INDEX),
+                                   schedule_raw, args.expected_schedule_sha256, receipts_raw,
+                                   index_raw, args.expected_index_sha256)
+        else:
+            result = report(catalog, campaign_raw, args.expected_campaign_sha256, schedule_raw,
+                            args.expected_schedule_sha256, policy_raw, receipts_raw,
+                            index_raw, args.expected_index_sha256)
+        publication.publish_bytes(out, preserve.encoded(result), MAX_OUTPUT)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
