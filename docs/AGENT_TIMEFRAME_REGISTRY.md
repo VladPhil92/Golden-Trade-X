@@ -41,3 +41,22 @@ to plan or execute capture. The permissions file, legacy runtime, and static
 workflow gates remain unchanged. A regression checks the exact catalog owner
 and absence of planning authority. This corrects the uncatalogued-module
 failure in PR #257 CI run 48056964034; fresh exact-head CI remains required.
+
+## Retained D1 calendar membership (additive)
+
+The existing declared-boundary V1 API remains unchanged. The new
+`parse_daily_calendar` and `validate_retained_daily_boundary` functions
+check exact original calendar bytes against the profile pin. Calendar V1
+has exactly schema, model (GTX_DECLARED_DAILY_BAR_CALENDAR_V1), source and
+intervals (ordered UTC start/end pairs). Limits: 512 KiB, 4096 intervals,
+existing 48-hour maximum interval. Exact source/account identity required.
+Duplicate, overlapping and unordered intervals reject. Gaps are allowed
+without assigning a reason; no missing bars or holidays are inferred.
+A separate result model indicates exact membership and counts later declared
+closes at the observation cutoff. Calendar authenticity and completeness
+remain explicitly false; nominal D1 staleness remains unknown. This is not
+an MT5 calendar importer, native acquisition adapter or verified exchange
+schedule. No cadence activation, legacy data migration or authority change.
+Twelve new synthetic regression cases cover variable duration, gaps,
+digest, source, inventory and legacy isolation. Full CI and independent
+review required. The economic 100-origin test is a separate dependency.

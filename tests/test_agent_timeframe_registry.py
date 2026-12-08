@@ -163,3 +163,98 @@ def test_timeframe_contract_catalogued_without_runtime_permission():
     assert owners == ["capture"]
     assert caps["capture"]["mode"] == "operator_only"
     assert "capture" not in allowed
+
+def daily_fixture(durations=(23*3600, 25*3600)):
+    p = profile()
+    start = 864000
+    rows = []
+    for duration in durations:
+        rows.append({"start_utc": start, "end_utc": start+duration})
+        start += duration+2*86400  # explicit gap; no inferred daily candles
+    calendar = {"schema": 1, "model": tf.CALENDAR_MODEL,
+                "source": copy.deepcopy(p["source"]), "intervals": rows}
+    return p, calendar
+
+
+def retained_check(p, calendar, index=0, as_of=None):
+    raw = tf.encoded(calendar)
+    p["calendar_sha256"] = tf.digest(raw)
+    profile_raw = tf.encoded(p)
+    row = calendar["intervals"][index]
+    o = {"timeframe": "D1", "source": copy.deepcopy(p["source"]), **row,
+         "received_at_utc": row["end_utc"],
+         "as_of_utc": row["end_utc"] if as_of is None else as_of,
+         "calendar_sha256": p["calendar_sha256"]}
+    return tf.validate_retained_daily_boundary(profile_raw, tf.digest(profile_raw), raw, o)
+
+
+@pytest.mark.parametrize("duration", [12*3600, 23*3600, 25*3600])
+def test_retained_variable_daily_membership(duration):
+    p, calendar = daily_fixture((duration, 86400))
+    result = retained_check(p, calendar)
+    assert result["calendar_membership_verified"]
+    assert result["end_utc"]-result["start_utc"] == duration
+    assert result["later_declared_closes_at_cutoff"] == 0
+    assert result["nominal_stale"] is None
+    assert not result["calendar_authenticity_verified"]
+    assert not result["calendar_completeness_verified"]
+    assert not result["source_authentication_verified"]
+    assert not result["acquisition_authorized"] and not result["new_order_authorized"]
+
+
+def test_gap_and_later_declared_close_do_not_invent_bars():
+    p, calendar = daily_fixture()
+    end = calendar["intervals"][0]["end_utc"]
+    last = calendar["intervals"][1]["end_utc"]
+    assert retained_check(p, calendar, as_of=end+86400)["later_declared_closes_at_cutoff"] == 0
+    result = retained_check(p, calendar, as_of=last)
+    assert result["later_declared_closes_at_cutoff"] == 1
+    assert not result["after_last_declared_close"]
+    assert retained_check(p, calendar, as_of=last+1)["after_last_declared_close"]
+
+
+@pytest.mark.parametrize("mutation", ["overlap", "duplicate", "reverse", "bool", "source", "oversize"])
+def test_retained_calendar_rejects_invalid_inventory(mutation, monkeypatch):
+    p, calendar = daily_fixture()
+    rows = calendar["intervals"]
+    if mutation == "overlap":
+        rows[1]["start_utc"] = rows[0]["end_utc"]-1
+    elif mutation == "duplicate":
+        rows[1] = copy.deepcopy(rows[0])
+    elif mutation == "reverse":
+        rows.reverse()
+    elif mutation == "bool":
+        rows[1]["start_utc"] = True
+    elif mutation == "source":
+        calendar["source"]["account_binding_sha256"] = "c"*64
+    else:
+        monkeypatch.setattr(tf, "MAX_DAILY_INTERVALS", 1)
+    with pytest.raises(ValueError):
+        retained_check(p, calendar)
+
+
+def test_calendar_pin_and_exact_membership_are_required():
+    p, calendar = daily_fixture()
+    raw = tf.encoded(calendar)
+    p["calendar_sha256"] = tf.digest(raw)
+    profile_raw = tf.encoded(p)
+    pin = tf.digest(profile_raw)
+    o = observation(p, "D1", duration=23*3600)
+    with pytest.raises(ValueError, match="calendar digest"):
+        tf.validate_retained_daily_boundary(profile_raw, pin, raw+b" ", o)
+    o["start_utc"] += 1
+    with pytest.raises(ValueError, match="absent from retained"):
+        tf.validate_retained_daily_boundary(profile_raw, pin, raw, o)
+
+
+def test_calendar_legacy_and_duplicate_json_rejected():
+    p, calendar = daily_fixture()
+    raw = tf.encoded(calendar)
+    legacy_raw = tf.encoded(profile("LEGACY_THREE_FRAME"))
+    with pytest.raises(ValueError, match="seven-frame"):
+        tf.parse_daily_calendar(legacy_raw, tf.digest(legacy_raw), raw)
+    raw = raw[:-1]+b',"schema":1}'
+    p["calendar_sha256"] = tf.digest(raw)
+    profile_raw = tf.encoded(p)
+    with pytest.raises(ValueError, match="duplicate profile"):
+        tf.parse_daily_calendar(profile_raw, tf.digest(profile_raw), raw)

@@ -188,3 +188,66 @@ def validate_closed_boundary(raw, expected_sha256, observation):
             "as_of_utc": as_of, "nominal_stale": stale,
             "calendar_membership_verified": False, "source_authentication_verified": False,
             "acquisition_authorized": False, "new_order_authorized": False}
+
+# A retained schedule declares exact daily bar intervals. It does not prove
+# the broker supplied them, that gaps are holidays, or that it is complete.
+CALENDAR_MODEL = "GTX_DECLARED_DAILY_BAR_CALENDAR_V1"
+MAX_CALENDAR_BYTES = 512*1024
+MAX_DAILY_INTERVALS = 4096
+
+
+def parse_daily_calendar(profile_raw, profile_sha256, calendar_raw):
+    profile = parse_profile(profile_raw, profile_sha256)
+    if profile["profile"] != "SEVEN_FRAME_RESEARCH":
+        raise ValueError("daily calendar requires seven-frame profile")
+    if type(calendar_raw) is not bytes or not 0 < len(calendar_raw) <= MAX_CALENDAR_BYTES:
+        raise ValueError("invalid calendar byte budget")
+    if digest(calendar_raw) != profile["calendar_sha256"]:
+        raise ValueError("retained calendar digest mismatch")
+    try:
+        calendar = json.loads(calendar_raw.decode("utf-8"), object_pairs_hook=strict_object)
+    except (UnicodeError, RecursionError) as exc:
+        raise ValueError("invalid calendar encoding") from exc
+    exact(calendar, ("schema", "model", "source", "intervals"))
+    if (type(calendar["schema"]) is not int or calendar["schema"] != 1
+            or calendar["model"] != CALENDAR_MODEL
+            or calendar["source"] != profile["source"]):
+        raise ValueError("calendar schema or source mismatch")
+    rows = calendar["intervals"]
+    if type(rows) is not list or not 0 < len(rows) <= MAX_DAILY_INTERVALS:
+        raise ValueError("invalid daily interval count")
+    last_end = 0
+    for row in rows:
+        exact(row, ("start_utc", "end_utc"))
+        start = integer(row["start_utc"], 1, MAX_TIMESTAMP-1)
+        end = integer(row["end_utc"], 1, MAX_TIMESTAMP-1)
+        if start < last_end or not 0 < end-start <= MAX_DAILY_SECONDS:
+            raise ValueError("unordered, overlapping or invalid daily intervals")
+        last_end = end
+    return calendar
+
+
+def validate_retained_daily_boundary(profile_raw, profile_sha256, calendar_raw, observation):
+    """Verify exact membership without inferring missing days or calendar authenticity."""
+    boundary = validate_closed_boundary(profile_raw, profile_sha256, observation)
+    if boundary["timeframe"] != "D1":
+        raise ValueError("retained daily boundary requires D1")
+    calendar = parse_daily_calendar(profile_raw, profile_sha256, calendar_raw)
+    pair = (boundary["start_utc"], boundary["end_utc"])
+    rows = calendar["intervals"]
+    index = next((i for i, row in enumerate(rows)
+                  if (row["start_utc"], row["end_utc"]) == pair), None)
+    if index is None:
+        raise ValueError("daily boundary absent from retained calendar")
+    # Report later *declared* closes at the observation cutoff, never
+    # substitute an unobserved candle or interpret gaps as market closures.
+    later = sum(row["end_utc"] <= boundary["as_of_utc"] for row in rows[index+1:])
+    result = {**boundary, "model": "GTX_RETAINED_DAILY_FRAME_BOUNDARY_V1",
+              "calendar_sha256": digest(calendar_raw),
+              "calendar_membership_verified": True,
+              "calendar_authenticity_verified": False,
+              "calendar_completeness_verified": False,
+              "declared_interval_index": index,
+              "later_declared_closes_at_cutoff": later,
+              "after_last_declared_close": boundary["as_of_utc"] > rows[-1]["end_utc"]}
+    return result
