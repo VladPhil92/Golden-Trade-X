@@ -153,6 +153,23 @@ def test_original_evidence_blocked_campaign_preserves_unknown_returns(evidence, 
     assert boundary["missing_groups"] == boundary["unused_groups"] == 1
     assert boundary["missing"][0]["origin_event_sha256"] == obj["origin_event_sha256"]
     assert shifted["ledger"] == result["ledger"] and shifted["comparison"] is None
+    assert "observed_boundary_inventory" not in result
+    with_inventory = signed_econ.report(*args, include_boundary_inventory=True)
+    diagnostic = with_inventory["observed_boundary_inventory"]
+    inv = diagnostic["inventory"]
+    assert diagnostic["economic_scoring_blocked"] is True
+    assert diagnostic["predictive_report_sha256"] == result["predictive_report_sha256"]
+    assert diagnostic["replay_request_sha256"] == preserve.digest(replay_raw)
+    assert inv["eligible_origins"] == 1
+    assert inv["retained_replay_groups"] == 1
+    assert inv["matched_groups"] + inv["missing_groups"] == 1
+    assert inv["matched_groups"] + inv["unused_groups"] == 1
+    assert (inv["matched"] + inv["missing"])[0]["origin_event_sha256"] == result["ledger"][0]["row_id"]
+    assert not diagnostic["quote_quality_verified"] and not inv["economic_parity_verified"]
+    assert {k: v for k, v in with_inventory.items()
+            if k not in ("observed_boundary_inventory", "report_sha256")} == {
+                k: v for k, v in result.items() if k != "report_sha256"}
+    assert signed_econ.report(*args, include_boundary_inventory=True) == with_inventory
     _, late = reg.sign(keys, declared, [start-1, start])
     changed = copy.copy(args)
     changed[12] = late
@@ -349,11 +366,11 @@ def test_schedule_linked_economics_reconstructs_originals_once_and_keeps_missing
 
     monkeypatch.setattr(signed_econ.reconcile, "report", counted)
 
-    def run(schedule_evidence, contract_raw=v2, receipts=economic_receipts):
+    def run(schedule_evidence, contract_raw=v2, receipts=economic_receipts, **kwargs):
         return signed_econ.report(catalog, root, raw, sha, registration, trust, registration_receipts,
                                   evaluation, preserve.digest(evaluation), index, contract_raw,
                                   preserve.digest(contract_raw), receipts, replay_raw,
-                                  preserve.digest(replay_raw), data, schedule_evidence=schedule_evidence)
+                                  preserve.digest(replay_raw), data, schedule_evidence=schedule_evidence, **kwargs)
 
     result = run(original_schedule)
     assert len(calls) == 1
@@ -392,6 +409,18 @@ def test_schedule_linked_economics_reconstructs_originals_once_and_keeps_missing
     legacy = run(None)
     assert "declared_schedule_screen" not in legacy
     assert "DECLARED_SCHEDULE_ECONOMIC_SCREEN_BLOCKED" not in legacy["review_flags"]
+    before = len(calls)
+    diagnostic = run(original_schedule, include_boundary_inventory=True)
+    assert len(calls) == before + 1
+    assert diagnostic["declared_schedule_screen"] == screen
+    inv = diagnostic["observed_boundary_inventory"]["inventory"]
+    assert inv["eligible_origins"] == diagnostic["observed_eligible_origins"]
+    assert inv["matched_groups"] + inv["missing_groups"] == inv["eligible_origins"]
+    assert inv["matched_groups"] + inv["unused_groups"] == inv["retained_replay_groups"]
+    assert diagnostic["comparison"] is None
+    assert all(v is None for row in diagnostic["ledger"] for v in row["net_r"].values())
+    assert not diagnostic["new_order_authorized"]
+
 
 
 def test_schedule_linked_cli_rejects_partial_evidence(tmp_path, monkeypatch):

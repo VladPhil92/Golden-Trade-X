@@ -220,7 +220,7 @@ def adversarial_reconciliation(tmp_path, fixture, witnesses):
 
 @pytest.mark.skipif(os.environ.get("GTX_SIGNED_CAMPAIGN_SCALE") not in ("4", "100"),
                     reason="explicit opt-in synthetic signed campaign scale run (4 or 100)")
-def test_signed_campaign_original_evidence_scale(tmp_path, witnesses):
+def test_signed_campaign_original_evidence_scale(tmp_path, witnesses, record_property):
     count = int(os.environ["GTX_SIGNED_CAMPAIGN_SCALE"])
     t0 = time.perf_counter()
     fixture = build_fixture(tmp_path, witnesses, count)
@@ -266,6 +266,31 @@ def test_signed_campaign_original_evidence_scale(tmp_path, witnesses):
     adversarial_start = time.perf_counter()
     adversarial_reconciliation(tmp_path, fixture, witnesses)
     adversarial_seconds = time.perf_counter()-adversarial_start
+    # Publish only after every assertion (including negative cases) succeeds.
+    # The retained JUnit bytes are already hash-bound by the profiler.
+    # This is a synthetic test observation, not an attestation of CI origin.
+    evidence = {
+        "schema": 1,
+        "model": "GTX_SYNTHETIC_SCALE_RECONCILIATION_V1",
+        "synthetic_origins": count,
+        "report_sha256": result["report_sha256"],
+        "repeat_report_sha256": repeated["report_sha256"],
+        "repeated_exact_bytes": True,
+        "status": result["status"],
+        "observed_eligible_origins": result["summary"]["observed_eligible_origins"],
+        "signed_commitments": result["summary"]["signed_commitments"],
+        "resolved_outcomes": result["summary"]["resolved_outcomes"],
+        "missing_case_observed_origins": missing["summary"]["observed_eligible_origins"],
+        "missing_case_signed_commitments": missing["summary"]["signed_commitments"],
+        "missing_case_conditional_is_null": missing["summary"]["conditional"] is None,
+        "tampered_receipt_rejected": True,
+        "adversarial_cases_passed": 4,
+        "synthetic_only": True,
+        "acceptance_certified": False,
+        "new_order_authorized": False,
+    }
+    record_property("gtx_scale_reconciliation_v1",
+                    json.dumps(evidence, sort_keys=True, allow_nan=False))
     print(json.dumps({"synthetic_origins": count, "fixture_seconds": t1-t0,
                       "adversarial_reconciliation_seconds": adversarial_seconds,
                       "adversarial_cases_passed": 4,

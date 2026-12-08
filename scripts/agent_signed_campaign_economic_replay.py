@@ -248,6 +248,21 @@ def report(catalog, root, campaign_raw, campaign_sha, registration_raw, trust_ra
                           "horizon_start_utc": row["horizon_start_utc"]} for row in observed]
         result["boundary_inventory"] = econ.boundary_inventory(
             boundary_rows, groups, req["source"]["offset_seconds"])
+        # Inventory the original-evidence reconstructed observed denominator,
+        # even if commitments or policy screens block any economic scoring.
+        # Reuse the existing deterministic replay inventory; no new selection.
+        boundaries = [{"row_id": row["origin_event_sha256"],
+                       "horizon_start_utc": row["horizon_start_utc"]}
+                      for row in observed]
+        inventory = econ.boundary_inventory(boundaries, groups, req["source"]["offset_seconds"])
+        result["observed_boundary_inventory"] = {
+            "predictive_report_sha256": predictive["report_sha256"],
+            "replay_request_sha256": replay_sha,
+            "economic_scoring_blocked": bool(flags),
+            "inventory": inventory,
+            "quote_quality_verified": False,
+            "new_order_authorized": False,
+        }
     result["report_sha256"] = scenario.sha(result)
     if len(preserve.encoded(result)) > MAX_OUTPUT:
         raise ValueError("signed economic report exceeds output budget")
@@ -270,6 +285,7 @@ def main():
     parser.add_argument("--expected-schedule-index-sha256")
     parser.add_argument("--include-boundary-inventory", action="store_true",
                         help="account for matched, missing and unused replay boundaries")
+                        help="account for observed campaign boundaries even when scoring is blocked")
     args = parser.parse_args()
     try:
         optional = [getattr(args, n.replace("-", "_")) for n in schedule_names]
