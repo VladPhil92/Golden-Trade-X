@@ -86,3 +86,26 @@ Windows), not an unsupported share. No automatic deletion of retained
 reports. Three regression tests cover existing output, simulated fsync
 failure, simulated link failure and clean retry. The new exact head
 must pass Linux and Windows checks; tests have not been executed locally.
+
+
+### Repeated registration verification (audit A3, bounded first remediation)
+
+A reconciliation now constructs one invocation-local verified registration
+context from original training bundles, the exact registration bytes,
+the pinned trust policy and signed receipts. Every indexed commitment
+still independently reconstructs its exact decision, training-model
+binding and envelope and checks every receipt. Standalone verification
+continues to construct a fresh context; no cross-run cache or externally
+provided PASS report is accepted. Existing report bytes, model identity,
+sampling criteria and all limits remain unchanged. The full preserved
+signed-origin regression counts actual registration reconstructions and
+requires exactly one for the report. Additional negative checks reject
+a forged registration and prevent mutation of a returned screen from
+altering the verified context.
+
+This removes N repeated registration reconstructions for N indexed
+commitments, compared with the former N+1 calls. It does not remove
+decision-specific reconstruction, and the existing conservative 32 GiB
+preflight work budget remains in force. No measured throughput claim:
+the 100-origin signed passing-campaign integration and capacity
+benchmark remain acceptance gaps. No trading authorization or new gate.

@@ -53,6 +53,12 @@ def test_insufficient_registration_and_strict_window(evidence, witnesses):
     assert result["signature_screen"]["declared_quorum_met"]
     assert result["status"] == "REGISTRATION_BLOCKED"
     assert not result["campaign_start_authorized"]
+    context = campaign._VerifiedRegistration(paths[:1], raw, expected, artifact, policy_raw, signed)
+    returned = context.registration_report
+    returned["status"] = "REGISTERED_MODEL_SIGNATURE_SCREEN_PASS"
+    assert context.registration_report["status"] == "REGISTRATION_BLOCKED"
+    with pytest.raises(ValueError, match="registered model signature screen blocked"):
+        context.commitment([], b"untrusted", "0"*64, b"untrusted")
     with pytest.raises(ValueError, match="does not reproduce"):
         campaign.verify_registration(paths[:1], raw, expected, artifact+b" ", policy_raw, signed)
     bad = campaign.request(raw, expected)
@@ -84,7 +90,7 @@ def test_signed_window_is_exclusive_and_key_bound(witnesses):
         campaign.signed_window(artifact+b" ", raw, preserve.digest(raw), signed, NOW, NOW+10)
 
 
-def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
+def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses, monkeypatch):
     items, original = decision_fixtures.sufficient_evidence(tmp_path)
     training = items[:-1]
     cutoff, start = original["training_cutoff_utc"], original["decision_at_utc"]
@@ -110,7 +116,13 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
     artifact = preserve.encoded(decision_fixtures.run(decision_dirs, obj))
     args = [training_dirs, raw, expected, reg_raw, policy_raw, reg_signed,
             decision_dirs, dec_raw, preserve.digest(dec_raw), artifact]
-    envelope = campaign.commitment(*args)
+    context = campaign._VerifiedRegistration(*args[:6])
+    envelope = context.commitment(*args[6:])
+    assert envelope["source"] == SOURCE
+    assert envelope["source"] is not context._req["source"]
+    envelope["source"]["symbol"] = "MUTATED"
+    assert context._req["source"] == SOURCE
+    envelope["source"]["symbol"] = SOURCE["symbol"]
     assert envelope["registration_sha256"] == preserve.digest(reg_raw)
     assert envelope["frozen_model_sha256"] == reg["frozen_model_sha256"]
     assert envelope["decision_frozen_model_sha256"] != reg["frozen_model_sha256"]
@@ -153,8 +165,21 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses):
                                  "registration_sha256": preserve.digest(reg_raw),
                                  "commitment_index_sha256": preserve.digest(index_raw),
                                  "preservation_manifest_sha256": sorted([final_pin, *(p for _, p in training)])})
-    summary = reconcile.report(catalog, root, raw, expected, reg_raw, policy_raw, reg_signed,
-                               eval_raw, preserve.digest(eval_raw), index_raw)
+    # The original registration is reconstructed exactly once per report,
+    # while the indexed decision still traverses full parity and signature
+    # verification. No synthetic PASS value is injected.
+    calls = []
+    original_verify = campaign.verify_registration
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return original_verify(*args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(campaign, "verify_registration", counted)
+        summary = reconcile.report(catalog, root, raw, expected, reg_raw, policy_raw, reg_signed,
+                                   eval_raw, preserve.digest(eval_raw), index_raw)
+    assert len(calls) == 1
     row = next(r for r in summary["ledger"] if r["origin_event_sha256"] == event["event_hash"])
     assert row["commitment_status"] == "SIGNED_REGISTERED_DECISION_SCREEN_PASS"
     assert row["research_hypothesis"] == "SHORT" and row["candidate_parity"]
