@@ -37,7 +37,22 @@ Corte histórico v1: commit [6de45f9](https://github.com/VladPhil92/Golden-Trade
 
 GTX D1 ([#206](https://github.com/VladPhil92/Golden-Trade-X/pull/206)) es un aporte auxiliar, no una fase principal nueva. Las cuatro verificaciones del PR consultadas al corte reportan éxito; ello no acredita operación en Windows/MT5. Su incorporación requiere revisión de cambios, compatibilidad con main y evidencia del proceso de integración. Al corte v2 está fusionado, sin evidencia operativa local.
 
-**Siguiente integración: GTX 13.8–14.1, en orden de dependencia.** La secuencia acordada sitúa Liquidity & Execution Optimization en 13.8 y Capital Preservation Engine en 13.9. Esto sustituye explícitamente la referencia anticipada a Capital Preservation como 13.8 en la documentación de liquidez. No altera el contenido de las fases ya integradas.
+**Siguiente integración al corte histórico v1: GTX 13.8–14.1, en orden de dependencia.** La secuencia acordada sitúa Liquidity & Execution Optimization en 13.8 y Capital Preservation Engine en 13.9. Esto sustituye explícitamente la referencia anticipada a Capital Preservation como 13.8 en la documentación de liquidez. No altera el contenido de las fases ya integradas.
+
+### Actualización de estado de implementación (corte 3934219)
+
+| Fase | Implementación integrada | Estado de aceptación |
+|---|---|---|
+| 13.8 | [Liquidity & Execution Optimization](AGENT_EXECUTION_OPTIMIZATION.md) · [#208](https://github.com/VladPhil92/Golden-Trade-X/pull/208) | Replay hipotético; ejecución real no verificada |
+| 13.9 | [Capital Preservation](AGENT_CAPITAL_PRESERVATION.md) · [#209](https://github.com/VladPhil92/Golden-Trade-X/pull/209) | Reservas y protección offline; no autorización |
+| 13.10 | [Portfolio Stress Validation](AGENT_PORTFOLIO_STRESS_VALIDATION.md) · [#210](https://github.com/VladPhil92/Golden-Trade-X/pull/210) | Estrés sintético; evidencia económica pendiente |
+| 14.1 | [Acquisition Runtime](AGENT_ACQUISITION_RUNTIME.md) · #211, #216, #221 | Catálogo y diagnósticos read-only; ensayo local sostenido pendiente |
+| 14.2 | [Causal Data Intelligence](AGENT_CAUSAL_DATA_INTELLIGENCE.md) · #213–214 | Cohortes causales y procedencia; evidencia real pendiente |
+| 14.3 | [Integrated Decision Engine](AGENT_INTEGRATED_DECISION_ENGINE.md) · #215, #217–220, #222, #224–226, #228 | Implementación parcial integrada; aceptación G2 pendiente |
+| 14.4–14.10 | Riesgo independiente, gateway, reconciliación, resiliencia, ledger, forward DEMO, aceptación | Pendiente; no iniciar operación por inferencia |
+| 15.1–15.10 | Auditoría, validación y candidato de lanzamiento | Pendiente de dependencias y evidencia |
+
+Las líneas anteriores de la sección 2 y el corte v2 son históricas; no son el estado actual de los PR. #208–211 ya están integrados. La secuencia de trabajo actual es consolidar 14.3, ejecutar/validar el ensayo de 100 decisiones, evaluar capacidad medida y paridad económica prospectiva, cerrar brechas de evidencia e integrar 14.4 solo conforme a dependencias. Ver [estado verificable](GTX_IMPLEMENTATION_STATUS.md). Se conservan todos los criterios de aceptación, G1–G5 y horizonte 15.10.
 
 ## 3. Estados y definición de terminado
 
@@ -161,7 +176,7 @@ Antes de abrir un PR de desarrollo, indicar fase propietaria, objetivo verificab
 
 Los defectos bloqueantes pueden corregirse dentro de la fase afectada. Las mejoras no indispensables se registran en backlog, sin ampliar la numeración. Cambios de alcance o de criterio requieren justificación, impacto y aprobación expresa del propietario mediante PR documental; nunca pueden relajar controles ni alterar resultados retrospectivamente. No se abre GTX 16 automáticamente.
 
-La siguiente acción es ejecutar el Sprint 0 de la sección 15; revisar e integrar #208–211 en orden y avanzar en evidencia en paralelo. La adquisición local continúa sin modificaciones. En GTX 15.10 se documenta la decisión final, incluso si es NO-GO o DEFERRED. Si la evidencia impide completar un gate, se conserva el estado y el trabajo correctivo necesario bajo la fase correspondiente, sin simular aprobación ni iniciar otro roadmap.
+La acción inicial del corte v2 era ejecutar el Sprint 0 de la sección 15 y revisar #208–211. Al corte actualizado, esos PR están integrados; consultar el estado verificable de la sección 2 antes de ejecutar la siguiente tarea. La adquisición local continúa sin modificaciones. En GTX 15.10 se documenta la decisión final, incluso si es NO-GO o DEFERRED. Si la evidencia impide completar un gate, se conserva el estado y el trabajo correctivo necesario bajo la fase correspondiente, sin simular aprobación ni iniciar otro roadmap.
 
 ## 11. Ruta crítica y puertas de madurez v2
 

@@ -42,3 +42,9 @@ Do not enable live ML decisions, increase production risk, or deploy real capita
 ## Security
 
 Never commit credentials, `.env` files, API tokens, private keys, broker passwords, account secrets or Telegram bot tokens. Use `.env.example` only for placeholder variable names. Follow `SECURITY.md` for vulnerability reporting.
+
+## Integration and documentation discipline
+
+Use [Master Roadmap](docs/GTX_MASTER_ROADMAP.md) as the only phase authority and [repository map](docs/REPOSITORY_MAP.md) for ownership of each layer. Record exact base/head SHA, implementation status, test run URLs, independent review and outstanding evidence. A PASS on an earlier head is not approval of the current head. Do not stack dependent PRs or self-approve. Owner authorization and applicable reviews are separate from GitHub mergeability. Update README, implementation status, relevant folder index and capability metadata only when changed; retain historic evidence and EA version unless a genuine release changes it. Do not alter workflows, tests or thresholds to manufacture a pass.
+
+The four required workflows run for PRs targeting main and main pushes (Security also scheduled). The targeted signed-campaign rehearsal is separate; full 100-origin test remains opt-in. Open a PR to trigger verification, and distinguish cancelled/startup failures from executed assertion failures.

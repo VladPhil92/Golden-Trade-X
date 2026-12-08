@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## Research engineering — snapshot 2026-12-07 (unreleased)
+
+The EA remains version 2.64; GTX phase numbers are engineering milestones, not release versions.
+See [implementation status](docs/GTX_IMPLEMENTATION_STATUS.md) for exact evidence and remaining gaps.
+
+- #208–211: hypothetical execution cost optimization, offline capital preservation, portfolio stress and operator-controlled acquisition catalog.
+- #213–214: causal multi-session dataset, historical expansion and clock/conflict guards.
+- #215–221: integrated frozen decisions, matched retrospective replay, signed parity, prospective registration, prefix identity and capture incident diagnostics.
+- #222–226: observed campaign reconciliation, audit, verified registration reuse, declared capture coverage, exclusive publication and isolated main/PR workflow concurrency.
+- #228: opt-in 4/100-origin signed campaign regression and targeted CI; four-origin rehearsal passed, full 100-origin run not verified.
+- #229: pending corrective PR at this snapshot; not a released feature.
+- Documentation consolidation only; no EA version, risk, trade permissions, evidence or frozen policy changes.
+
+---
+
 ## [2.64] — 2026-09-20
 
 Adaptive Multi-Asset Analysis milestone. Añade una capa research-first de análisis

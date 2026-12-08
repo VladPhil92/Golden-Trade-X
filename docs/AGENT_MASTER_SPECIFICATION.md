@@ -6,7 +6,11 @@ Engineering specification, not a declaration of consciousness or self-awareness.
 
 The goal is sustainable risk-adjusted net economic value under externally defined constraints. Cost coverage and capital preservation are monitoring metrics; they do not imply a mandate to trade. No minimum trading frequency, forced profit target, martingale, recovery leverage or guaranteed return. Research can abstain. The independent risk layer is authoritative.
 
-## Existing infrastructure and delivery status
+## Current implementation overlay (GTX 14.3)
+
+The constitutional architecture and owner authority remain unchanged. The delivery descriptions and early phase table below record the original design baseline, not the present inventory. The [Master Roadmap](GTX_MASTER_ROADMAP.md) governs the remaining 14.4–15.10 work. See [current implementation status](GTX_IMPLEMENTATION_STATUS.md) and [capability registry](AGENT_CAPABILITY_REGISTRY.md). Causal world/scenario cohorts, frozen probability models, adaptive research, capital and portfolio stress, signed registration and reconciliation are now integrated as experimental research modules. No calibrated live decision, independent risk-to-broker execution path or economic viability has been certified. The command-center research view is read-only; it is not the future operational control plane.
+
+## Existing infrastructure and delivery status (historical baseline)
 
 The phase 2A strategy shadow PR #105 is merged. Its five research generators (legacy EMA plus four independent pattern generators) are not five validated strategies. Keep the production execution EA, official campaign contracts, and real-money interlocks unchanged. Phase 1 atomic risk reservation and official baseline evidence remain unresolved.
 
@@ -18,7 +22,7 @@ This branch delivers:
 
 ## Target architecture and interfaces
 
-| Subsystem | Required functionality | Current status |
+| Subsystem | Required functionality | Original design baseline status |
 |---|---|---|
 | Perception | broker bid/ask, OHLC, volatility, microstructure, macro releases, news, intermarket data, source/published/received/expiry timestamps | existing MT5 and economic calendar; MarketFact contract only for additional sources |
 | World model | asset-specific regime probabilities, uncertainty, change detection, cross-market dependencies | existing heuristic regime and adaptive engines; probabilistic model pending |

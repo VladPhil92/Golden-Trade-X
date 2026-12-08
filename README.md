@@ -12,6 +12,18 @@ Desarrollado y mantenido por **CTG One Technology S.A.S.**
 
 **Plan Maestro de Desarrollo:** [GTX_MASTER_ROADMAP.md](docs/GTX_MASTER_ROADMAP.md). La planificación de la primera generación queda limitada a GTX 15.10; el documento distingue implementación, validación y autorización de lanzamiento.
 
+## Navegación y estado de integración
+
+[Mapa completo del repositorio](docs/REPOSITORY_MAP.md) · [Estado de ingeniería](docs/GTX_IMPLEMENTATION_STATUS.md) · [Índice documental](docs/README.md) · [Plan Maestro](docs/GTX_MASTER_ROADMAP.md)
+
+**Corte verificable de ingeniería:** [3934219](https://github.com/VladPhil92/Golden-Trade-X/commit/393421950d6e56302c2a15ffaa15c8aec3251b51) (7 de diciembre de 2026, Colombia). EA MQL5 **2.64**; numeración GTX del Plan Maestro independiente. #226 y #228 fusionados. #229 era un correctivo abierto al corte, no integrado. Los estados son históricos y deben consultarse de nuevo antes de ejecutar o fusionar.
+
+- PR #228, head `d69b557c`: [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47964528202) — 1544 pruebas aprobadas, 1 omitida por opt-in, cobertura reportada 85.96% de los módulos configurados; no es cobertura de todo el repositorio.
+- [Ensayo separado de cuatro decisiones](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47964528639/job/147134994185): 2 tests aprobados en 198.55 s; 42.86 s primera reconciliación, 42.90 s repetición, 35.15 s con compromiso ausente; fixture 18,887,260 bytes. Resultados sintéticos, no P&L ni benchmark de 100.
+- Campaña de 100 decisiones: implementada como prueba opt-in, sin ejecución de 100 verificada al corte. A2/A3 abiertos. A5: cobertura de calendario declarado no equivale a cobertura completa del mercado.
+- G1/G2 no aceptados empíricamente; G3–G5 y capital real no autorizados. Paridad económica prospectiva con la misma política, comparación EA oficial, revisión independiente y evidencia original siguen pendientes.
+
+
 ## Estado del proyecto
 
 > **Experimental / official quantitative validation pending.** La ingeniería y el sistema de validación tienen un nivel de madurez avanzado, pero todavía **no existe una campaña oficial OOS + robustness + forward DEMO completada** que demuestre un edge rentable y estable. Un CI verde, una compilación correcta o un backtest aislado no constituyen evidencia de rentabilidad futura.
@@ -130,7 +142,7 @@ Por diseño, los archivos `config/economic_calendar.example.json` y `config/offi
 
 ### CI Linux
 
-En cada push/PR se verifican, entre otros:
+En pushes a `main` y PR dirigidos a `main` se verifican, entre otros (los pushes a ramas de desarrollo sin PR ya no disparan los tres workflows duplicados; Security conserva su programación):
 
 - integridad de dependencias;
 - `pip check`;
@@ -210,7 +222,7 @@ exact campaign dependency lock
 
 El workflow manual `Official Validation Campaign` ejecuta un preflight, congela la campaña, compila el build, realiza attestation de la cuenta DEMO y sólo entonces ejecuta rolling IS → frozen OOS.
 
-**Estado actual:** infraestructura disponible; campaña oficial todavía no materializada. Los templates siguen en DRAFT y no existen resultados OOS oficiales que permitan declarar `v3.0-rc1 OOS validated`.
+**Estado actual:** infraestructura disponible; configuración genérica multi-broker todavía refiere a ejemplos y build provisional. Hay contratos versionados XM GOLD y BTCUSD con alcance de broker único, no portabilidad multibroker. Ningún resultado OOS oficial completado y verificable al corte permite declarar `v3.0-rc1 OOS validated`. La attestation runtime, los costes y la aceptación siguen separados.
 
 ## Backtesting y evidencia
 
@@ -262,7 +274,7 @@ Los workflows versionados usan referencias de GitHub Actions fijadas a commits c
 
 `.github/scripts/configure-governance.ps1` declara la protección deseada de `main`: PR obligatorio, rama actualizada, resolución de conversaciones, bloqueo de force-push/deletion y los cuatro gates agregados (`CI`, `Security`, `MQL5`, `Reproducibility`). La aplicación efectiva de esa política depende de permisos administrativos de GitHub y debe verificarse en la configuración del repositorio.
 
-## Roadmap
+## Hitos históricos de producto (no numeración del Plan Maestro)
 
 ```text
 v2.62     Trading Correctness                         DONE
@@ -387,7 +399,24 @@ Adaptive promotion and deployment remain unauthorized pending empirical validati
 | 13.5 | [Portfolio Correlation Intelligence](docs/AGENT_PORTFOLIO_CORRELATION_INTELLIGENCE.md) — common covariance, causal risk contributions and dependence shifts |
 | 13.6 | [Tail Risk Management](docs/AGENT_TAIL_RISK_MANAGEMENT.md) — empirical loss quantiles, expected shortfall and chronological exceedance review |
 | 13.7 | [Liquidity Intelligence](docs/AGENT_LIQUIDITY_INTELLIGENCE.md) — retained quote quality, spreads, gap coverage and declared cost proxies |
-| 13.8 | Capital Preservation Engine — proposed |
+| 13.8 | [Liquidity & Execution Optimization](docs/AGENT_EXECUTION_OPTIMIZATION.md) — evaluación hipotética de ejecución |
+| 13.9 | [Capital Preservation Engine](docs/AGENT_CAPITAL_PRESERVATION.md) — protección, reservas y evidencia de liberación |
+| 13.10 | [Portfolio Stress Validation](docs/AGENT_PORTFOLIO_STRESS_VALIDATION.md) — estrés integrado de capital y costes |
+
+## GTX 14 — Supervised Operational Deployment
+
+| Fase | Capacidad implementada / pendiente |
+|---|---|
+| 14.1 | [Acquisition Runtime](docs/AGENT_ACQUISITION_RUNTIME.md) — catálogo de sesiones terminales, preservación y diagnósticos |
+| 14.2 | [Causal Data Intelligence](docs/AGENT_CAUSAL_DATA_INTELLIGENCE.md) — cohortes multisesión con cortes y conflictos explícitos |
+| 14.3 | [Decision Engine](docs/AGENT_INTEGRATED_DECISION_ENGINE.md) · [Economic Replay](docs/AGENT_INTEGRATED_ECONOMIC_REPLAY.md) · [Signed Parity](docs/AGENT_INTEGRATED_SIGNED_PARITY.md) |
+| 14.3 | [Registration](docs/AGENT_INTEGRATED_CAMPAIGN_REGISTRATION.md) · [Reconciliation](docs/AGENT_INTEGRATED_CAMPAIGN_RECONCILIATION.md) · [Capture Coverage](docs/AGENT_CAMPAIGN_CAPTURE_COVERAGE.md) |
+| 14.3 | [Signed Campaign Scale](docs/AGENT_SIGNED_CAMPAIGN_SCALE.md) — cuatro decisiones comprobadas; 100 pendientes |
+| 14.4–14.10 | Riesgo independiente, gateway, reconciliación, resiliencia, ledger, forward DEMO y aceptación: pendientes |
+
+## GTX 15 — Institutional Production Release
+
+15.1–15.10 permanecen pendientes conforme al [Plan Maestro](docs/GTX_MASTER_ROADMAP.md). No existe autorización automática de producción.
 
 No portfolio execution or capital authority is granted.
 
@@ -397,9 +426,9 @@ No portfolio execution or capital authority is granted.
 2. Copiar `MQL5/Experts/GoldenTradeX/` a `MQL5/Experts/`.
 3. Copiar `MQL5/Include/GoldenTradeX/` a `MQL5/Include/`.
 4. Compilar `GoldenTradeX.mq5` en MetaEditor.
-5. Para baseline legacy usar `config/GoldenTradeX.set`; para XM GOLD/BTC usar los presets experimentales bajo `config/research/`.
-6. Validar cada símbolo de forma independiente antes de cualquier forward DEMO.
-7. Operar únicamente en DEMO mientras no se hayan superado los gates cuantitativos y forward.
+5. Para pruebas offline, usar el baseline `config/GoldenTradeX.set` o los presets experimentales bajo `config/research/`, sin modificar interlocks.
+6. Validar cada símbolo independientemente, conservar evidencia y obtener autorización separada antes de cualquier campaña DEMO.
+7. No activar el EA, AutoTrading, capturas adicionales ni órdenes DEMO/reales por el hecho de instalar o superar CI.
 
 ## Licencia
 

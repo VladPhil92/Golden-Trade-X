@@ -61,7 +61,7 @@ current position_ticket
 
 El EA declara `InpAllowRealTrading=false` por defecto. Durante `OnInit()`, una cuenta `ACCOUNT_TRADE_MODE_REAL` falla cerrada con `INIT_FAILED` salvo que ese input haya sido cambiado explícitamente.
 
-Los presets versionados XAUUSD/XAGUSD mantienen el valor en `false` y `scripts/validate_set.py` rechaza un override a `true`. El bit también forma parte del snapshot canónico de configuración de research/forward, por lo que un cambio posterior altera el fingerprint y no puede reutilizar la evidencia DEMO previa.
+Los presets versionados mantienen el valor en `false` y `scripts/validate_set.py` rechaza un override a `true`. El bit también forma parte del snapshot canónico de configuración de research/forward, por lo que un cambio posterior altera el fingerprint y no puede reutilizar la evidencia DEMO previa.
 
 Este interlock no constituye autorización de producción: cualquier futura activación requiere una revisión de producción controlada separada y no puede derivarse automáticamente de los gates cuantitativos.
 
@@ -208,7 +208,7 @@ Portfolio Risk Cap usa reservas idempotentes por `POSITION_IDENTIFIER` y reconci
 
 FOMC: fechas de decisión verificadas 2025–2027 y statement 14:00 US Eastern con conversión DST.
 
-NFP/CPI: hora DST-aware pero fecha proxy. No son todavía un calendario histórico auditable.
+NFP/CPI: fallback exploratorio con fecha proxy; la validación oficial requiere el contrato versionado aprobado y el include generado verificable. Consultar `config/economic_calendar.v1.json` y el preflight oficial.
 
 Coverage policy:
 
@@ -280,6 +280,25 @@ Official Validation Campaign Lock
 RC1 manual release review
 ```
 
+## Python / GTX 14.1–14.3 research architecture (integrated)
+
+```text
+Read-only MT5 acquisition (operator-controlled)
+  -> preserved session journals + exact manifests
+  -> causal cohort: origin / cutoff / quarantine
+  -> frozen probability model + candidates + abstention
+  -> exact-byte decision reconstruction
+  -> registered model + declared witness signatures
+  -> observed-origin reconciliation and separate schedule coverage
+  -> predictive diagnostics (only when existing floors pass)
+
+Separate retained bid/ask replay -> retrospective matched economic comparison
+Separate official EA Strategy Tester -> OOS -> robustness -> forward DEMO
+Future 14.4–14.8 -> independent risk and typed execution/reconciliation contracts
+```
+
+No path from the Python decision engine to authorized broker orders has been established. `shadow_action=NO_TRADE` is distinct from research LONG/SHORT hypotheses. Unknown costs/P&L remain null. The existing MQL5 EA has its own independent lifecycle, which is not replaced by research. See [implementation status](GTX_IMPLEMENTATION_STATUS.md), [repository map](REPOSITORY_MAP.md), and [Master Roadmap](GTX_MASTER_ROADMAP.md).
+
 ## Verificación
 
 ### Linux CI
@@ -324,3 +343,18 @@ Ante incertidumbre de:
 - procedencia de evidencia;
 
 toda lógica safety-critical debe **fallar cerrada** y no incrementar exposición.
+
+## Current acceptance boundary
+
+| Fase | Implementación integrada | Estado de aceptación |
+|---|---|---|
+| 13.8 | [Liquidity & Execution Optimization](AGENT_EXECUTION_OPTIMIZATION.md) · [#208](https://github.com/VladPhil92/Golden-Trade-X/pull/208) | Replay hipotético; ejecución real no verificada |
+| 13.9 | [Capital Preservation](AGENT_CAPITAL_PRESERVATION.md) · [#209](https://github.com/VladPhil92/Golden-Trade-X/pull/209) | Reservas y protección offline; no autorización |
+| 13.10 | [Portfolio Stress Validation](AGENT_PORTFOLIO_STRESS_VALIDATION.md) · [#210](https://github.com/VladPhil92/Golden-Trade-X/pull/210) | Estrés sintético; evidencia económica pendiente |
+| 14.1 | [Acquisition Runtime](AGENT_ACQUISITION_RUNTIME.md) · #211, #216, #221 | Catálogo y diagnósticos read-only; ensayo local sostenido pendiente |
+| 14.2 | [Causal Data Intelligence](AGENT_CAUSAL_DATA_INTELLIGENCE.md) · #213–214 | Cohortes causales y procedencia; evidencia real pendiente |
+| 14.3 | [Integrated Decision Engine](AGENT_INTEGRATED_DECISION_ENGINE.md) · #215, #217–220, #222, #224–226, #228 | Implementación parcial integrada; aceptación G2 pendiente |
+| 14.4–14.10 | Riesgo independiente, gateway, reconciliación, resiliencia, ledger, forward DEMO, aceptación | Pendiente; no iniciar operación por inferencia |
+| 15.1–15.10 | Auditoría, validación y candidato de lanzamiento | Pendiente de dependencias y evidencia |
+
+See [signed campaign scale regression](AGENT_SIGNED_CAMPAIGN_SCALE.md) and [official OOS campaign](L4_OFFICIAL_OOS_CAMPAIGN.md). No empirical or production gate is promoted by this documentation update.
