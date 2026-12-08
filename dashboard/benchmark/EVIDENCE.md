@@ -24,3 +24,7 @@ The output computes cold-start median, navigation nearest-rank p95, mean idle CP
     python -m pytest tests/test_dashboard_benchmark_evidence.py -q
 
 The tests use artificial measurements, not real performance results. Windows GUI and benchmark remain NOT_MEASURED until actual operator evidence is collected. Do not start dependent UI-03 integration while its prerequisites are unmet.
+
+### Exact Python version validation
+
+Record a canonical numeric Python 3.12 patch version (for example, `3.12.16`) in the environment and both runs. Incomplete versions, wildcards, prerelease suffixes and noncanonical numbers are rejected even if all three declarations match. This verifies consistency of the declared version only, not the installed runtime. Nine additional synthetic regression instances cover invalid and valid matching versions; independent review and fresh exact-head CI remain required.
