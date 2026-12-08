@@ -1,0 +1,45 @@
+# GTX 14.3 — Signed campaign scale regression (audit A2/A3)
+
+This is an independent synthetic acceptance test on integrated #224 and
+#225. It changes neither the production policy nor ordinary CI gates.
+The ordinary test suite checks the fixture geometry; the expensive
+original-evidence test is explicitly opt-in. Existing mandatory
+regressions are unchanged. This does not close A2/A3 until the actual
+run succeeds and its measured evidence is reviewed.
+
+In a clean checked-out repository with its supported Python environment,
+run a small four-origin rehearsal first:
+
+PowerShell:
+```powershell
+$env:GTX_SIGNED_CAMPAIGN_SCALE = "4"
+python -m pytest tests/test_agent_integrated_campaign_scale.py -v -s
+```
+
+For the full acceptance case set the value to "100". On a POSIX shell:
+```sh
+GTX_SIGNED_CAMPAIGN_SCALE=100 python -m pytest tests/test_agent_integrated_campaign_scale.py -v -s
+```
+
+The fixture uses the existing 200-resolved-scenario original training
+journals; 100 distinct decisions, evenly distributed across the four
+outcome classes, a 52-day frozen evaluation window and ephemeral Ed25519
+signatures. Every decision has its actual preserved pre-horizon checkpoint,
+request, reconstructed artifact and signed envelope. Separate late
+outcome archives provide closed bars without creating another eligible
+origin; this is intentional synthetic geometry, not a capture policy
+recommendation. Final evaluation snapshots preserve the complete
+synthetic observed cohort. No mock PASS screen or altered sample floor.
+
+The test requires 100 resolved, signed and candidate-parity origins;
+a scored predictive screen, exact report reproduction on repeat, an
+unchanged denominator and null scores after omission of one commitment,
+and rejection of altered receipt bytes. Four-origin mode instead
+requires blocked sample sufficiency with complete accounting.
+Actual wall-clock durations, total fixture file bytes and report digest
+are printed only after execution. Memory peak and temporary disk peak
+are not measured by this test; measure separately for capacity acceptance.
+Runtime can be substantial. Existing causal, byte and work bounds remain
+unchanged; any budget rejection is a finding, not a reason to lower
+criteria. No actual market prices, independent timestamp evidence,
+financial validation, permission changes or trading.
