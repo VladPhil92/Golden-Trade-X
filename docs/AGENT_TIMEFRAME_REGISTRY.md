@@ -31,3 +31,13 @@ Next: retained calendar membership and isolated read-only acquisition
 adapter with bounded fetch/receipt and source verification; then causal
 cohort and decision/replay integration. Actual resource budgets, cadence
 and per-frame sufficiency must be measured before any migration.
+
+
+## Institutional inventory
+
+The isolated timeframe contract is registered exactly once under the existing
+operator-only capture capability. This is inventory metadata, not permission
+to plan or execute capture. The permissions file, legacy runtime, and static
+workflow gates remain unchanged. A regression checks the exact catalog owner
+and absence of planning authority. This corrects the uncatalogued-module
+failure in PR #257 CI run 48056964034; fresh exact-head CI remains required.
