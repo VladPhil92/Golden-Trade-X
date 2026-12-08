@@ -69,3 +69,25 @@ limits remain in force. Nine additional negative synthetic regressions
 exercise unknown/missing fields and nested structures with recomputed
 archive and XML digests. These controls establish structural consistency
 only, not independent authentication, actual execution or profitability.
+
+
+## Explicit economic evidence mode (producer #253)
+
+Use the same command with `--economic` to screen the separate V2
+economic workflow's artifact. This mode requires the distinct economic
+resource model, exact economic test identities and one mandatory
+`gtx_economic_scale_reconciliation_v1` property on the scale case.
+The predictive mode remains the default; its legacy artifact support
+is unchanged. A property from the other mode is rejected. The expected
+mode must be selected by the reviewer, never inferred from ZIP contents.
+
+Economic 4 must remain blocked; economic 100 must claim a scored
+synthetic comparison. The missing-quote case must retain the observed
+denominator, report exactly one missing group, suppress aggregates and
+retain the same cost policy. Both report digests must be distinct valid
+non-placeholder SHA-256 values. These are retained test claims, not
+independently reconstructed economic reports. No new financial,
+acceptance or order authority is inferred. Synthetic ZIP regressions
+cover contradictory counts, statuses, policy, digests, missing or
+misplaced properties and cross-mode confusion. Existing byte limits,
+strict envelopes and JUnit hierarchy remain unchanged.
