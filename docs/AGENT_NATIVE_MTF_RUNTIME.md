@@ -66,3 +66,23 @@ A separate test rejects clock rollback into an already reported missing
 slot while the campaign is still active. These tests do not establish
 power-loss durability or authorize automatic retry; actual CI results
 and independent review remain required.
+
+## Isolated foreground worker diagnostic
+
+The optional supervise_step() API runs exactly one existing step in a fresh
+Python spawn process. It requires explicit trusted importable factory code,
+not a shared terminal object. No actual terminal factory or CLI is included.
+The integer timeout is 1–60 seconds after process start; process creation,
+OS scheduling and cleanup can add time. Timeout terminates the Python worker
+and escalates to kill with bounded joins if necessary. Unconfirmed exit
+raises; no automatic retry, external terminal termination, native IPC
+cancellation guarantee, stale lock removal or ambiguous triplet adoption.
+The result is a diagnostic exit status, not evidence of a retained slot.
+Review the retained runtime evidence before another step. The existing
+lock/attempt/artifact/receipt protocol remains canonical; the foreground
+loop is not yet wired to this supervisor. Windows callers need the standard
+__main__ guard and an approved isolated environment. Seven synthetic
+regression instances cover a spawned fake-terminal step, timeout during
+factory startup, failed worker and invalid timeout bounds. Actual blocked
+MT5 IPC behavior and Windows resource measurements remain unverified.
+No active capture, scheduler activation, credentials or trading authority.

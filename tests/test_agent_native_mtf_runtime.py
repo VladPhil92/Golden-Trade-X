@@ -229,3 +229,64 @@ def test_active_campaign_gap_cannot_reopen_after_clock_rollback(tmp_path):
         step(root, raw, sha, pr, cr, mt5)
     assert not list(root.glob("slot-002.*"))
     assert len(mt5.calls) == 14
+
+def _synthetic_worker_factory():
+    mt5, _, _, _ = terminal_setup()
+    mt5.now = mt5.now//60*60+10
+    return mt5
+
+
+def _blocked_worker_factory():
+    import time
+    time.sleep(120)
+    raise AssertionError("worker should have been stopped")
+
+
+def _failing_worker_factory():
+    raise ValueError("synthetic initialization failure")
+
+
+def supervise(root, raw, sha, pr, cr, start, factory, timeout=15):
+    from functools import partial
+    return runtime.supervise_step(
+        root, raw, sha, pr, cr, factory, expected_server="synthetic",
+        expected_login=123, clock_reference="BTCUSD",
+        timeout_seconds=timeout, clock=partial(int, start))
+
+
+def test_spawn_worker_retains_slot_but_requires_review(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _synthetic_worker_factory)
+    assert result["status"] == "WORKER_EXITED_REVIEW_REQUIRED"
+    assert result["worker_exit_code"] == 0
+    assert result["worker_termination_confirmed"] and result["runtime_recovery_required"]
+    assert not result["new_order_authorized"] and not result["acquisition_authorized"]
+    assert not mt5.calls
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    entries, total = runtime.recover(root, plan, sha, start)
+    assert len(entries) == 1 and entries[0][0] == 1 and total > 0
+
+
+def test_spawn_timeout_stops_python_worker_without_retry(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _blocked_worker_factory, timeout=1)
+    assert result["status"] == "WORKER_TIMEOUT_REVIEW_REQUIRED"
+    assert result["worker_termination_confirmed"] and result["runtime_recovery_required"]
+    assert not result["new_order_authorized"]
+    assert sorted(p.name for p in root.iterdir()) == ["clock.json", "manifest.json"]
+
+
+def test_spawn_worker_failure_is_not_success(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    result = supervise(root, raw, sha, pr, cr, start, _failing_worker_factory)
+    assert result["status"] == "WORKER_FAILED_REVIEW_REQUIRED"
+    assert result["worker_exit_code"] != 0
+    assert result["runtime_recovery_required"] and not result["new_order_authorized"]
+
+
+@pytest.mark.parametrize("timeout", [0, 61, True, 1.5])
+def test_worker_timeout_bounds_before_spawn(tmp_path, timeout):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    with pytest.raises(ValueError):
+        supervise(root, raw, sha, pr, cr, start, _synthetic_worker_factory, timeout)
+    assert sorted(p.name for p in root.iterdir()) == ["clock.json", "manifest.json"]

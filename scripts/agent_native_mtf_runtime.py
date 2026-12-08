@@ -284,3 +284,63 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
             raise ValueError("foreground wait outside bounded minute interval")
         sleep(delay)
     raise ValueError("foreground step budget exhausted")
+
+MAX_WORKER_TIMEOUT_SECONDS = 60
+WORKER_STOP_GRACE_SECONDS = 2
+
+
+def _isolated_step(factory, args, options):
+    # Trusted caller-supplied factory, executed only inside the child.
+    step(*args, factory(), **options)
+
+
+def _stop_worker(process):
+    if process.is_alive():
+        process.terminate()
+        process.join(WORKER_STOP_GRACE_SECONDS)
+    if process.is_alive():
+        process.kill()
+        process.join(WORKER_STOP_GRACE_SECONDS)
+    if process.is_alive():
+        raise RuntimeError("worker termination not confirmed; operator inspection required")
+
+
+def supervise_step(path, plan_raw, plan_sha, profile_raw, calendar_raw, factory, *,
+                   expected_server, expected_login, clock_reference,
+                   timeout_seconds, clock=time.time, sleep=time.sleep):
+    """One explicit spawned step. No retry, state adoption or authority."""
+    import multiprocessing
+
+    timeout = tf.integer(timeout_seconds, 1, MAX_WORKER_TIMEOUT_SECONDS)
+    if not callable(factory):
+        raise ValueError("trusted importable worker factory required")
+    campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    root = directory(path)
+    ctx = multiprocessing.get_context("spawn")
+    args = (root, plan_raw, plan_sha, profile_raw, calendar_raw)
+    options = {"expected_server": expected_server, "expected_login": expected_login,
+               "clock_reference": clock_reference, "clock": clock, "sleep": sleep}
+    process = ctx.Process(target=_isolated_step, args=(factory, args, options))
+    timed_out = False
+    try:
+        process.start()
+        process.join(timeout)
+        if process.is_alive():
+            timed_out = True
+            _stop_worker(process)
+        code = process.exitcode
+        if code is None:
+            raise RuntimeError("worker exit not confirmed; operator inspection required")
+    finally:
+        if process.pid is not None:
+            if process.is_alive():
+                _stop_worker(process)
+            process.close()
+    return {"schema": 1, "model": "GTX_NATIVE_MTF_WORKER_DIAGNOSTIC_V1",
+            "status": ("WORKER_TIMEOUT_REVIEW_REQUIRED" if timed_out else
+                       "WORKER_EXITED_REVIEW_REQUIRED" if code == 0 else
+                       "WORKER_FAILED_REVIEW_REQUIRED"),
+            "worker_exit_code": code, "timeout_seconds": timeout,
+            "worker_termination_confirmed": True,
+            "runtime_recovery_required": True, "training_authorized": False,
+            "acquisition_authorized": False, "new_order_authorized": False}
