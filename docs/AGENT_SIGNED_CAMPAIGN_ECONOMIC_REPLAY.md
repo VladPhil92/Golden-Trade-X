@@ -1,0 +1,47 @@
+# GTX 14.3 — Signed observed-campaign economic replay
+
+Bounded first integration of prospective signed decision reconciliation and
+the existing matched hypothetical bid/ask replay. This is not actual broker
+execution, independent economic validation, official EA OOS or approval.
+
+Before campaign start, retain and sign exact economic contract bytes
+(schema 1, campaign_request_sha256, registration_sha256, policy_sha256,
+clock_id, git_sha, preset_sha256, execution_convention
+NEXT_M15_BOUNDARY_SHARED_SNAPSHOT_THEN_COST_AWARE_TICK_REPLAY). The policy
+digest binds the original ReplayPolicy bytes, including costs and window.
+Use the same pinned witness trust policy as registration. Claimed receipt
+quorum must be between registration's not-before claim and window start,
+exclusive at the end. The original campaign registration schema is unchanged;
+a separate signed economic contract does not retroactively certify it.
+
+At evaluation, supply original campaign/registration/receipts/index/bundles,
+the separate signed economic contract, the original replay request and
+observations/ticks/policy/provenance. Exact source type, source/offset, clock,
+build, preset, policy, cutoff/window and evaluation pin set must agree.
+Reconstruct the predictive campaign through its existing verifier; never
+accept a user-supplied PASS report. If predictive or signature checks fail,
+keep every observed eligible origin and null net R, with no aggregate
+comparison. If passed, reconstruct the same evaluation cohort and compare
+its digest, use the registered frozen fit, bind every origin, horizon,
+contract and conditional hypothesis to its signed ledger, and replay all
+existing arms on the same retained quote path and reference snapshot.
+No fit on evaluation outcomes. Preserve missing/censored paths as null;
+use existing sample, coverage and conditional-trade floors. Withhold
+aggregate metrics on blocked screens; retain descriptive common-complete
+comparison only when screens pass. No profitability or authority flag
+becomes true. A scored screen is not independent verification.
+
+The declared capture schedule screen remains separate and no full market
+coverage is inferred. The official EA baseline, independent trusted time,
+witness/source authentication, actual execution, 100-origin economic
+integration and financial validation remain outstanding. Do not lower
+existing budgets or floors; use stable closed evidence. Shared atomic
+publication helper, 16 MiB output, inherited replay and reconciliation
+limits. No active captures, terminal access, credentials or orders.
+
+CLI: python -m scripts.agent_signed_campaign_economic_replay --help
+
+Three synthetic regressions: binding and provenance mismatch; exact
+observed denominator, signed hypothesis and actual two-sided quote replay;
+blocked original-evidence campaign with no financial scores and late
+policy receipt rejection. Full-scale economic success is not yet tested.
