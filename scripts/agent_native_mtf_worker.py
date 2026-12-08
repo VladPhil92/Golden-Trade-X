@@ -112,8 +112,14 @@ def collect(output, profile_raw, profile_sha256, calendar_raw, *,
                 or screen["server_offset_seconds"] != server_offset_seconds
                 or not before <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] <= after):
             raise ValueError("isolated connector evidence chronology or receipt mismatch")
-        if int(clock()) >= deadline:
-            raise ValueError("isolated connector publication deadline rejected")
+        # The structural verifier establishes matching before/after references,
+        # but the caller must also pin that reference to the requested symbol.
+        report = decode(raw)["capture"]
+        if report["clock_check_before"]["reference"] != clock_reference:
+            raise ValueError("isolated connector clock reference mismatch")
+        prepublish = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
+        if not after <= prepublish < deadline:
+            raise ValueError("isolated connector publication clock or deadline rejected")
         publication.publish_bytes(destination, raw, capture.MAX_ARTIFACT_BYTES)
         return receipt
 
