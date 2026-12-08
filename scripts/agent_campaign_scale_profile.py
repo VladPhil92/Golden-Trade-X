@@ -4,6 +4,7 @@ Scratch usage is sampled, not an exact peak. RSS is not aggregate process-tree R
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -135,8 +136,15 @@ def retain_evidence(destination, result, junit_path):
     return issue
 
 
-def main():
-    scale = os.environ.get("GTX_SIGNED_CAMPAIGN_SCALE")
+def main(*, economic=False):
+    # An explicit mode selects one fixed test target and a distinct profile
+    # identity. Never infer economic mode from the presence of an env var.
+    scale_env = "GTX_SIGNED_ECONOMIC_SCALE" if economic else "GTX_SIGNED_CAMPAIGN_SCALE"
+    test_path = ("tests/test_agent_signed_campaign_economic_scale.py" if economic
+                 else "tests/test_agent_integrated_campaign_scale.py")
+    profile_model = ("GTX_SYNTHETIC_ECONOMIC_CAMPAIGN_RESOURCE_PROFILE_V1" if economic
+                     else "GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1")
+    scale = os.environ.get(scale_env)
     if scale not in ("4", "100"):
         raise SystemExit("explicit synthetic scale 4 or 100 required")
     with tempfile.TemporaryDirectory(prefix="gtx-scale-profile-",
@@ -145,7 +153,7 @@ def main():
         scratch = root/"scratch"
         scratch.mkdir()
         env = dict(os.environ, TMPDIR=str(scratch), TEMP=str(scratch), TMP=str(scratch))
-        command = [sys.executable, "-m", "pytest", "tests/test_agent_integrated_campaign_scale.py",
+        command = [sys.executable, "-m", "pytest", test_path,
                    "-v", "-s", "--tb=short", "--basetemp", str(root/"pytest")]
         evidence_dir = os.environ.get("GTX_SCALE_EVIDENCE_DIR")
         junit_path = root/"pytest.xml"
@@ -153,7 +161,7 @@ def main():
             # xunit1 supports per-test record_property without xunit2 warnings.
             command += ["-o", "junit_family=xunit1", "--junitxml", str(junit_path)]
         result = profile(command, root, env)
-        result.update(schema=1, model="GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1",
+        result.update(schema=1, model=profile_model,
                       synthetic_origins=int(scale), synthetic_only=True,
                       checkout_sha=os.environ.get("GITHUB_SHA"),
                       github_run_id=os.environ.get("GITHUB_RUN_ID"),
@@ -171,4 +179,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--economic", action="store_true",
+                        help="profile the separate synthetic V2 economic scale test")
+    main(economic=parser.parse_args().economic)

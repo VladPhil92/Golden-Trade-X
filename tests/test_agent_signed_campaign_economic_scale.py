@@ -65,7 +65,7 @@ def test_multiple_quote_groups_share_exact_policy():
 
 @pytest.mark.skipif(os.environ.get("GTX_SIGNED_ECONOMIC_SCALE") not in ("4", "100"),
                     reason="explicit opt-in synthetic economic scale mode (4 or 100)")
-def test_original_evidence_signed_economic_scale(tmp_path, witnesses):
+def test_original_evidence_signed_economic_scale(tmp_path, witnesses, record_property):
     count = int(os.environ["GTX_SIGNED_ECONOMIC_SCALE"])
     fixture = scale.build_fixture(tmp_path, witnesses, count)
     catalog, root, raw, sha, registration, trust, receipts, pins, entries = fixture
@@ -153,8 +153,20 @@ def test_original_evidence_signed_economic_scale(tmp_path, witnesses):
     else:
         assert blocked["comparison"] is None
     assert not blocked["new_order_authorized"]
-    print(json.dumps({"synthetic_origins": count, "economic_status": result["status"],
-                      "economic_report_sha256": result["report_sha256"],
-                      "missing_quote_report_sha256": blocked["report_sha256"],
-                      "missing_quote_groups": 1, "synthetic_only": True,
-                      "acceptance_certified": False, "new_order_authorized": False}, sort_keys=True))
+    evidence = {"schema": 1, "model": "GTX_SYNTHETIC_ECONOMIC_SCALE_RECONCILIATION_V1",
+                "synthetic_origins": count, "economic_status": result["status"],
+                "economic_report_sha256": result["report_sha256"],
+                "missing_quote_report_sha256": blocked["report_sha256"],
+                "observed_eligible_origins": result["observed_eligible_origins"],
+                "signed_commitments": result["signed_commitments"],
+                "matched_quote_groups": inventory["matched_groups"],
+                "missing_case_observed_origins": blocked["observed_eligible_origins"],
+                "missing_case_matched_quote_groups": inv["matched_groups"],
+                "missing_quote_groups": inv["missing_groups"],
+                "missing_case_status": blocked["status"],
+                "missing_case_aggregate_suppressed": True,
+                "same_cost_policy": True, "synthetic_only": True,
+                "acceptance_certified": False, "new_order_authorized": False}
+    encoded = json.dumps(evidence, sort_keys=True, allow_nan=False)
+    record_property("gtx_economic_scale_reconciliation_v1", encoded)
+    print(encoded)

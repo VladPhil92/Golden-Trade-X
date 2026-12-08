@@ -6,6 +6,9 @@ on:
     paths:
       - '.github/workflows/signed-campaign-economic-scale.yml'
       - 'tests/test_agent_signed_campaign_economic_scale.py'
+      - 'scripts/agent_campaign_scale_profile.py'
+      - 'scripts/agent_signed_campaign_economic_replay.py'
+      - 'scripts/agent_integrated_economic_replay.py'
   workflow_dispatch:
     inputs:
       scale:
@@ -49,6 +52,19 @@ jobs:
       - name: Validate explicit synthetic economic mode
         run: |
           python -c 'import os; assert os.environ["GTX_SIGNED_ECONOMIC_SCALE"] in ("4", "100")'
-      - name: Run signed economic original-evidence regression
+      - name: Run signed economic regression with Linux resource observation
+        id: economic
+        env:
+          GTX_SCALE_EVIDENCE_DIR: ${{ runner.temp }}/gtx-economic-scale-evidence-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          python -m pytest tests/test_agent_signed_campaign_economic_scale.py -v -s --tb=short
+          python -m scripts.agent_campaign_scale_profile --economic
+      - name: Retain bounded synthetic economic scale evidence
+        if: ${{ !cancelled() && (steps.economic.outcome == 'success' || steps.economic.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-economic-scale-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/gtx-economic-scale-evidence-${{ github.run_id }}-${{ github.run_attempt }}/resource-profile.json
+            ${{ runner.temp }}/gtx-economic-scale-evidence-${{ github.run_id }}-${{ github.run_attempt }}/pytest.xml
