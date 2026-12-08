@@ -212,3 +212,65 @@ def test_registration_context_does_not_accept_external_pass_report(evidence, wit
     policy, signed = registration_fixtures.sign(keys_policy, forged, [start-2, start-1])
     with pytest.raises(ValueError, match="registration artifact does not reproduce"):
         reconcile.campaign._VerifiedRegistration(paths[:1], raw, expected, forged, policy, signed)
+
+def test_output_path_rejects_existing_and_dangling_symlink(tmp_path):
+    target = tmp_path/"target.json"
+    link = tmp_path/"report.json"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable")
+    with pytest.raises(FileExistsError, match="output already exists"):
+        reconcile.output_path(link, ())
+    assert link.is_symlink() and not target.exists()
+    target.write_text("original", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="output already exists"):
+        reconcile.output_path(link, ())
+    assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_output_path_rejects_retained_inputs_and_resolves_parent(tmp_path):
+    retained = tmp_path/"retained"
+    retained.mkdir()
+    with pytest.raises(ValueError, match="outside retained inputs"):
+        reconcile.output_path(retained/"new.json", (retained,))
+    assert reconcile.output_path(tmp_path/"new.json", (retained,)) == tmp_path.resolve()/"new.json"
+    alias = tmp_path/"alias"
+    try:
+        alias.symlink_to(retained, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable")
+    with pytest.raises(ValueError, match="outside retained inputs"):
+        reconcile.output_path(alias/"new.json", (retained,))
+
+
+def test_cli_publishes_to_validated_output_path(tmp_path, monkeypatch):
+    # Exercise the actual CLI, not only its path helper. Use a relative
+    # destination so that the validated absolute path is distinguishable.
+    monkeypatch.chdir(tmp_path)
+    (tmp_path/"bundles").mkdir()
+    (tmp_path/"commitments").mkdir()
+    names = ("campaign", "registration", "trust-policy", "registration-receipts",
+             "evaluation", "index")
+    argv = ["reconciliation", "--bundle-root", "bundles", "--commitment-root", "commitments"]
+    for name in names:
+        path = tmp_path/(name+".json")
+        path.write_bytes(b"{}")
+        argv.extend(["--"+name, path.name])
+    argv.extend(["--expected-campaign-sha256", "a"*64,
+                 "--expected-evaluation-sha256", "b"*64, "--output", "report.json"])
+    monkeypatch.setattr("sys.argv", argv)
+    result = {"status": "CAMPAIGN_REVIEW_REQUIRED", "report_sha256": "c"*64,
+              "new_order_authorized": False}
+    monkeypatch.setattr(reconcile, "report", lambda *args: result)
+    published = []
+    original_publish = reconcile.publish_report
+
+    def record(path, value):
+        published.append(path)
+        original_publish(path, value)
+
+    monkeypatch.setattr(reconcile, "publish_report", record)
+    reconcile.main()
+    assert published == [tmp_path.resolve()/"report.json"]
+    assert (tmp_path/"report.json").read_bytes() == preserve.encoded(result)

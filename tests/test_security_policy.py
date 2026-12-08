@@ -74,3 +74,18 @@ def test_workflow_policy_requires_top_level_permissions(tmp_path: Path) -> None:
     (root / "missing.yml").write_text("name: x\non: push\njobs:\n  x:\n    runs-on: ubuntu-latest\n", encoding="utf-8")
     failures = validate_workflow_security(root)
     assert any("missing top-level permissions boundary" in item for item in failures)
+
+def test_required_workflows_isolate_pr_cancellation_from_main_push_evidence() -> None:
+    root = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+    for name in ("ci.yml", "mql5-windows.yml", "reproducibility.yml", "security.yml"):
+        text = (root / name).read_text(encoding="utf-8")
+        prefix, jobs = text.split("\njobs:", 1)
+        assert "  push:\n    branches: [main]" in prefix
+        assert "  pull_request:\n    branches: [main]" in prefix
+        assert 'branches: ["**"]' not in prefix
+        assert "github.workflow }}-${{ github.event_name }}-${{ github.ref }}" in prefix
+        assert "github.event_name == 'push' && github.sha || 'pr'" in prefix
+        assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in prefix
+        assert "if: always()" in jobs
+        assert "required gate" in jobs
+    assert 'cron: "17 6 * * 1"' in (root / "security.yml").read_text(encoding="utf-8")

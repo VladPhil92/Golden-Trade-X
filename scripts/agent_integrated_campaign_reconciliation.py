@@ -359,6 +359,17 @@ def publish_report(output, result):
             temporary.unlink(missing_ok=True)
 
 
+def output_path(path, inputs):
+    """Resolve parents but never follow an existing final-component symlink."""
+    path = Path(path)
+    out = path.parent.resolve() / path.name
+    if out.exists() or out.is_symlink():
+        raise FileExistsError("output already exists")
+    if any(p.resolve() == out or p.resolve() in out.parents for p in inputs):
+        raise ValueError("output must be outside retained inputs")
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bundle-root", "commitment-root", "campaign", "registration", "trust-policy",
@@ -368,11 +379,9 @@ def main():
     parser.add_argument("--expected-evaluation-sha256", required=True)
     args = parser.parse_args()
     try:
-        out = args.output.resolve()
-        if any(p.resolve() == out or p.resolve() in out.parents for p in
-               (args.bundle_root, args.commitment_root, args.campaign, args.registration,
-                args.trust_policy, args.registration_receipts, args.evaluation, args.index)):
-            raise ValueError("output must be outside retained inputs")
+        out = output_path(args.output, (args.bundle_root, args.commitment_root, args.campaign,
+                                         args.registration, args.trust_policy,
+                                         args.registration_receipts, args.evaluation, args.index))
         result = report(DirectoryCatalog(args.bundle_root), args.commitment_root,
                         preserve.read(args.campaign, causal.MAX_REQUEST), args.expected_campaign_sha256,
                         preserve.read(args.registration, campaign.MAX_OUTPUT),
@@ -380,7 +389,7 @@ def main():
                         preserve.read(args.registration_receipts, attest.MAX_RECEIPTS),
                         preserve.read(args.evaluation, causal.MAX_REQUEST), args.expected_evaluation_sha256,
                         preserve.read(args.index, MAX_INDEX))
-        publish_report(args.output, result)
+        publish_report(out, result)
         print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
