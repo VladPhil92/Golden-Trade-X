@@ -1557,17 +1557,19 @@
         "integrated_campaign_reconciliation",
         "integrated_economic_replay",
         "independent_evidence_attestation",
-        "integrated_campaign_registration"
+        "integrated_campaign_registration",
+        "campaign_capture_coverage"
       ],
       "packages": [
         "cryptography"
       ],
       "inputs": [
         "Original campaign, registration, evaluation, commitments and retained bundles",
-        "Signed pre-window economic contract, exact replay request and original quote inputs"
+        "Signed pre-window economic contract, exact replay request and original quote inputs",
+        "Optional original signed schedule and pinned retained session index (V2 only)"
       ],
       "limitations": "Hypothetical common-complete observed opportunities only; no independent timestamps, complete capture, official EA baseline, economic approval or trading.",
-      "validation": "Three synthetic tests cover policy and source binding, signed opportunity parity, two-sided quote replay, blocked original-evidence campaign and late signatures."
+      "validation": "Synthetic original-evidence tests for signed contracts, identity substitution, replay, blocked cohorts, linked schedule coverage and geometry, null returns, late receipts and partial CLI inputs."
     }
   ]
 }
