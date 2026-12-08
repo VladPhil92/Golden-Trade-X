@@ -26,7 +26,9 @@ def synthetic():
          "frames": [], "rejected": {}, "stale_or_unknown_frames": [],
          "status": "SEVEN_FRAME_PILOT_COMPLETE", "native_rows_per_frame_limit": 1,
          **{k: False for k in ev.FALSE_FLAGS}}
-    for i, (name, frame) in enumerate(tf.FRAMES.items(), 1):
+    native_ids = {"M1": 1, "M5": 5, "M15": 15, "M30": 30,
+                  "H1": 16385, "H4": 16388, "D1": 16408}
+    for name, frame in tf.FRAMES.items():
         end = c["sessions"][0]["end_utc"] if name == "D1" else now//frame.nominal_seconds*frame.nominal_seconds
         start = START if name == "D1" else end-frame.nominal_seconds
         o = {"timeframe": name, "source": p["source"], "start_utc": start,
@@ -34,7 +36,7 @@ def synthetic():
              "calendar_sha256": tf.digest(raw) if name == "D1" else None}
         boundary = (cal.verify_daily_boundary(raw, pr, sha, o) if name == "D1"
                     else tf.validate_closed_boundary(pr, sha, o))
-        r["frames"].append({"native_timeframe": i,
+        r["frames"].append({"native_timeframe": native_ids[name],
                             "bar": {"raw_start": start, "open": 100., "high": 102.,
                                     "low": 99., "close": 101., "tick_volume": 7,
                                     "spread": 2, "real_volume": 0},
