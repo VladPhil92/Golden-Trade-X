@@ -1,0 +1,247 @@
+"""CMI-02.1: explicit, bounded foreground RSS observation campaign.
+
+Reuses the fixed official-source adapter. No broker, orders, daemon, training
+or automatic recovery. Local hashes are integrity claims, not attestations.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import time
+from pathlib import Path
+
+from scripts.agent_memory import strict_json
+from scripts.agent_official_context import (
+    SOURCES, capture_snapshot, load_snapshot, epoch, read_bounded,
+)
+
+PERIOD = 300
+MAX_SLOTS = 144
+MAX_RUNTIME = 120
+PLAN_KEYS = {"schema", "start_utc", "slots", "period_seconds", "sources"}
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _bytes(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"),
+                       allow_nan=False) + "\n").encode("utf-8")
+
+
+def _write(path, value):
+    with path.open("xb") as handle:
+        handle.write(_bytes(value))
+
+
+def _read(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("expected regular evidence file")
+    raw = read_bounded(path)
+    return strict_json(raw.decode("utf-8")), _sha(raw)
+
+
+def _now(clock):
+    return epoch(int(clock()))
+
+
+def _plan(start, slots):
+    epoch(start)
+    if start % PERIOD or type(slots) is not int or not 1 <= slots <= MAX_SLOTS:
+        raise ValueError("invalid aligned start or slot count")
+    epoch(start + slots * PERIOD)
+    return {"schema": 1, "start_utc": start, "slots": slots,
+            "period_seconds": PERIOD, "sources": list(SOURCES)}
+
+
+def initialize(directory, start, slots, *, clock=time.time):
+    directory = Path(directory)
+    plan = _plan(start, slots)
+    now = _now(clock)
+    if not now < start <= now + 86400:
+        raise ValueError("start must be in the next 24 hours")
+    directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+    _write(directory / "plan.json", plan)
+    return _sha(_bytes(plan))
+
+
+def _load_plan(directory, expected_pin):
+    plan, pin = _read(directory / "plan.json")
+    if pin != expected_pin or not isinstance(plan, dict) or set(plan) != PLAN_KEYS:
+        raise ValueError("plan identity mismatch")
+    if _bytes(plan) != _bytes(_plan(plan["start_utc"], plan["slots"])):
+        raise ValueError("unsupported campaign plan")
+    return plan
+
+
+def _slot_start(plan, index):
+    return plan["start_utc"] + index * PERIOD
+
+
+def _verify(directory, plan, now):
+    """Reconstruct all committed observations; any partial attempt blocks."""
+    seen = {}
+    for child in directory.iterdir():
+        if child.name in {"plan.json", "campaign.lock"}:
+            continue
+        if (child.is_symlink() or not child.is_dir()
+                or len(child.name) != 9 or not child.name.startswith("slot-")
+                or not child.name[5:].isascii() or not child.name[5:].isdigit()):
+            raise ValueError("unexpected campaign entry")
+        index = int(child.name[5:])
+        if index >= plan["slots"] or child.name != f"slot-{index:04d}":
+            raise ValueError("unexpected slot")
+        if {p.name for p in child.iterdir()} != {"attempt.json", "snapshot", "receipt.json"}:
+            raise ValueError("incomplete or unexpected slot; review required")
+        attempt, attempt_pin = _read(child / "attempt.json")
+        receipt, _ = _read(child / "receipt.json")
+        start = _slot_start(plan, index)
+        if (not isinstance(attempt, dict)
+                or set(attempt) != {"slot", "attempted_at"}
+                or type(attempt["slot"]) is not int or attempt["slot"] != index
+                or not isinstance(receipt, dict)
+                or set(receipt) != {"slot", "attempt_sha256", "manifest_sha256", "completed_at"}
+                or type(receipt["slot"]) is not int or receipt["slot"] != index
+                or receipt["attempt_sha256"] != attempt_pin):
+            raise ValueError("slot identity mismatch")
+        attempted, completed = epoch(attempt["attempted_at"]), epoch(receipt["completed_at"])
+        if not start <= attempted <= completed < start + PERIOD or completed > now:
+            raise ValueError("slot chronology or clock regression")
+        snapshot = child / "snapshot"
+        if snapshot.is_symlink() or not snapshot.is_dir():
+            raise ValueError("invalid snapshot directory")
+        manifest, manifest_pin = _read(snapshot / "manifest.json")
+        if manifest_pin != receipt["manifest_sha256"]:
+            raise ValueError("snapshot manifest pin mismatch")
+        if not attempted <= epoch(manifest["started_at"]) <= epoch(manifest["completed_at"]) <= completed:
+            raise ValueError("snapshot chronology mismatch")
+        expected = {"manifest.json"}
+        for row in manifest["sources"]:
+            if row["status"] == "CAPTURED" and row["source_id"] in SOURCES:
+                expected.add(row["source_id"] + ".rss")
+        if {p.name for p in snapshot.iterdir()} != expected or any(
+                p.is_symlink() or not p.is_file() for p in snapshot.iterdir()):
+            raise ValueError("snapshot inventory mismatch")
+        report = load_snapshot(snapshot, completed)
+        seen[index] = {"slot": index, "completed_at": completed,
+                       "source_status": report["source_status"],
+                       "manifest_sha256": manifest_pin}
+    return seen
+
+
+def _report(plan, seen, now):
+    slots = []
+    for index in range(plan["slots"]):
+        start = _slot_start(plan, index)
+        row = seen.get(index)
+        if row is not None:
+            state = "OBSERVED"
+        elif now >= start + PERIOD:
+            state = "MISSED"
+        elif now >= start:
+            state = "OPEN"
+        else:
+            state = "FUTURE"
+        slots.append({"slot": index, "start_utc": start, "status": state,
+                      "evidence": row})
+    return {"as_of": now, "slots": slots, "coverage_complete": False,
+            "new_order_authorized": False, "training_authorized": False}
+
+
+def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
+    """At most one currently open slot, never fill an elapsed slot.
+
+    A partial attempt is deliberately unrecoverable by automatic retry.
+    The lock excludes cooperative callers only. No hard network deadline.
+    """
+    directory = Path(directory)
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("invalid campaign directory")
+    plan = _load_plan(directory, expected_pin)
+    lock = directory / "campaign.lock"
+    with lock.open("x", encoding="ascii") as handle:
+        handle.write("operator-run\n")
+    try:
+        now = _now(clock)
+        seen = _verify(directory, plan, now)
+        index = (now - plan["start_utc"]) // PERIOD
+        if 0 <= index < plan["slots"] and index not in seen:
+            start = _slot_start(plan, index)
+            # Leave time for bounded I/O; late launches explicitly miss the slot.
+            if now <= start + PERIOD - MAX_RUNTIME:
+                slot = directory / f"slot-{index:04d}"
+                slot.mkdir(mode=0o700, exist_ok=False)
+                attempt = {"slot": index, "attempted_at": now}
+                _write(slot / "attempt.json", attempt)
+                capture(slot / "snapshot", clock=clock)
+                end = _now(clock)
+                if not now <= end < start + PERIOD or end - now > MAX_RUNTIME:
+                    raise ValueError("capture exceeded observation window; review required")
+                manifest, pin = _read(slot / "snapshot" / "manifest.json")
+                if not now <= epoch(manifest["started_at"]) <= epoch(manifest["completed_at"]) <= end:
+                    raise ValueError("snapshot chronology mismatch")
+                load_snapshot(slot / "snapshot", end)
+                _write(slot / "receipt.json", {"slot": index, "attempt_sha256": _sha(_bytes(attempt)),
+                       "manifest_sha256": pin, "completed_at": end})
+                now = end
+                seen = _verify(directory, plan, now)
+        return _report(plan, seen, now)
+    finally:
+        lock.unlink()
+
+
+def run_foreground(directory, expected_pin, *, clock=time.time, sleep=time.sleep,
+                   capture=capture_snapshot):
+    """Explicit finite campaign; no unattended service or automatic restart."""
+    directory = Path(directory)
+    plan = _load_plan(directory, expected_pin)
+    now = _now(clock)
+    if now < plan["start_utc"] - PERIOD:
+        raise ValueError("launch within one period of campaign start")
+    for _ in range(plan["slots"] + 2):
+        report = step(directory, expected_pin, clock=clock, capture=capture)
+        pending = [s for s in report["slots"] if s["status"] in {"OPEN", "FUTURE"}]
+        if not pending:
+            return report
+        now = _now(clock)
+        if now < report["as_of"]:
+            raise ValueError("host clock regressed")
+        next_boundary = next((s["start_utc"] for s in pending
+                              if s["start_utc"] > now),
+                             plan["start_utc"] + plan["slots"] * PERIOD)
+        if now >= next_boundary:
+            continue
+        sleep(min(PERIOD, next_boundary - now))
+        if _now(clock) < next_boundary:
+            raise ValueError("early wake or clock regression")
+    raise ValueError("foreground iteration budget exhausted")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    init = sub.add_parser("init")
+    init.add_argument("--directory", required=True, type=Path)
+    init.add_argument("--start-utc", required=True, type=int)
+    init.add_argument("--slots", required=True, type=int)
+    for name in ("step", "run"):
+        command = sub.add_parser(name)
+        command.add_argument("--directory", required=True, type=Path)
+        command.add_argument("--expected-plan-sha256", required=True)
+        command.add_argument("--acknowledge-public-rss", required=True, action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.command == "init":
+            result = {"plan_sha256": initialize(args.directory, args.start_utc, args.slots)}
+        else:
+            action = step if args.command == "step" else run_foreground
+            result = action(args.directory, args.expected_plan_sha256)
+        print(json.dumps(result, indent=2, allow_nan=False))
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        parser.exit(2, f"GTX RSS campaign rejected: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

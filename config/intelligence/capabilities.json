@@ -358,14 +358,15 @@
       "mode": "operator_only",
       "maturity": "experimental",
       "modules": [
-        "scripts/agent_official_context.py"
+        "scripts/agent_official_context.py",
+        "scripts/agent_official_context_campaign.py"
       ],
       "requires": [],
       "packages": [],
       "inputs": [
         "Explicit operator request and approved public source allowlist"
       ],
-      "limitations": "Network retrieval is operator-run; no automatic schedule, numeric releases or sentiment inference.",
+      "limitations": "Network retrieval is operator-run, including a finite foreground five-minute campaign; no unattended service, automatic restart, numeric releases or sentiment inference.",
       "validation": "Source inventory and synthetic contract checks; market validity not established."
     },
     {
