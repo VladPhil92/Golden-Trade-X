@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "status": "REFERENCE_ONLY_NOT_APPROVED",
+  "source": "Golden_Trade_X_Manual_Identidad_Visual.pdf v01, December 2026",
+  "artifacts": [
+    {
+      "name": "Golden_Trade_X_Manual_Identidad_Visual.pdf",
+      "role": "manual",
+      "sha256": "cedfc0b90f5e3436d0ce292d4752344b3a863106a64b8d22e5c12233deec0843"
+    },
+    {
+      "name": "gtx_logo_reference.png",
+      "role": "embedded_primary_reference",
+      "sha256": "cedfd9512079f4809b151d452d8ca58c7bfd208ad0403ab400458e0fefafe70f",
+      "provenance": "PDF page 2, xref 3; extracted PNG bytes match exactly; 1536x1024 RGB"
+    },
+    {
+      "name": "GTX_Command_Center_Prototype.html",
+      "role": "offline_design_prototype",
+      "sha256": "1ca9dd079110b69d36c4999b5396bc6bf3278dfca120b9e95dacb77b37190504"
+    },
+    {
+      "name": "GTX_Command_Center_Preview.png",
+      "role": "illustrative_preview",
+      "sha256": "784a722932c01ad68100fe030e1556b22564c8d64bc2d7e3bcc424c9c94f8661"
+    }
+  ]
+}
