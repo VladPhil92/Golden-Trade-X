@@ -136,17 +136,8 @@ def load_entries(root, entries, catalog, training_dirs, initial_work):
 
 
 def window_feasibility(req):
-    """Necessary time geometry only, not a guarantee of sample sufficiency."""
-    start, end = req["window_start_utc"], req["window_end_utc"]
-    horizon = scenario.HORIZON_BARS * scenario.PERIOD
-    # The horizon begins at the next strict quarter-hour boundary.
-    latest = ((end-horizon)//scenario.PERIOD)*scenario.PERIOD-1
-    span = max(0, latest-start)
-    return {"window_seconds": end-start, "latest_possible_decision_utc": latest,
-            "maximum_possible_decision_span_seconds": span,
-            "required_decision_span_seconds": prob.MIN_SPAN,
-            "minimum_span_feasible": latest >= start+prob.MIN_SPAN,
-            "sample_sufficiency_guaranteed": False}
+    """Shared geometry; legacy report shape and values stay unchanged."""
+    return campaign.window_feasibility(req)
 
 
 def eligible(data, req):

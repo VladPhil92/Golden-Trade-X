@@ -6,6 +6,8 @@ from scripts import agent_integrated_campaign_registration as campaign
 from scripts import agent_integrated_decision_engine as decision
 from scripts import agent_integrated_signed_parity as parity
 from scripts import agent_report_publication as publication
+from tests.test_agent_causal_data_intelligence import SOURCE
+from tests.test_agent_semantic_memory import NOW
 
 
 def test_exclusive_complete_bytes_and_budget(tmp_path):
@@ -65,8 +67,16 @@ def test_cli_uses_validated_parent_and_preserves_input(module, builder, tmp_path
     for name in ("request", "campaign", "decision", "trust-policy", "receipts"):
         (tmp_path/(name+".json")).write_bytes(b"{}")
     if module is campaign:
+        raw = preserve.encoded({"schema": 1, "source": SOURCE,
+                                "declared_source_type": "SYNTHETIC",
+                                "training_cutoff_utc": NOW,
+                                "window_start_utc": NOW+2*campaign.DAY,
+                                "window_end_utc": NOW+10*campaign.DAY,
+                                "preservation_manifest_sha256": ["a"*64],
+                                "trust_policy_sha256": "b"*64})
+        (tmp_path/"campaign.json").write_bytes(raw)
         argv = ["gtx", "register", "--training-bundle", "bundle",
-                "--campaign", "campaign.json", "--expected-campaign-sha256", "a"*64]
+                "--campaign", "campaign.json", "--expected-campaign-sha256", preserve.digest(raw)]
     else:
         argv = ["gtx", "--bundle", "bundle", "--request", "request.json",
                 "--expected-request-sha256", "a"*64]
