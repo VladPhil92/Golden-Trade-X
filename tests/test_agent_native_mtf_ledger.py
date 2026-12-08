@@ -91,3 +91,52 @@ def test_catalog_remains_operator_only():
     allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
     assert [k for k, v in caps.items() if "scripts/agent_native_mtf_ledger.py" in v["modules"]] == ["capture"]
     assert "capture" not in allowed
+
+def test_retained_sweep_cutoff_distinct_from_claimed_receipt():
+    from scripts import agent_daily_session_calendar as cal
+
+    e = synthetic()
+    first, p, c, cutoff = input_artifact(e)
+    r = e["capture"]
+    later = cutoff+1
+    r["as_of_utc"] = later
+    r["clock_check_after"] = dict(r["clock_check_after"], host_utc=later,
+                                   corrected_tick_age_seconds=1)
+    profile_raw = e["profile_utf8"].encode("utf-8")
+    calendar_raw = e["calendar_utf8"].encode("utf-8")
+    for item in r["frames"]:
+        o = item["observation"]
+        o["as_of_utc"] = later
+        if o["timeframe"] == "D1":
+            item["boundary"] = cal.verify_daily_boundary(calendar_raw, profile_raw, p, o)
+        else:
+            item["boundary"] = tf.validate_closed_boundary(profile_raw, p, o)
+    second, _, _, _ = input_artifact(e)
+    only_later = ledger.consolidate([second], p, c, later)
+    variant = next(x for x in only_later["origins"] if x["timeframe"] == "M1")["variants"][0]
+    assert variant["earliest_claimed_receipt_utc"] == cutoff
+    assert variant["earliest_retained_sweep_cutoff_utc"] == later
+    assert variant["witnesses"][0]["capture_as_of_utc"] == later
+    assert not only_later["historical_artifact_availability_verified"]
+    with pytest.raises(ValueError, match="after ledger cutoff"):
+        ledger.consolidate([second], p, c, cutoff)
+    combined = ledger.consolidate([second, first], p, c, later)
+    variant = next(x for x in combined["origins"] if x["timeframe"] == "M1")["variants"][0]
+    assert variant["earliest_retained_sweep_cutoff_utc"] == cutoff
+    assert sorted(w["capture_as_of_utc"] for w in variant["witnesses"]) == [cutoff, later]
+    assert combined == ledger.consolidate([first, second], p, c, later)
+    assert not combined["training_authorized"]
+
+
+def test_conflicting_payload_never_gets_single_causal_availability():
+    e = synthetic()
+    first, p, c, cutoff = input_artifact(e)
+    e["capture"]["frames"][0]["bar"]["close"] = 100.5
+    second, _, _, _ = input_artifact(e)
+    report = ledger.consolidate([first, second], p, c, cutoff)
+    row = next(x for x in report["origins"] if x["timeframe"] == "M1")
+    assert row["status"] == "QUARANTINED_CONFLICT"
+    assert len(row["variants"]) == 2
+    assert "earliest_retained_sweep_cutoff_utc" not in row
+    assert all(v["earliest_retained_sweep_cutoff_utc"] == cutoff for v in row["variants"])
+    assert not report["historical_artifact_availability_verified"]

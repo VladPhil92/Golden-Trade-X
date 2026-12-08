@@ -56,6 +56,7 @@ def consolidate(artifacts, profile_sha256, calendar_sha256, as_of_utc):
             variant = origin["variants"].setdefault(payload, [])
             variant.append({"artifact_sha256": sha,
                             "received_at_utc": row["received_at_utc"],
+                            "capture_as_of_utc": screened["capture_as_of_utc"],
                             "fresh": row["fresh"]})
     result_rows = []
     for key, origin in sorted(origins.items()):
@@ -64,6 +65,8 @@ def consolidate(artifacts, profile_sha256, calendar_sha256, as_of_utc):
             ordered = sorted(witnesses, key=lambda w: (w["received_at_utc"], w["artifact_sha256"]))
             variants.append({"payload_sha256": payload,
                              "earliest_claimed_receipt_utc": ordered[0]["received_at_utc"],
+                             "earliest_retained_sweep_cutoff_utc": min(
+                                 w["capture_as_of_utc"] for w in ordered),
                              "witnesses": ordered})
         result_rows.append({"origin_sha256": key, "timeframe": origin["timeframe"],
                             "status": "QUARANTINED_CONFLICT" if len(variants) != 1 else "UNIQUE_PAYLOAD",
@@ -83,6 +86,7 @@ def consolidate(artifacts, profile_sha256, calendar_sha256, as_of_utc):
               "frame_counts": frame_counts, "artifacts": sorted(retained, key=lambda x: x["artifact_sha256"]),
               "origins": result_rows, "source_authentication_verified": False,
               "historical_receipt_verified": False, "market_completeness_verified": False,
+              "historical_artifact_availability_verified": False,
               "training_authorized": False, "acquisition_authorized": False,
               "new_order_authorized": False}
     report["report_sha256"] = tf.digest(tf.encoded(report))

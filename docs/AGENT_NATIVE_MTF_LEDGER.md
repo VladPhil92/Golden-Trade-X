@@ -15,3 +15,16 @@ artifact bytes; originals must remain available. No incremental checkpoint,
 continuous scheduler, source authentication or training/order authority.
 No missing candles or receipt times are manufactured. Actual producer
 roundtrip and measured DEMO campaign remain pending.
+
+## Distinguish receipt from retained sweep cutoff
+
+Every witness also retains its original capture cutoff, and each variant
+reports the earliest retained sweep cutoff separately from its earliest
+claimed receipt. This is a lower boundary for using that complete sweep in
+subsequent offline research, not evidence of actual file publication or
+historical availability. A later sweep cannot enter an earlier ledger even
+if its individual candle receipt predates the cutoff. No single availability
+is assigned to a conflicted origin; all variants remain quarantined.
+Historical artifact availability remains explicitly unverified, and causal
+training must later bind actual archive evidence and availability. Two new
+synthetic regressions cover delayed sweep and conflict semantics.
