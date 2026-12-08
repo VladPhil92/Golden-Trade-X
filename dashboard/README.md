@@ -7,3 +7,7 @@
 [Plan de desarrollo y auditoría de cinco interfaces](../docs/GTX_DASHBOARD_DEVELOPMENT_PLAN.md) · [Contratos preliminares de presentación](CONTRACTS.md).
 
 Preparación offline vinculada a GTX 15.7. No es una aplicación operativa, no instala dependencias ni autoriza DEMO o capital real. Las interfaces existentes se conservan hasta validar su migración.
+
+## UI-02 — sistema visual provisional
+
+[Laboratorio visual offline](design/preview.html) · [Tokens y protocolo de validación](design/README.md). UI-01 (#256) y UI-02 (#258) están integrados; la aprobación de identidad y benchmark de escritorio siguen pendientes. El prototipo no conecta con MT5 ni representa datos de cuenta.

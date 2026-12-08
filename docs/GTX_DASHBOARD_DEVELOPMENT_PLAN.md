@@ -1,6 +1,6 @@
 # GTX Command Center — Plan de desarrollo del dashboard
 
-Estado: propuesta de ingeniería UI-01, preparación offline, pendiente de revisión.
+Estado: preparación offline UI-01 y UI-02 integrada mediante #256 y #258; aceptación independiente y benchmarking pendientes. No se declara cerrada 15.7.
 Fase propietaria: GTX 15.7; empaquetado GTX 15.8; horizonte fijo GTX 15.10.
 Línea base auditada: [fb4eb67](https://github.com/VladPhil92/Golden-Trade-X/commit/fb4eb67ef6a3e2e967cf4627a4348ec0347b8aa6).
 Autoridad: propietario del proyecto. Este documento no modifica el [Plan Maestro](GTX_MASTER_ROADMAP.md), sus dependencias ni G1–G5.
@@ -77,4 +77,4 @@ Criterios UI-11: cambio de cuenta y reinicio, datos obsoletos, pérdida de red/M
 
 ## 7. Siguiente acción
 
-Revisar y aprobar UI-01; preparar UI-02 con tokens del manual de marca aprobado y comparación de toolkit offline, sin nueva dependencia ni acceso al bróker hasta decisión explícita. UI-03 solo después de aprobar UI-02. Ninguna nueva numeración GTX ni autorización de trading.
+Revisar la aceptación de UI-01 y completar UI-02: [laboratorio y tokens provisionales](../dashboard/design/README.md), aprobación del manual de marca y sus variantes, comparación de toolkit offline, revisión de iconos y activos originales; sin nueva dependencia ni acceso al bróker hasta decisión explícita. UI-03 solo después de aprobar UI-02. Ninguna nueva numeración GTX ni autorización de trading.
