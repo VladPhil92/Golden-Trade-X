@@ -12,7 +12,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
-if ($NativeCounters -and -not $DiagnosticOnly) { throw 'Native counters are available only for diagnostic validation at this stage.' }
+
 if (-not $DiagnosticOnly -and $DiagnosticSamples -ne 6) { throw 'DiagnosticSamples requires DiagnosticOnly.' }
 $backend = if ($NativeCounters) { 'win32-ex2-toolhelp' } else { 'wmi-v2' }
 if ($NativeCounters -and -not ('GtxBenchmark.NativeResourceReader' -as [type])) {
@@ -28,7 +28,14 @@ $identity = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId = $Proce
 if ($null -eq $identity -or [string]$identity.CommandLine -notmatch $pattern) {
     throw 'PID does not identify the requested benchmark candidate.'
 }
-$started = (Get-Process -Id $ProcessId).StartTime.ToUniversalTime()
+$initial = Get-Process -Id $ProcessId
+try {
+    $started = $initial.StartTime.ToUniversalTime()
+    if ($NativeCounters -and -not $DiagnosticOnly) {
+        $expectedTitle = if ($Candidate -eq 'tkinter') { 'GTX | Benchmark Tkinter | SYNTHETIC' } else { 'GTX | Benchmark QML | SYNTHETIC' }
+        if ($initial.MainWindowTitle -cne $expectedTitle) { throw 'Select the visible benchmark GUI process, not its launcher.' }
+    }
+} finally { $initial.Dispose() }
 $logical = [int](Get-CimInstance -ClassName Win32_ComputerSystem).NumberOfLogicalProcessors
 if ($logical -lt 1) { throw 'Unable to determine logical processor count.' }
 function Read-Candidate {
@@ -130,6 +137,15 @@ try {
             timings = $timings.ToArray(); acceptance_eligible = $false
         })
         Write-Host "Recorded $count diagnostic samples (not benchmark evidence): $destination"
+    } elseif ($NativeCounters) {
+        Write-NewJson -Path $destination -Value ([pscustomobject]@{
+            status = 'RESOURCE_RUN_COMPLETE'; protocol = 'bounded-jitter-v2'; backend = $backend
+            scope = 'gui-process-only'; candidate = $Candidate; mode = $Mode
+            sample_count = $samples.Count; logical_processors = $logical
+            samples = $samples.ToArray(); timings = $timings.ToArray()
+            acceptance_eligible = $false
+        })
+        Write-Host "Recorded 120 native resource samples (operator evidence, not acceptance): $destination"
     } else {
         Write-NewJson -Path $destination -Value ($samples.ToArray())
         Write-Host "Recorded 120 resource samples: $destination"

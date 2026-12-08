@@ -50,3 +50,15 @@ In the separate test checkout, with the benchmark already running, refresh enabl
 Confirm MEASURE. This is a 60-sample, nominal five-minute diagnostic (not a comparative benchmark); it extends beyond the previous failure at sample 56. A partial diagnostic is preserved on caught errors. If the native path succeeds, review its timing and memory evidence before enabling a common full benchmark protocol. No security policy bypass or new package. Native code compilation and runtime have not been verified on the target host.
 
 References: https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2 ; https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo ; https://learn.microsoft.com/en-us/windows/win32/toolhelp/taking-a-snapshot-and-viewing-processes .
+
+## Full native resource campaign (supersedes the diagnostic-only restriction above)
+
+Two operator 60-sample native refresh diagnostics completed on Windows (Tk and Qt); these were diagnostic-only and are not full evidence. The native backend now permits explicit full runs with -NativeCounters and without -DiagnosticOnly. No timing or resource bounds have been relaxed. The full output is a RESOURCE_RUN_COMPLETE envelope with candidate, mode, backend, processor count and actual timing and memory observations. It does not grant acceptance. The assembler accepts four consistent native envelopes and rejects mixed protocols, incomplete/diagnostic envelopes and slot mismatches. Keep the raw envelopes separately; the assembled schema stores only the standard resource arrays. No raw local logs are committed.
+
+For comparable GUI-process measurements use the same existing isolated Python 3.12 environment for both candidates if Tk is available there; launch with -NoNewWindow. Close the other candidate. Identify the actual visible GUI process using Get-Process and its exact window title rather than the virtual environment redirector PID. The collector requires that title for native full runs, checks process identity and rejects any detected child. Scope excludes the Python launcher and all unrelated processes; this is NOT total application-tree or GPU memory accounting. Report that limitation and account for launcher or other relevant overhead separately before full deployment acceptance. Keep display geometry, power plan and workload comparable and avoid concurrent capture interference.
+
+Example for a verified Tk GUI PID:
+
+    .\dashboard\benchmark\collect_windows_resources.ps1 -ProcessId $guiPid -Candidate tkinter -Mode idle -NativeCounters -OutputPath "$env:TEMP\gtx-tk-idle-native-full.json"
+
+Confirm MEASURE. Keep Refresh 1 Hz unchecked for idle and checked for refresh. Use distinct filenames for four sessions, both frameworks and modes. After each completed run, preserve the file. On failure preserve the partial diagnostic; do not fabricate samples or override policy. Actual full native runs and revised QML visual behavior remain unverified at this commit. No toolkit selection or operational authority.

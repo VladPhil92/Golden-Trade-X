@@ -111,3 +111,65 @@ def test_copied_observations_rejected_even_with_distinct_files(tmp_path, reforma
     paths[SLOTS[1]].write_text(original, encoding="utf-8")
     with pytest.raises(EvidenceError, match="Identical resource observations"):
         assemble(metadata, paths)
+
+
+def native_inputs(tmp_path):
+    metadata, paths = inputs(tmp_path)
+    for (candidate, mode), path in paths.items():
+        samples = json.loads(path.read_text(encoding="utf-8"))
+        record = {
+            "status": "RESOURCE_RUN_COMPLETE", "protocol": "bounded-jitter-v2",
+            "backend": "win32-ex2-toolhelp", "scope": "gui-process-only",
+            "candidate": candidate, "mode": mode, "sample_count": 120,
+            "logical_processors": 8, "acceptance_eligible": False,
+            "samples": samples,
+            "timings": [{"sample_index": i, "elapsed_s": i * 5, "target_s": i * 5,
+                         "jitter_s": 0, "interval_s": 5, "read_duration_s": .02,
+                         "child_check_s": .01, "memory_read_s": .001,
+                         "working_set_mb": 110, "private_commit_mb": 105}
+                        for i in range(1, 121)],
+        }
+        path.write_text(json.dumps(record), encoding="utf-8")
+    return metadata, paths
+
+
+def test_native_complete_assembly(tmp_path):
+    metadata, paths = native_inputs(tmp_path)
+    record, report = assemble(metadata, paths)
+    assert record["status"] == "OPERATOR_RECORDED"
+    assert report["ui02_accepted"] is False
+    assert report["framework_selected"] is None
+
+
+@pytest.mark.parametrize("key,value", [
+    ("status", "DIAGNOSTIC_ONLY"), ("status", "INCOMPLETE"),
+    ("candidate", "pyside6"), ("mode", "refresh"), ("sample_count", 60),
+    ("logical_processors", 4), ("scope", "unknown"), ("acceptance_eligible", True),
+])
+def test_native_mismatched_envelope_rejected(tmp_path, key, value):
+    metadata, paths = native_inputs(tmp_path)
+    path = paths["tkinter", "idle"]
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record[key] = value
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(EvidenceError):
+        assemble(metadata, paths)
+
+
+def test_native_and_legacy_cannot_mix(tmp_path):
+    metadata, paths = native_inputs(tmp_path)
+    path = paths["tkinter", "idle"]
+    record = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(record["samples"]), encoding="utf-8")
+    with pytest.raises(EvidenceError, match="Do not mix"):
+        assemble(metadata, paths)
+
+
+def test_native_inconsistent_timing_rejected(tmp_path):
+    metadata, paths = native_inputs(tmp_path)
+    path = paths["tkinter", "idle"]
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["timings"][0]["interval_s"] = 7
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(EvidenceError):
+        assemble(metadata, paths)
