@@ -1,0 +1,201 @@
+"""Explicit operator-only foreground step for a bounded native MTF campaign.
+
+No terminal initialization, scheduler service, automatic retry, order or
+training authority. A dedicated directory is a cooperative local lock scope.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import time
+
+from scripts import agent_timeframe_registry as tf
+from scripts import agent_daily_session_calendar as calendar
+from scripts import agent_native_mtf_campaign as campaign
+from scripts import agent_native_mtf_capture as capture
+from scripts import agent_native_mtf_evidence as evidence
+from scripts import agent_report_publication as publication
+
+MODEL = "GTX_NATIVE_MTF_RUNTIME_V1"
+MAX_RECORD_BYTES = 8192
+
+
+def read(path, limit):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("retained runtime file missing or invalid")
+    with path.open("rb") as stream:
+        raw = stream.read(limit+1)
+    if len(raw) > limit:
+        raise ValueError("runtime file byte budget exceeded")
+    return raw
+
+
+def put(path, obj):
+    publication.publish_bytes(publication.output_path(path, ()),
+                              tf.encoded(obj), MAX_RECORD_BYTES)
+
+
+def load(path):
+    return json.loads(read(path, MAX_RECORD_BYTES).decode("utf-8"),
+                      object_pairs_hook=tf.strict_object,
+                      parse_constant=calendar.reject_constant)
+
+
+def directory(path):
+    path = Path(path)
+    if path.is_symlink() or not path.is_dir():
+        raise ValueError("dedicated runtime directory required")
+    return path.resolve()
+
+
+def manifest(plan_sha):
+    return {"schema": 1, "model": MODEL, "plan_sha256": plan_sha}
+
+
+def initialize(path, plan_raw, plan_sha, profile_raw, calendar_raw, *, now):
+    """Create a new isolated directory before the first scheduled slot."""
+    p = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    now = tf.integer(now, 1, tf.MAX_TIMESTAMP-1)
+    if not p["declared_at_utc"] <= now < p["start_utc"]:
+        raise ValueError("initialize before first slot")
+    root = Path(path)
+    root.mkdir(mode=0o700, parents=False, exist_ok=False)
+    root = directory(root)
+    put(root/"manifest.json", manifest(plan_sha))
+
+
+@contextmanager
+def locked(root):
+    # Exclusive creation, no stale-lock removal after process crash.
+    path = root/".runtime.lock"
+    with path.open("x", encoding="ascii") as stream:
+        stream.write("GTX native campaign\n")
+    try:
+        yield
+    finally:
+        path.unlink()
+
+
+def paths(root, i):
+    base = f"slot-{i:03d}"
+    return root/(base+".attempt.json"), root/(base+".artifact.json"), root/(base+".receipt.json")
+
+
+def exists(path):
+    return path.exists() or path.is_symlink()
+
+
+def recover(root, plan, plan_sha, now):
+    """Recheck every retained receipt and its original artifact before new reads."""
+    if not evidence.exact_bytes(load(root/"manifest.json"), manifest(plan_sha)):
+        raise ValueError("runtime plan pin mismatch")
+    allowed = {"manifest.json", ".runtime.lock"}
+    entries, total, last = [], 0, plan["declared_at_utc"]
+    for i in range(1, plan["slot_count"]+1):
+        attempt, artifact, receipt = paths(root, i)
+        allowed.update(p.name for p in (attempt, artifact, receipt))
+        present = [exists(p) for p in (attempt, artifact, receipt)]
+        if not any(present):
+            continue
+        if not all(present):
+            raise ValueError("ambiguous interrupted slot; operator inspection required")
+        a, r = load(attempt), load(receipt)
+        tf.exact(a, ("schema", "plan_sha256", "slot", "attempted_at_utc"))
+        tf.exact(r, ("schema", "plan_sha256", "slot", "artifact_sha256", "artifact_bytes"))
+        for obj in (a, r):
+            if (type(obj["schema"]) is not int or obj["schema"] != 1
+                    or obj["plan_sha256"] != plan_sha
+                    or type(obj["slot"]) is not int or obj["slot"] != i):
+                raise ValueError("runtime checkpoint identity mismatch")
+        due = plan["start_utc"]+(i-1)*campaign.CADENCE
+        attempted = tf.integer(a["attempted_at_utc"], due, due+campaign.CADENCE-1)
+        raw = read(artifact, evidence.MAX_BYTES)
+        if tf.integer(r["artifact_bytes"], 1, evidence.MAX_BYTES) != len(raw):
+            raise ValueError("runtime checkpoint byte length mismatch")
+        total += len(raw)
+        if total > campaign.MAX_INPUT_BYTES:
+            raise ValueError("runtime input byte budget exceeded")
+        s = evidence.verify(raw, r["artifact_sha256"], plan["profile_sha256"], plan["calendar_sha256"])
+        if (not last <= attempted <= s["capture_started_at_utc"] <= s["capture_as_of_utc"] < due+campaign.CADENCE
+                or s["capture_as_of_utc"] > now or s["server_offset_seconds"] != plan["server_offset_seconds"]):
+            raise ValueError("runtime checkpoint chronology mismatch")
+        last = s["capture_as_of_utc"]
+        entries.append((i, raw, r["artifact_sha256"]))
+    if any(p.name not in allowed for p in root.iterdir()):
+        raise ValueError("unexpected runtime file; operator inspection required")
+    if now < last:
+        raise ValueError("runtime clock regression")
+    return entries, total
+
+
+def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
+         expected_server, expected_login, clock_reference,
+         clock=time.time, sleep=time.sleep):
+    """Process at most the currently open slot, never an elapsed one.
+
+    After a crash between intent, artifact and receipt, fail closed. No
+    self-generated replacement pin or automatic ambiguous-slot adoption.
+    """
+    plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    root = directory(path)
+    previous = None
+
+    def current():
+        nonlocal previous
+        now = tf.integer(int(clock()), 1, tf.MAX_TIMESTAMP-1)
+        if previous is not None and now < previous:
+            raise ValueError("runtime clock regression")
+        previous = now
+        return now
+
+    def result(status, entries, now):
+        report = campaign.reconcile(plan_raw, plan_sha, profile_raw, calendar_raw, entries, now)
+        return {"schema": 1, "model": MODEL, "status": status,
+                "reconciliation": report, "training_authorized": False,
+                "new_order_authorized": False}
+
+    with locked(root):
+        now = current()
+        entries, total = recover(root, plan, plan_sha, now)
+        now = current()
+        start = plan["start_utc"]
+        if now < start:
+            return result("WAITING", entries, now)
+        i = (now-start)//campaign.CADENCE+1
+        if i > plan["slot_count"]:
+            return result("CAMPAIGN_ELAPSED", entries, now)
+        if any(entry[0] == i for entry in entries):
+            return result("SLOT_ALREADY_RETAINED", entries, now)
+        if total+capture.MAX_ARTIFACT_BYTES > campaign.MAX_INPUT_BYTES:
+            raise ValueError("runtime remaining byte budget insufficient")
+        due = start+(i-1)*campaign.CADENCE
+        deadline = due+campaign.CADENCE
+
+        def slot_clock():
+            instant = current()
+            if not due <= instant < deadline:
+                raise ValueError("runtime slot window expired")
+            return instant
+
+        attempt, artifact, receipt = paths(root, i)
+        attempted = slot_clock()
+        put(attempt, {"schema": 1, "plan_sha256": plan_sha,
+                      "slot": i, "attempted_at_utc": attempted})
+        r = capture.capture_to_file(
+            artifact, mt5, profile_raw, plan["profile_sha256"], calendar_raw,
+            expected_server=expected_server, expected_login=expected_login,
+            server_offset_seconds=plan["server_offset_seconds"],
+            clock_reference=clock_reference, clock=slot_clock, sleep=sleep)
+        raw = read(artifact, evidence.MAX_BYTES)
+        if len(raw) != r["artifact_bytes"]:
+            raise ValueError("producer receipt byte length mismatch")
+        screen = evidence.verify(raw, r["artifact_sha256"], plan["profile_sha256"], plan["calendar_sha256"])
+        now = slot_clock()
+        if not attempted <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] <= now:
+            raise ValueError("runtime capture outside attempt chronology")
+        entries.append((i, raw, r["artifact_sha256"]))
+        output = result("SLOT_RETAINED", entries, now)
+        put(receipt, {"schema": 1, "plan_sha256": plan_sha, "slot": i,
+                      "artifact_sha256": r["artifact_sha256"], "artifact_bytes": len(raw)})
+        return output

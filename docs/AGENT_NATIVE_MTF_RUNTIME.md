@@ -1,0 +1,26 @@
+# GTX 14.1 — Foreground native multiframe runtime step
+
+An explicit operator initializes a new dedicated directory before the
+preregistered first slot. Each call to step processes at most one currently
+open 60-second slot using the existing DEMO-only capture and offline
+verification. It never backfills elapsed slots, resamples retained slots,
+or invokes a background service. A local exclusive lock prevents cooperating
+steps within the same directory. It does not lock other directories,
+processes, or the legacy M15 collector; operator coordination remains required.
+
+An exclusive attempt marker precedes broker reads. The exclusive artifact
+and its producer receipt are retained separately. On restart, all retained
+triplets are reverified against the plan, original bytes, receipt pin,
+clock and slot chronology. Any incomplete triplet, unexpected file,
+stale lock, tampered artifact or clock regression blocks new reads.
+An ambiguous interruption requires inspection, not automatic adoption,
+retry or lock removal. Missing elapsed slots are reported by the existing
+reconciler. A deadline guard checks each host-clock callback, but does not
+interrupt a hung native IPC call; process timeout isolation remains pending.
+
+The receipt is a locally retained producer claim, not independently
+authenticated evidence. No protection against an adversary rewriting
+all files, directory replacement, or power loss is claimed. No order,
+training, automatic resume, CLI, real terminal test, resource measurement
+or scheduler is provided. Next: operator-reviewed bounded foreground loop,
+terminal lifecycle/IPC deadline isolation and explicit recovery procedure.
