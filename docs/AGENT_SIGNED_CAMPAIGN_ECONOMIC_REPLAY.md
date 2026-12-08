@@ -118,3 +118,38 @@ The original default report shape and bytes remain unchanged. The optional
 inventory is subject to the existing output budget. Synthetic regressions
 exercise blocked original evidence, deterministic output and coexistence
 with the schedule screen without extra predictive reconstruction.
+
+
+## Separate signed V2 economic scale validation
+
+The opt-in test `tests/test_agent_signed_campaign_economic_scale.py`
+reuses the original signed predictive scale fixture (200 retained training
+origins, 4 or 100 observed evaluation origins, preserved commitments and
+late outcome archives). It assembles one synthetic observation/tick
+inventory under a single unchanged replay policy using original retained
+M15 reference closes. Alternating artificial quote paths are independent
+of the selected hypotheses. V2 contract receipts bind declared account,
+magic, policy, build and registration. Reconcile from original artifacts;
+no precomputed predictive PASS or mocked economic score is accepted.
+
+The 4-origin rehearsal must keep scores blocked. The 100-origin test
+requires the unchanged sample and coverage floors, full common-complete
+comparison and reference-close correspondence; a second invocation
+omits one quote group without changing the policy or observed denominator
+and must suppress aggregate scores at the existing sample floor.
+A failing or timed-out test is an engineering finding, not justification
+for relaxing any criteria. The regular suite only runs the inexpensive
+multiple-quote-group parser regression; the full test requires explicit
+opt-in.
+
+GitHub Actions: **Signed Campaign Economic Scale Validation** runs the
+4-origin rehearsal on changes to its test or workflow. After integration,
+manually choose mode 100 and the reviewed revision. It uses the same
+frozen dependency lock, read-only permissions and 300-minute budget as
+the predictive workflow, without changing or interrupting that workflow.
+Successful runs print two economic report digests and synthetic scope.
+This new workflow does not yet retain a separately verified resource
+artifact or run the declared durable capture-schedule test at 100 origins.
+It does not establish an official EA baseline, profitability, broker
+authentication, prospective DEMO evidence, G2 acceptance or authorization.
+No measured result is claimed by this implementation.
