@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 from statistics import mean, median
 
@@ -94,7 +95,7 @@ def evaluate(record):
     _number(env["ram_mb"], 1, 10000000, "ram_mb")
     _number(env["dpi_pct"], 50, 500, "dpi_pct")
     _number(env["timing_resolution_ms"], 0.001, 1000, "timing_resolution_ms")
-    if not env["python_version"].startswith("3.12."):
+    if re.fullmatch(r"3\.12\.(?:0|[1-9][0-9]*)", env["python_version"]) is None:
         raise EvidenceError("Record the exact Python 3.12 patch version")
     _keys(record["candidates"], CANDIDATES, "candidates")
     reports = {}
