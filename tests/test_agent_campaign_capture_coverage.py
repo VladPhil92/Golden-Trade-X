@@ -112,13 +112,20 @@ def test_overlap_and_late_signatures_rejected(witnesses):
 
 
 def test_linked_original_schedule_and_blocked_campaign(tmp_path, witnesses):
-    from scripts.agent_memory import Journal
     from tests.test_agent_integrated_campaign_reconciliation import evaluation
 
     args, keys = inputs(witnesses, [{"start_at_utc": START, "slots": 2}])
+    # Preserve an actual initialized, complete, same-source training session.
+    # Keep it well before the campaign to avoid overlapping synthetic bars.
     early = tmp_path/"training"
-    _, training_pin = preserve.create(Journal(tmp_path/"training.sqlite").path, early,
-                                      req(SOURCE), START-prob.EMBARGO+1)
+    training_db = tmp_path/"training.sqlite"
+    training_start = START-10*86400
+    session.initialize(training_db, CONFIG, now=training_start-10, start=training_start,
+                       slots=1, server="TEST", login=123, offset=0)
+    recorded = advance(training_db, training_start,
+                       lambda *a: ("OK", sample_capture(training_start)))
+    assert recorded["counts"]["recorded"] == 1
+    _, training_pin = preserve.create(training_db, early, req(SOURCE), START-prob.EMBARGO+1)
     obj = coverage.campaign.request(args[0], args[1])
     obj["preservation_manifest_sha256"] = [training_pin]
     raw = preserve.encoded(obj)
