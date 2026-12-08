@@ -71,3 +71,102 @@ def test_catalog_remains_operator_only():
     allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
     assert [k for k, v in caps.items() if "scripts/agent_native_mtf_campaign.py" in v["modules"]] == ["capture"]
     assert "capture" not in allowed
+
+def prior_checkpoint(raw, sha, pr, cr, entries, cutoff):
+    obj = campaign.checkpoint(raw, sha, pr, cr, entries, cutoff)
+    data = tf.encoded(obj)
+    return {"previous_raw": data, "previous_sha256": tf.digest(data)}
+
+
+def test_checkpoint_recovery_and_exclusive_publication(tmp_path):
+    import json
+
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    first = tmp_path/"checkpoint-1.json"
+    receipt = campaign.publish_checkpoint(first, raw, sha, pr, cr, [entry], start)
+    retained = first.read_bytes()
+    assert receipt["checkpoint_sha256"] == tf.digest(retained)
+    assert json.loads(retained)["sequence"] == 1
+    previous = {"previous_raw": retained, "previous_sha256": receipt["checkpoint_sha256"]}
+    second = tmp_path/"checkpoint-2.json"
+    next_receipt = campaign.publish_checkpoint(second, raw, sha, pr, cr, [entry],
+                                                start+180, **previous)
+    result = json.loads(second.read_bytes())
+    assert next_receipt["sequence"] == 2
+    assert result["previous_checkpoint_sha256"] == receipt["checkpoint_sha256"]
+    assert result["reconciliation"]["counts"]["MISSING_EVIDENCE"] == 2
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 1
+    assert not result["historical_availability_verified"] and not result["new_order_authorized"]
+    assert result == campaign.checkpoint(raw, sha, pr, cr, [entry], start+180, **previous)
+    with pytest.raises(FileExistsError):
+        campaign.publish_checkpoint(second, raw, sha, pr, cr, [entry], start+180, **previous)
+    assert first.read_bytes() == retained
+    assert next_receipt["checkpoint_sha256"] == tf.digest(second.read_bytes())
+
+
+def test_checkpoint_cannot_erase_previously_retained_artifact():
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    previous = prior_checkpoint(raw, sha, pr, cr, [entry], start)
+    with pytest.raises(ValueError, match="missing or replaced"):
+        campaign.checkpoint(raw, sha, pr, cr, [], start+60, **previous)
+
+
+def test_checkpoint_cannot_backfill_closed_missing_slot():
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    previous = prior_checkpoint(raw, sha, pr, cr, [], start+60)
+    with pytest.raises(ValueError, match="closed missing slot"):
+        campaign.checkpoint(raw, sha, pr, cr, [entry], start+120, **previous)
+
+
+def test_checkpoint_can_complete_previously_open_slot():
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    previous = prior_checkpoint(raw, sha, pr, cr, [], start)
+    result = campaign.checkpoint(raw, sha, pr, cr, [entry], start+60, **previous)
+    assert result["reconciliation"]["slots"][0]["status"] == "COMPLETE_ARTIFACT"
+    assert result["sequence"] == 2
+    assert not result["historical_availability_verified"]
+
+
+@pytest.mark.parametrize("change", ["pin", "report", "authority", "clock", "plan", "noncanonical"])
+def test_checkpoint_rejects_invalid_predecessor(change):
+    import json
+
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    previous = prior_checkpoint(raw, sha, pr, cr, [entry], start)
+    obj = json.loads(previous["previous_raw"])
+    cutoff = start+60
+    if change == "pin":
+        previous["previous_sha256"] = "f"*64
+    elif change == "clock":
+        cutoff = start
+    else:
+        if change == "report":
+            obj["reconciliation"]["counts"]["MISSING_EVIDENCE"] = 3
+        elif change == "authority":
+            obj["training_authorized"] = True
+        elif change == "plan":
+            obj["plan_sha256"] = "f"*64
+        previous["previous_raw"] = tf.encoded(obj)+(b" " if change == "noncanonical" else b"")
+        previous["previous_sha256"] = tf.digest(previous["previous_raw"])
+    with pytest.raises(ValueError):
+        campaign.checkpoint(raw, sha, pr, cr, [entry], cutoff, **previous)
+
+
+def test_checkpoint_failed_publication_leaves_original_unchanged(tmp_path, monkeypatch):
+    p, raw, sha, pr, cr, entry = setup()
+    start = p["start_utc"]
+    first = tmp_path/"first.json"
+    campaign.publish_checkpoint(first, raw, sha, pr, cr, [entry], start)
+    data = first.read_bytes()
+    previous = {"previous_raw": data, "previous_sha256": tf.digest(data)}
+    monkeypatch.setattr(campaign, "MAX_CHECKPOINT_BYTES", 1)
+    with pytest.raises(ValueError, match="checkpoint"):
+        campaign.publish_checkpoint(tmp_path/"second.json", raw, sha, pr, cr,
+                                    [entry], start+60, **previous)
+    assert first.read_bytes() == data
+    assert sorted(x.name for x in tmp_path.iterdir()) == ["first.json"]
