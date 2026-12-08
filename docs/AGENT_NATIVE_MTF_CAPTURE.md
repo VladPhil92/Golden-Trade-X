@@ -59,3 +59,11 @@ parent must exist before requesting native data. Five additional synthetic
 regression cases exercise malformed containers, M1 staleness at the final
 sweep cutoff and missing output parents. This is not a filesystem race
 guarantee or evidence of live MT5 performance.
+
+## Native identifier parity
+
+The producer now checks exact MT5 constants against the canonical registry
+before any rate read. The independent verifier uses the same immutable
+contract, never trusts the artifact or terminal-provided identifiers.
+Fake-terminal tests exercise real enum values and producer-to-verifier-to-
+ledger roundtrips for complete and partial artifacts.

@@ -35,6 +35,10 @@ FRAMES = MappingProxyType({
     "H4": Frame(14400, "FIXED_INTRADAY"),
     "D1": Frame(86400, "EXPLICIT_BROKER_SESSION"),
 })
+NATIVE_FRAME_IDS = MappingProxyType({
+    "M1": 1, "M5": 5, "M15": 15, "M30": 30,
+    "H1": 16385, "H4": 16388, "D1": 16408,
+})
 PROFILES = MappingProxyType({
     "LEGACY_THREE_FRAME": ("M15", "H1", "H4"),
     "SEVEN_FRAME_RESEARCH": tuple(FRAMES),

@@ -20,8 +20,8 @@ class FakeMT5:
         self.missing = None
         self.bad = None
         self.switch = False
-        for i, name in enumerate(tf.FRAMES, 1):
-            setattr(self, "TIMEFRAME_"+name, i)
+        for name, native in tf.NATIVE_FRAME_IDS.items():
+            setattr(self, "TIMEFRAME_"+name, native)
 
     def account_info(self):
         return self.account
@@ -36,7 +36,7 @@ class FakeMT5:
         self.calls.append((symbol, native, position, count))
         if self.switch:
             self.account.login = 124
-        name = tuple(tf.FRAMES)[native-1]
+        name = next(name for name, value in tf.NATIVE_FRAME_IDS.items() if value == native)
         if name == self.missing:
             return None
         seconds = tf.FRAMES[name].nominal_seconds
@@ -71,7 +71,7 @@ def test_seven_native_frames_exact_closed_position_and_no_authority():
     report = run(mt5, pr, sha, raw)
     assert report["status"] == "SEVEN_FRAME_PILOT_COMPLETE"
     assert [row["observation"]["timeframe"] for row in report["frames"]] == list(tf.FRAMES)
-    assert mt5.calls == [("GOLD", i, 1, 1) for i in range(1, 8)]
+    assert mt5.calls == [("GOLD", i, 1, 1) for i in tf.NATIVE_FRAME_IDS.values()]
     daily = report["frames"][-1]
     assert daily["observation"]["end_utc"]-daily["observation"]["start_utc"] == 23*3600
     assert daily["boundary"]["calendar_membership_verified"]
@@ -235,3 +235,29 @@ def test_missing_output_parent_rejected_before_native_queries(tmp_path):
         publish(tmp_path, mt5, pr, sha, raw, name="missing/capture.json")
     assert not mt5.calls
     assert not list(tmp_path.iterdir())
+
+
+def test_swapped_native_constants_rejected_before_queries():
+    mt5, pr, sha, raw = setup()
+    mt5.TIMEFRAME_M1, mt5.TIMEFRAME_M5 = mt5.TIMEFRAME_M5, mt5.TIMEFRAME_M1
+    with pytest.raises(ValueError, match="native timeframe identifier mismatch"):
+        run(mt5, pr, sha, raw)
+    assert not mt5.calls
+
+
+@pytest.mark.parametrize("missing", [None, "M1"])
+def test_producer_verifier_ledger_roundtrip(tmp_path, missing):
+    from scripts import agent_native_mtf_evidence as evidence
+    from scripts import agent_native_mtf_ledger as ledger
+
+    mt5, pr, sha, raw = setup()
+    mt5.missing = missing
+    receipt = publish(tmp_path, mt5, pr, sha, raw)
+    artifact = (tmp_path/"capture.json").read_bytes()
+    pin = receipt["artifact_sha256"]
+    screen = evidence.verify(artifact, pin, sha, tf.digest(raw))
+    assert screen["verified_frame_count"] == (6 if missing else 7)
+    report = ledger.consolidate([(artifact, pin), (artifact, pin)], sha, tf.digest(raw), mt5.now)
+    assert report["unique_origins"] == screen["verified_frame_count"]
+    assert report["duplicate_artifact_count"] == 1
+    assert not report["training_authorized"]

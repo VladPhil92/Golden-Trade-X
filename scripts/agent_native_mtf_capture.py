@@ -74,8 +74,8 @@ def capture(mt5, profile_raw, profile_sha256, calendar_raw, *,
     native = {}
     for name in tf.FRAMES:
         native[name] = native_integer(getattr(mt5, "TIMEFRAME_"+name, None), 1, 2**31-1)
-    if len(set(native.values())) != len(native):
-        raise ValueError("ambiguous native timeframe constants")
+    if native != dict(tf.NATIVE_FRAME_IDS):
+        raise ValueError("native timeframe identifier mismatch")
     legacy.verify_terminal(mt5, expected_server, expected_login)
     previous = None
 
