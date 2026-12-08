@@ -81,3 +81,27 @@ additional outcome evidence and other budgets can still block a run.
 Four parameterized regression cases exercise exact capacity, overflow,
 52 days and exhausted training capacity. The full original-evidence
 linked test also checks the returned diagnostic.
+
+
+## Preflight for new declared schedule proposals
+
+Before signing a new schedule, run:
+```text
+python -m scripts.agent_campaign_capture_coverage --preflight --campaign campaign.json --expected-campaign-sha256 PIN --schedule schedule.json --expected-schedule-sha256 PIN --output preflight.json
+```
+
+This mode requires only exact pinned proposal bytes. It does not open
+retained bundles, verify receipts or authorize capture. In addition to
+the existing manifest capacity bound, it computes an optimistic maximum
+of nonoverlapping four-M15 horizons by chronological interval selection.
+The grace window stays within the same M15 interval; any future change
+that violates that premise is rejected. Horizons extending beyond the
+evaluation cutoff do not count. Maximum possible decision span uses
+earliest and latest eligible slot times including grace. Count and span
+are necessary independent bounds, not joint feasibility, class balance,
+actual observed availability, resolved labels or cost/byte sufficiency.
+For example 96 consecutive scheduled captures allow at most 24 independent
+four-bar horizons; 100 raw captures are not 100 nonoverlapping decisions.
+Legacy coverage and linked report bytes remain unchanged. Four new
+regressions cover insufficient count/span, nominal feasible geometry,
+cutoff exclusion and exclusive offline preflight CLI publication.
