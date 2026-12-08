@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/signed-campaign-scale.yml'
       - 'tests/test_agent_integrated_campaign_scale.py'
+      - 'scripts/agent_campaign_scale_profile.py'
+      - 'tests/test_agent_campaign_scale_profile.py'
       - 'tests/test_agent_integrated_campaign_registration.py'
       - 'tests/test_agent_integrated_decision_engine.py'
       - 'scripts/agent_integrated_campaign_*.py'
@@ -59,6 +61,6 @@ jobs:
       - name: Validate explicit synthetic mode
         run: |
           python -c 'import os; assert os.environ["GTX_SIGNED_CAMPAIGN_SCALE"] in ("4", "100")'
-      - name: Run original-evidence scale test and retain real timing in job log
+      - name: Run original-evidence scale test with Linux resource observation
         run: |
-          python -m pytest tests/test_agent_integrated_campaign_scale.py -v -s --tb=short
+          python -m scripts.agent_campaign_scale_profile
