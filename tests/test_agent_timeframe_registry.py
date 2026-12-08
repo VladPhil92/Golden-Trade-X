@@ -148,3 +148,18 @@ def test_wrong_source_unknown_frame_and_legacy_profile_isolation():
     o["timeframe"] = "M2"
     with pytest.raises(ValueError, match="unsupported timeframe"):
         check(p, o)
+
+
+def test_timeframe_contract_catalogued_without_runtime_permission():
+    from pathlib import Path
+    from scripts import agent_capability_contracts as contracts
+
+    root = Path(tf.__file__).resolve().parents[1]
+    config = root / "config" / "intelligence"
+    caps = contracts.registry((config / "capabilities.json").read_bytes())
+    allowed = contracts.permissions((config / "permissions.json").read_bytes(), caps)
+    owners = [key for key, value in caps.items()
+              if "scripts/agent_timeframe_registry.py" in value["modules"]]
+    assert owners == ["capture"]
+    assert caps["capture"]["mode"] == "operator_only"
+    assert "capture" not in allowed
