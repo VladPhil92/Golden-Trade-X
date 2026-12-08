@@ -112,3 +112,22 @@ repeat report. The four extra cases and their separate elapsed time appear
 only in a successfully completed opt-in run. The five-hour workflow budget
 is unchanged; a timeout is not acceptance. A 100-origin positive run and
 independent review are still required.
+
+
+## Retained reconciliation summary
+
+New profiled runs use pytest xunit1 JUnit output to retain a single
+`gtx_scale_reconciliation_v1` JSON property on the original-evidence scale
+test case. It is written only after the positive, exact-byte repeat,
+missing-commitment, receipt-tampering and four adversarial assertions
+complete. It records both report digests, the observed/signed/resolved
+counts, the missing-commitment denominator and null-score assertion,
+the synthetic status and explicit false authority/acceptance fields.
+The existing profiler binds the exact JUnit bytes to the retained
+resource record; the two-file ZIP inventory, size bounds and triggers
+do not change. Older artifacts lack this property and are not retroactively
+upgraded. A subsequent verifier enhancement can explicitly screen these
+fields; their presence alone is not proof of CI authenticity, independent
+acceptance, real market observations or economic performance.
+The inexpensive regression exercises actual pytest XML serialization and
+retention, not a 100-origin campaign.
