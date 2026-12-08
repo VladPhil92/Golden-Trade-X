@@ -24,3 +24,28 @@ Twelve lightweight regression cases include wrong SHA/scale, repinned
 bad XML, failed resource observations, archive inventory and byte limits.
 No production logic, thresholds, permissions or workflow edits. Separate
 from pending #239–241. Full 100-origin execution remains operator action.
+
+
+## Retained reconciliation summary (producer PR #245)
+
+The optional JUnit property `gtx_scale_reconciliation_v1` is checked when
+present, even without a strict flag. For new-format artifacts use
+`--require-reconciliation` to reject absent summaries. Older artifacts
+remain readable in the default structural mode, which does not claim
+reconciliation verification. The property must occur exactly once in
+the original-evidence scale test case, have bounded strict JSON, and
+match the expected mode: observed, signed and resolved counts equal the
+declared scale; one missing commitment preserves the denominator and
+suppresses conditional scores; four adversarial cases and receipt
+tampering rejection are recorded; repeat report digests agree; and no
+authority or acceptance is claimed. The four-origin status must remain
+review-required, whereas the 100-origin synthetic status is predictive
+screen scored. Unknown fields, duplicate keys, invalid digests and
+contradictory claims are rejected even if the enclosing ZIP is repinned.
+
+These checks validate internal consistency, not CI origin or actual
+reconstruction of the reported digest. They do not substitute for the
+full independently reviewed 100-origin run or economic evidence.
+The verifier works independently on older artifacts; strict mode for
+real new-format artifacts requires integration of the producer #245.
+New regressions use synthetic ZIPs, not a claimed scale execution.

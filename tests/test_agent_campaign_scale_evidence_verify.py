@@ -90,3 +90,90 @@ def test_digest_inventory_and_size_rejection(monkeypatch):
     monkeypatch.setitem(v.LIMITS, "pytest.xml", 1)
     with pytest.raises(ValueError, match="ZIP entry"):
         screen(packed(obj))
+
+
+def summary(scale):
+    return {"schema": 1, "model": "GTX_SYNTHETIC_SCALE_RECONCILIATION_V1",
+            "synthetic_origins": scale, "report_sha256": "b"*64,
+            "repeat_report_sha256": "b"*64, "repeated_exact_bytes": True,
+            "status": ("OBSERVED_CAMPAIGN_PREDICTIVE_SCREEN_SCORED" if scale == 100
+                       else "CAMPAIGN_REVIEW_REQUIRED"),
+            "observed_eligible_origins": scale, "signed_commitments": scale,
+            "resolved_outcomes": scale, "missing_case_observed_origins": scale,
+            "missing_case_signed_commitments": scale-1,
+            "missing_case_conditional_is_null": True, "tampered_receipt_rejected": True,
+            "adversarial_cases_passed": 4, "synthetic_only": True,
+            "acceptance_certified": False, "new_order_authorized": False}
+
+
+def summary_xml(obj, *, wrong_case=False, duplicate=False):
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(XML)
+    cases = root.findall(".//testcase")
+    props = ET.SubElement(cases[0 if wrong_case else 1], "properties")
+    value = obj if isinstance(obj, str) else json.dumps(obj)
+    ET.SubElement(props, "property", name=v.RECONCILIATION_PROPERTY, value=value)
+    if duplicate:
+        ET.SubElement(props, "property", name=v.RECONCILIATION_PROPERTY, value=value)
+    return ET.tostring(root, encoding="utf-8")
+
+
+def strict_screen(xml, scale):
+    raw = packed(record(scale, xml), xml)
+    return v.screen(raw, v.digest(raw), CHECKOUT, "123", "1", scale,
+                    require_reconciliation=True)
+
+
+@pytest.mark.parametrize("scale", [4, 100])
+def test_reconciliation_claims_are_retained_without_authentication(scale):
+    xml = summary_xml(summary(scale))
+    result = strict_screen(xml, scale)
+    assert result["retained_reconciliation_summary"] == summary(scale)
+    assert not result["acceptance_certified"] and not result["ci_origin_authenticated"]
+    assert not result["new_order_authorized"]
+    assert screen(packed(record(scale, xml), xml), scale) == result
+
+
+def test_legacy_summary_is_optional_but_strict_mode_rejects_absence():
+    assert "retained_reconciliation_summary" not in screen(packed(record(4, XML)))
+    with pytest.raises(ValueError, match="summary required"):
+        strict_screen(XML, 4)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("synthetic_origins", 100), ("signed_commitments", True),
+    ("resolved_outcomes", 3), ("missing_case_observed_origins", 3),
+    ("missing_case_signed_commitments", 4), ("adversarial_cases_passed", 3),
+    ("missing_case_conditional_is_null", False), ("repeated_exact_bytes", False),
+    ("tampered_receipt_rejected", False), ("acceptance_certified", True),
+    ("new_order_authorized", True), ("status", "OBSERVED_CAMPAIGN_PREDICTIVE_SCREEN_SCORED"),
+    ("report_sha256", "0"*64), ("repeat_report_sha256", "c"*64),
+])
+def test_repinned_inconsistent_reconciliation_rejected_even_without_strict_flag(field, value):
+    obj = dict(summary(4), **{field: value})
+    xml = summary_xml(obj)
+    raw = packed(record(4, xml), xml)
+    with pytest.raises(ValueError, match="reconciliation"):
+        screen(raw)
+
+
+@pytest.mark.parametrize("options", [{"wrong_case": True}, {"duplicate": True}])
+def test_reconciliation_property_placement_and_uniqueness(options):
+    with pytest.raises(ValueError, match="property inventory or placement"):
+        strict_screen(summary_xml(summary(4), **options), 4)
+
+
+def test_reconciliation_json_duplicate_keys_and_unknown_fields():
+    duplicate = json.dumps(summary(4))[:-1] + ', "schema": 1}'
+    with pytest.raises(ValueError, match="duplicate JSON key"):
+        strict_screen(summary_xml(duplicate), 4)
+    with pytest.raises(ValueError, match="reconciliation"):
+        strict_screen(summary_xml(dict(summary(4), extra=True)), 4)
+
+
+def test_reconciliation_rejects_oversized_property(monkeypatch):
+    xml = summary_xml(summary(4))
+    monkeypatch.setattr(v, "MAX_RECONCILIATION_BYTES", 10)
+    with pytest.raises(ValueError, match="summary size"):
+        strict_screen(xml, 4)
