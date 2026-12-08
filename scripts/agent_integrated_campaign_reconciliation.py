@@ -359,6 +359,17 @@ def publish_report(output, result):
             temporary.unlink(missing_ok=True)
 
 
+def output_path(path, inputs):
+    """Resolve parents but never follow an existing final-component symlink."""
+    path = Path(path)
+    out = path.parent.resolve() / path.name
+    if out.exists() or out.is_symlink():
+        raise FileExistsError("output already exists")
+    if any(p.resolve() == out or p.resolve() in out.parents for p in inputs):
+        raise ValueError("output must be outside retained inputs")
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("bundle-root", "commitment-root", "campaign", "registration", "trust-policy",
@@ -368,11 +379,9 @@ def main():
     parser.add_argument("--expected-evaluation-sha256", required=True)
     args = parser.parse_args()
     try:
-        out = args.output.resolve()
-        if any(p.resolve() == out or p.resolve() in out.parents for p in
-               (args.bundle_root, args.commitment_root, args.campaign, args.registration,
-                args.trust_policy, args.registration_receipts, args.evaluation, args.index)):
-            raise ValueError("output must be outside retained inputs")
+        out = output_path(args.output, (args.bundle_root, args.commitment_root, args.campaign,
+                                         args.registration, args.trust_policy,
+                                         args.registration_receipts, args.evaluation, args.index))
         result = report(DirectoryCatalog(args.bundle_root), args.commitment_root,
                         preserve.read(args.campaign, causal.MAX_REQUEST), args.expected_campaign_sha256,
                         preserve.read(args.registration, campaign.MAX_OUTPUT),

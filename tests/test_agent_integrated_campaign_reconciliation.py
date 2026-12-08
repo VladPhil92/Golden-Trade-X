@@ -197,3 +197,33 @@ def test_report_publication_link_failure_never_falls_back_to_write(tmp_path, mon
     assert list(tmp_path.iterdir()) == []
     reconcile.publish_report(target, result)
     assert target.read_bytes() == preserve.encoded(result)
+
+def test_output_path_rejects_existing_and_dangling_symlink(tmp_path):
+    target = tmp_path/"target.json"
+    link = tmp_path/"report.json"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable")
+    with pytest.raises(FileExistsError, match="output already exists"):
+        reconcile.output_path(link, ())
+    assert link.is_symlink() and not target.exists()
+    target.write_text("original", encoding="utf-8")
+    with pytest.raises(FileExistsError, match="output already exists"):
+        reconcile.output_path(link, ())
+    assert target.read_text(encoding="utf-8") == "original"
+
+
+def test_output_path_rejects_retained_inputs_and_resolves_parent(tmp_path):
+    retained = tmp_path/"retained"
+    retained.mkdir()
+    with pytest.raises(ValueError, match="outside retained inputs"):
+        reconcile.output_path(retained/"new.json", (retained,))
+    assert reconcile.output_path(tmp_path/"new.json", (retained,)) == tmp_path.resolve()/"new.json"
+    alias = tmp_path/"alias"
+    try:
+        alias.symlink_to(retained, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("symlink creation unavailable")
+    with pytest.raises(ValueError, match="outside retained inputs"):
+        reconcile.output_path(alias/"new.json", (retained,))
