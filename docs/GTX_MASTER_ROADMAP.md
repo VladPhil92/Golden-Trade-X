@@ -233,6 +233,10 @@ Umbrales **propuestos**, pendientes de preregistro y revisión independiente, si
 
 ## 14. Automatización de ingeniería y gobierno
 
+### Propuesta transversal de consolidación, integración y validación (CIV)
+
+El [Plan CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md) organiza los trabajos pendientes de consolidación, interoperabilidad, evidencia, estabilización y aceptación dentro de las fases 14.1–15.10. Su adopción requiere aprobación expresa del propietario; no añade fases, modifica gates ni autoriza operaciones. Hasta su aprobación se mantienen las reglas vigentes de este Plan Maestro.
+
 El desarrollador automatizado puede consultar main, PR, checks y roadmap, corregir defectos, implementar la siguiente tarea elegible, escribir pruebas y documentación y abrir PR acotados. En cada ejecución:
 1. Leer el roadmap aprobado en main y comprobar estado, dependencias, PR existentes y gates del SHA exacto.
 2. Priorizar un bloqueo crítico o una tarea elegible de la ruta crítica. No duplicar ramas/PR ni iniciar nuevas fases dependientes sobre cambios sin integrar salvo dependencia expresamente aprobada.
