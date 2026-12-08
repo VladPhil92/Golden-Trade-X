@@ -150,7 +150,8 @@ def main():
         evidence_dir = os.environ.get("GTX_SCALE_EVIDENCE_DIR")
         junit_path = root/"pytest.xml"
         if evidence_dir:
-            command += ["--junitxml", str(junit_path)]
+            # xunit1 supports per-test record_property without xunit2 warnings.
+            command += ["-o", "junit_family=xunit1", "--junitxml", str(junit_path)]
         result = profile(command, root, env)
         result.update(schema=1, model="GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1",
                       synthetic_origins=int(scale), synthetic_only=True,
