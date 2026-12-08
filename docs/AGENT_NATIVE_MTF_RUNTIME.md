@@ -53,3 +53,16 @@ Locks are per step, not an exclusive whole-campaign process lease.
 No daemon, automatic initialization, CLI or hard IPC timeout. A native
 call that never returns can still block this foreground loop; subprocess
 isolation and actual Windows/XM validation remain mandatory before use.
+
+
+## Persistence-failure regression coverage
+
+Additional synthetic tests inject failures in clock-checkpoint fsync and
+atomic replacement before the next slot's broker reads. They require the
+previous checkpoint and retained triplet to remain byte-identical, no new
+attempt/artifact/receipt, no temporary file or held cooperative lock, and
+an explicit successful retry only after the injected error is removed.
+A separate test rejects clock rollback into an already reported missing
+slot while the campaign is still active. These tests do not establish
+power-loss durability or authorize automatic retry; actual CI results
+and independent review remain required.
