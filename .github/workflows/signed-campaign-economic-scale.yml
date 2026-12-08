@@ -1,0 +1,54 @@
+name: Signed Campaign Economic Scale Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/signed-campaign-economic-scale.yml'
+      - 'tests/test_agent_signed_campaign_economic_scale.py'
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: Synthetic economic replay origins (no broker or market evidence)
+        required: true
+        default: '4'
+        type: choice
+        options:
+          - '4'
+          - '100'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  signed-economic-scale:
+    name: Signed V2 economic original-evidence regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GTX_SIGNED_ECONOMIC_SCALE: ${{ github.event_name == 'pull_request' && '4' || inputs.scale }}
+      PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: config/campaign_requirements.lock
+      - name: Install frozen supported environment
+        run: |
+          python -m pip install -r config/campaign_requirements.lock
+          python -m pip check
+      - name: Validate explicit synthetic economic mode
+        run: |
+          python -c 'import os; assert os.environ["GTX_SIGNED_ECONOMIC_SCALE"] in ("4", "100")'
+      - name: Run signed economic original-evidence regression
+        run: |
+          python -m pytest tests/test_agent_signed_campaign_economic_scale.py -v -s --tb=short
