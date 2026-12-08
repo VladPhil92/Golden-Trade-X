@@ -7,7 +7,11 @@ to a terminal, write files or run a scheduler. Strict bounded JSON,
 exact field inventories, nested digests, source/profile identity and
 clock chronology are checked. Each retained bar's raw offset, price and
 volume geometry, receipt and final cutoff, declared daily membership
-and freshness are checked; contradictory missing/stale/complete reports
+and freshness are checked. Native timeframe identifiers must match the
+independent [MT5 enumeration](https://www.mql5.com/en/book/applications/timeseries/timeseries_symbol_period)
+(M1=1, M5=5, M15=15, M30=30, H1=16385, H4=16388, D1=16408);
+swapped or unknown identifiers are rejected even when repinned.
+Contradictory missing/stale/complete reports
 and new authority claims are rejected even if repinned.
 
 The result contains stable origin and separate payload digests. Origin

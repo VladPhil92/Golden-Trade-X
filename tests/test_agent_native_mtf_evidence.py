@@ -115,6 +115,24 @@ def test_repinned_inconsistent_artifact_rejected(change):
         ev.verify(*pack(e))
 
 
+@pytest.mark.parametrize("first,second", [(0, 1), (4, 5), (5, 6)])
+def test_repinned_distinct_native_identifiers_swapped_rejected(first, second):
+    e = synthetic()
+    rows = e["capture"]["frames"]
+    rows[first]["native_timeframe"], rows[second]["native_timeframe"] = (
+        rows[second]["native_timeframe"], rows[first]["native_timeframe"])
+    with pytest.raises(ValueError, match="native timeframe identifier mismatch"):
+        ev.verify(*pack(e))
+
+
+@pytest.mark.parametrize("index", range(7))
+def test_repinned_unknown_unique_native_identifier_rejected(index):
+    e = synthetic()
+    e["capture"]["frames"][index]["native_timeframe"] = 999
+    with pytest.raises(ValueError, match="native timeframe identifier mismatch"):
+        ev.verify(*pack(e))
+
+
 def test_independent_pins_and_byte_budget(monkeypatch):
     raw, sha, p, c = pack(synthetic())
     for args in ((raw+b" ", sha, p, c), (raw, sha, "c"*64, c),
