@@ -37,8 +37,8 @@ unchanged denominator and null scores after omission of one commitment,
 and rejection of altered receipt bytes. Four-origin mode instead
 requires blocked sample sufficiency with complete accounting.
 Actual wall-clock durations, total fixture file bytes and report digest
-are printed only after execution. Memory peak and temporary disk peak
-are not measured by this test; measure separately for capacity acceptance.
+are printed only after execution. The direct pytest invocation does not measure memory or transient disk usage;
+use the profiled workflow below for resource observations.
 Runtime can be substantial. Existing causal, byte and work bounds remain
 unchanged; any budget rejection is a finding, not a reason to lower
 criteria. No actual market prices, independent timestamp evidence,
@@ -64,3 +64,30 @@ review evidence. The workflow addition itself is not a measured result.
 ## Recorded synthetic rehearsal
 
 At PR #228 head `d69b557c`, [the four-origin job](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47964528639/job/147134994185) actually completed: 2 passed in 198.55 s, fixture generation 77.40 s, first reconciliation 42.86 s, repeat 42.90 s, missing commitment 35.15 s, final fixture file total 18,887,260 bytes. Report SHA-256: `b2796377729caad6d67636b217533e54b4faca8faadfd8549a98f5f4ceb215ff`. The ordinary suite intentionally skipped the expensive case; it was executed separately in mode 4. Mode 100, peak memory and peak temporary disk remain unmeasured at this cut. Do not extrapolate a runtime estimate or claim economic validation.
+
+## Resource observation (A3)
+
+The existing scale workflow now invokes the standard-library Linux profiler.
+It preserves the original pytest exit code and test selection and reports one
+GTX_SCALE_RESOURCE_PROFILE JSON line tied to the checked-out SHA/run/attempt.
+The four-origin PR rehearsal and the manually selected 100-origin run retain
+their existing trigger semantics and five-hour limit. For a local Linux
+rehearsal, set GTX_SIGNED_CAMPAIGN_SCALE and run
+`python -m scripts.agent_campaign_scale_profile` from the repository root.
+
+Measurements: elapsed test wall time, Linux child maximum RSS (KiB, not the
+sum of concurrent descendants), sampled logical scratch bytes, sampled
+allocated regular-file blocks (deduplicated hard links), sampled file paths,
+sampling count and errors. A dedicated scratch directory contains both
+pytest base temp and standard temporary files. Repository writes, filesystem
+metadata, page cache and unrelated processes are not counted. The samples are
+nominally one second apart plus scan time; short-lived peaks may be missed.
+File-deletion races are counted, other sampling I/O errors fail the wrapper
+after the child completes. Scratch is removed after the run. Abrupt runner
+termination may prevent the final record. No exact disk high-water or
+aggregate process-tree memory claim is made.
+
+Capacity acceptance still requires a completed 100-origin run and review of
+its measured resource record, reproducible report digest, failure cases and
+current budgets. Do not raise limits automatically. The four-origin result
+is not full acceptance. No actual market or trading activity.
