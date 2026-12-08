@@ -215,3 +215,58 @@ def test_schedule_manifest_capacity_is_a_lower_bound(training, sessions, feasibl
     assert result["available_session_manifest_slots"] == 32-training
     assert result["manifest_capacity_feasible"] is feasible
     assert not result["byte_event_or_sample_sufficiency_guaranteed"]
+
+
+def test_preflight_counts_nonoverlapping_horizons_not_raw_captures(witnesses):
+    # 96 captures cover at most 24 nonoverlapping four-bar horizons.
+    args, _ = inputs(witnesses, [{"start_at_utc": START, "slots": 96}])
+    result = coverage.preflight_schedule(*args[:4])
+    assert result["planned_slots"] == 96
+    assert result["maximum_nonoverlapping_scheduled_origins"] == 24
+    assert "DECLARED_SCHEDULE_CANNOT_MEET_MINIMUM_ORIGINS" in result["review_flags"]
+    assert "DECLARED_SCHEDULE_CANNOT_MEET_MINIMUM_DECISION_SPAN" in result["review_flags"]
+    assert not result["sample_sufficiency_guaranteed"]
+    assert not result["schedule_signature_verified"] and not result["new_order_authorized"]
+
+
+def test_preflight_feasible_count_span_and_capacity_are_only_bounds(witnesses):
+    args, _ = inputs(witnesses, [{"start_at_utc": START+i*86400, "slots": 96}
+                                 for i in range(8)])
+    result = coverage.preflight_schedule(*args[:4])
+    assert result["status"] == "DECLARED_SCHEDULE_GEOMETRY_FEASIBLE"
+    assert result["maximum_nonoverlapping_scheduled_origins"] >= prob.MIN_TEST
+    assert result["maximum_possible_decision_span_seconds"] >= prob.MIN_SPAN
+    assert not result["sample_sufficiency_guaranteed"]
+    assert not result["campaign_start_authorized"]
+    assert result == coverage.preflight_schedule(*args[:4])
+
+
+def test_preflight_excludes_slots_with_horizon_beyond_cutoff(witnesses):
+    args, _ = inputs(witnesses, [{"start_at_utc": START+8*86400-900, "slots": 1}])
+    result = coverage.preflight_schedule(*args[:4])
+    assert result["planned_slots"] == 1
+    assert result["slots_without_full_horizon_inside_window"] == 1
+    assert result["maximum_nonoverlapping_scheduled_origins"] == 0
+    assert result["maximum_possible_decision_span_seconds"] == 0
+    with pytest.raises(ValueError, match="digest"):
+        coverage.preflight_schedule(*args[:3], "0"*64)
+
+
+def test_preflight_cli_publishes_without_evidence(tmp_path, monkeypatch, witnesses):
+    args, _ = inputs(witnesses, [{"start_at_utc": START, "slots": 1}])
+    campaign_path, schedule_path, output = (tmp_path/name for name in
+                                            ("campaign.json", "schedule.json", "preflight.json"))
+    campaign_path.write_bytes(args[0])
+    schedule_path.write_bytes(args[2])
+    argv = ["coverage", "--preflight", "--campaign", str(campaign_path),
+            "--expected-campaign-sha256", args[1], "--schedule", str(schedule_path),
+            "--expected-schedule-sha256", args[3], "--output", str(output)]
+    monkeypatch.setattr("sys.argv", argv)
+    coverage.main()
+    assert output.read_bytes() == preserve.encoded(coverage.preflight_schedule(*args[:4]))
+    monkeypatch.setattr("sys.argv", argv[:-1]+[str(tmp_path/"bad.json"),
+                                              "--bundle-root", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        coverage.main()
+    assert exc.value.code == 2
+    assert not (tmp_path/"bad.json").exists()

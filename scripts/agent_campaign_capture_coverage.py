@@ -16,6 +16,7 @@ from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_capture_session as session
 from scripts import agent_evidence_gateway as gateway
 from scripts import agent_integrated_decision_engine as decision
+from scripts import agent_probabilistic_intelligence as prob
 from scripts import agent_independent_evidence_attestation as attest
 from scripts import agent_integrated_campaign_registration as campaign
 from scripts import agent_integrated_campaign_reconciliation as reconcile
@@ -228,6 +229,69 @@ def schedule_capacity(req, declared_sessions):
             "byte_event_or_sample_sufficiency_guaranteed": False}
 
 
+def preflight_schedule(campaign_raw, campaign_sha, schedule_raw, schedule_sha):
+    """Necessary geometry and manifest capacity, without evidence or signatures.
+
+    Each successful durable slot must be archived within its grace period.
+    All times in that interval share the same strict next-M15 horizon.
+    Equal-duration interval scheduling gives an exact optimistic maximum
+    number of nonoverlapping scheduled horizons. Actual causal exclusions,
+    training overlap, class balance and missing outcomes can reduce it.
+    """
+    req = campaign.request(campaign_raw, campaign_sha)
+    declared = plan(schedule_raw, schedule_sha, req, campaign_sha)
+    capacity = schedule_capacity(req, len(declared["sessions"]))
+    eligible = []
+    planned = 0
+    for row in declared["sessions"]:
+        for i in range(row["slots"]):
+            target = row["start_at_utc"]+i*session.PERIOD
+            planned += 1
+            latest = target+session.GRACE
+            start = (target//scenario.PERIOD+1)*scenario.PERIOD
+            if latest >= start:
+                raise ValueError("slot grace crosses scenario boundary")
+            end = start+scenario.HORIZON_BARS*scenario.PERIOD
+            if end <= req["window_end_utc"]:
+                eligible.append((target, latest, start, end))
+    reserved = 0
+    maximum = 0
+    for _, _, start, end in eligible:
+        if start >= reserved:
+            maximum += 1
+            reserved = end
+    # Span is an independent optimistic bound; it need not be achievable
+    # simultaneously with the maximum count or any class distribution.
+    span = max(0, eligible[-1][1]-eligible[0][0]) if eligible else 0
+    flags = []
+    if not capacity["manifest_capacity_feasible"]:
+        flags.append("DECLARED_SCHEDULE_EXCEEDS_EVALUATION_MANIFEST_CAPACITY")
+    if maximum < prob.MIN_TEST:
+        flags.append("DECLARED_SCHEDULE_CANNOT_MEET_MINIMUM_ORIGINS")
+    if span < prob.MIN_SPAN:
+        flags.append("DECLARED_SCHEDULE_CANNOT_MEET_MINIMUM_DECISION_SPAN")
+    result = {"schema": 1, "model": "GTX_DECLARED_SCHEDULE_PREFLIGHT_V1",
+              "status": "DECLARED_SCHEDULE_GEOMETRY_FEASIBLE" if not flags
+              else "DECLARED_SCHEDULE_GEOMETRY_BLOCKED",
+              "campaign_request_sha256": campaign_sha, "schedule_sha256": schedule_sha,
+              "source": req["source"], "schedule_capacity": capacity,
+              "planned_slots": planned, "slots_with_full_horizon_inside_window": len(eligible),
+              "slots_without_full_horizon_inside_window": planned-len(eligible),
+              "maximum_nonoverlapping_scheduled_origins": maximum,
+              "maximum_possible_decision_span_seconds": span,
+              "required_test_origins": prob.MIN_TEST, "required_decision_span_seconds": prob.MIN_SPAN,
+              "required_test_per_class": prob.MIN_TEST_CLASS,
+              "review_flags": sorted(flags), "sample_sufficiency_guaranteed": False,
+              "schedule_signature_verified": False, "campaign_start_authorized": False,
+              **forward.authority(),
+              "limitations": ["Unsigned proposal geometry only; no evidence or receipt verification.",
+                              "Count and span are separate optimistic bounds, not sufficient for acceptance.",
+                              "No inference of market availability, outcomes, costs or resource sufficiency.",
+                              "Additional evaluation evidence may consume manifest capacity."]}
+    result["report_sha256"] = scenario.sha(result)
+    return result
+
+
 def link_observed(coverage, predictive, events, eval_pins):
     """Internal join of independently reconstructed schedule, archives and decisions.
 
@@ -346,10 +410,15 @@ def linked_report(catalog, root, campaign_raw, campaign_sha, registration_raw, p
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("bundle-root", "campaign", "schedule", "trust-policy", "schedule-receipts", "index", "output"):
+    parser.add_argument("--preflight", action="store_true",
+                        help="check unsigned proposal geometry without opening evidence")
+    for name in ("campaign", "schedule", "output"):
         parser.add_argument("--"+name, type=Path, required=True)
-    for name in ("campaign", "schedule", "index"):
+    for name in ("bundle-root", "trust-policy", "schedule-receipts", "index"):
+        parser.add_argument("--"+name, type=Path)
+    for name in ("campaign", "schedule"):
         parser.add_argument("--expected-"+name+"-sha256", required=True)
+    parser.add_argument("--expected-index-sha256")
     linked = ("commitment-root", "registration", "registration-receipts", "evaluation", "commitment-index")
     for name in linked:
         parser.add_argument("--"+name, type=Path)
@@ -358,6 +427,20 @@ def main():
     try:
         optional = [getattr(args, n.replace("-", "_")) for n in linked]
         enabled = any(p is not None for p in optional) or args.expected_evaluation_sha256 is not None
+        evidence_inputs = [args.bundle_root, args.trust_policy, args.schedule_receipts, args.index]
+        if args.preflight:
+            if enabled or any(p is not None for p in evidence_inputs) or args.expected_index_sha256 is not None:
+                raise ValueError("preflight cannot accept retained evaluation inputs")
+            out = publication.output_path(args.output, [args.campaign, args.schedule])
+            result = preflight_schedule(preserve.read(args.campaign, causal.MAX_REQUEST),
+                                        args.expected_campaign_sha256,
+                                        preserve.read(args.schedule, MAX_PLAN), args.expected_schedule_sha256)
+            publication.publish_bytes(out, preserve.encoded(result), MAX_OUTPUT)
+            print(json.dumps({"status": result["status"], "report_sha256": result["report_sha256"],
+                              "new_order_authorized": False}))
+            return
+        if any(p is None for p in evidence_inputs) or args.expected_index_sha256 is None:
+            raise ValueError("coverage requires all retained schedule evidence inputs")
         if enabled and (any(p is None for p in optional) or args.expected_evaluation_sha256 is None):
             raise ValueError("all linked evaluation inputs are required together")
         out = publication.output_path(args.output, [
