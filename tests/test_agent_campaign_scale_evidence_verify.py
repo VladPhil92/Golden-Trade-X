@@ -177,3 +177,45 @@ def test_reconciliation_rejects_oversized_property(monkeypatch):
     monkeypatch.setattr(v, "MAX_RECONCILIATION_BYTES", 10)
     with pytest.raises(ValueError, match="summary size"):
         strict_screen(xml, 4)
+
+
+@pytest.mark.parametrize("location,field", [
+    ("record", "profitability_verified"),
+    ("record", "unexpected"),
+    ("profile", "acceptance_certified"),
+    ("profile", "economic_parity_verified"),
+])
+def test_repinned_unknown_evidence_claims_rejected(location, field):
+    obj = record(4, XML)
+    target = obj if location == "record" else obj["resource_profile"]
+    target[field] = True
+    with pytest.raises(ValueError, match="invalid evidence record|profile identity mismatch"):
+        screen(packed(obj))
+
+
+@pytest.mark.parametrize("location,field", [
+    ("record", "evidence_issue"), ("profile", "sampling_errors"),
+])
+def test_missing_evidence_fields_rejected(location, field):
+    obj = record(4, XML)
+    target = obj if location == "record" else obj["resource_profile"]
+    del target[field]
+    with pytest.raises(ValueError):
+        screen(packed(obj))
+
+
+@pytest.mark.parametrize("wrapper", ["testsuite", "wrapper", "testcase"])
+def test_nested_junit_cases_rejected_even_with_repinned_xml(wrapper):
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(XML)
+    suite = root.find("testsuite")
+    case = suite.findall("testcase")[1]
+    suite.remove(case)
+    if wrapper == "testcase":
+        suite.find("testcase").append(case)
+    else:
+        ET.SubElement(suite, wrapper).append(case)
+    raw_xml = ET.tostring(root, encoding="utf-8")
+    with pytest.raises(ValueError, match="JUnit test identities"):
+        screen(packed(record(4, raw_xml), raw_xml))

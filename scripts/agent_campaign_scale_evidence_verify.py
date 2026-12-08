@@ -16,6 +16,18 @@ LIMITS = {"resource-profile.json": 32768, "pytest.xml": 1024**2}
 TESTS = {"test_scale_geometry_respects_existing_floors",
          "test_signed_campaign_original_evidence_scale"}
 CLASSNAME = "tests.test_agent_integrated_campaign_scale"
+EVIDENCE_FIELDS = {"schema", "model", "synthetic_only", "acceptance_certified",
+                   "new_order_authorized", "evidence_issue", "junit_sha256",
+                   "junit_bytes", "resource_profile"}
+PROFILE_FIELDS = {
+    "schema", "model", "synthetic_only", "new_order_authorized", "checkout_sha",
+    "github_run_id", "github_run_attempt", "synthetic_origins", "child_exit_code",
+    "sampling_errors", "child_peak_rss_kib", "sampled_peak_scratch_logical_bytes",
+    "sampled_peak_scratch_allocated_regular_file_bytes", "sampled_peak_regular_file_paths",
+    "scratch_samples", "vanished_paths", "scratch_observation_has_no_reported_io_errors",
+    "scratch_peak_exact", "rss_is_aggregate_process_tree", "elapsed_seconds",
+    "sampling_interval_seconds",
+}
 
 
 def digest(raw):
@@ -106,7 +118,8 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
             blobs[info.filename] = data
     obj = json.loads(blobs["resource-profile.json"].decode("utf-8"),
                      object_pairs_hook=strict_object, parse_constant=invalid_constant)
-    if (type(obj) is not dict or type(obj.get("schema")) is not int or obj["schema"] != 1
+    if (type(obj) is not dict or set(obj) != EVIDENCE_FIELDS
+            or type(obj.get("schema")) is not int or obj["schema"] != 1
             or obj.get("model") != "GTX_SYNTHETIC_SCALE_EVIDENCE_V1"
             or obj.get("synthetic_only") is not True
             or obj.get("acceptance_certified") is not False
@@ -118,7 +131,8 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
             or obj.get("junit_sha256") != digest(xml)):
         raise ValueError("JUnit size or digest mismatch")
     p = obj.get("resource_profile")
-    if (type(p) is not dict or type(p.get("schema")) is not int or p["schema"] != 1
+    if (type(p) is not dict or set(p) != PROFILE_FIELDS
+            or type(p.get("schema")) is not int or p["schema"] != 1
             or p.get("model") != "GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1"
             or p.get("synthetic_only") is not True or p.get("new_order_authorized") is not False
             or p.get("checkout_sha") != checkout or p.get("github_run_id") != run_id
@@ -150,8 +164,12 @@ def screen(raw, expected_zip, checkout, run_id, attempt, scale, *, require_recon
     if any(suite.get(k) != v for k, v in
            {"tests": "2", "failures": "0", "errors": "0", "skipped": "0"}.items()):
         raise ValueError("JUnit tests not fully successful")
-    cases = list(suite.iter("testcase"))
-    if (len(cases) != 2 or {c.get("name") for c in cases} != TESTS
+    # Pytest emits direct testcase children. Nested suites or wrapped
+    # cases are not equivalent to the producer's two-test evidence.
+    cases = suite.findall("./testcase")
+    if (len(list(suite.iter("testsuite"))) != 1
+            or len(list(suite.iter("testcase"))) != len(cases)
+            or len(cases) != 2 or {c.get("name") for c in cases} != TESTS
             or any(c.get("classname") != CLASSNAME or any(
                 child.tag in ("failure", "error", "skipped") for child in c.iter()) for c in cases)):
         raise ValueError("JUnit test identities or outcomes mismatch")

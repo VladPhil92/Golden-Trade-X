@@ -49,3 +49,23 @@ full independently reviewed 100-origin run or economic evidence.
 The verifier works independently on older artifacts; strict mode for
 real new-format artifacts requires integration of the producer #245.
 New regressions use synthetic ZIPs, not a claimed scale execution.
+
+
+## Strict evidence envelope and test hierarchy
+
+For the existing V1 producer contract the outer evidence record and
+resource profile must each contain exactly the fields emitted by the
+producer. Unexpected fields, including claims of economic acceptance or
+profitability, are rejected rather than returned inside a successful
+screen. Missing fields are also rejected. No valid V1 producer field is
+removed and existing required values and bounds are unchanged. Future
+schema evolution requires an explicit versioned contract.
+
+The two expected JUnit cases must be direct children of the one suite;
+nested suites, nested cases and arbitrary wrappers around cases cannot
+stand in for the producer's two test results. Existing checks for the
+reconciliation property, failures, skips, identities, digests and byte
+limits remain in force. Nine additional negative synthetic regressions
+exercise unknown/missing fields and nested structures with recomputed
+archive and XML digests. These controls establish structural consistency
+only, not independent authentication, actual execution or profitability.
