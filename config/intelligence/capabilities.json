@@ -1473,6 +1473,26 @@
       "validation": "Five synthetic profiler tests cover regular files, symlinks, hardlink accounting, exit status, transient scratch and invalid intervals; scale workflow required for measured campaign results."
     },
     {
+      "id": "signed_campaign_scale_evidence_verify",
+      "version": 1,
+      "description": "Offline structural verification of retained synthetic signed campaign scale evidence ZIP",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": [
+        "scripts/agent_campaign_scale_evidence_verify.py"
+      ],
+      "requires": [
+        "signed_campaign_resource_profile"
+      ],
+      "packages": [],
+      "inputs": [
+        "Original two-file scale evidence ZIP with independently retained SHA-256",
+        "Expected actual checkout SHA, run ID, attempt and explicit synthetic mode"
+      ],
+      "limitations": "Verifies bounded archive bytes and declared run identity, not authenticated CI provenance, original campaign reconstruction, market evidence, economic acceptance or order authority.",
+      "validation": "Twelve lightweight synthetic cases exercise mode and checkout identity, digest, archive bounds, failed resource observation and repinned invalid JUnit."
+    },
+    {
       "id": "campaign_capture_coverage",
       "version": 1,
       "description": "Offline signed declared capture schedule and preserved durable session slot coverage screen",
