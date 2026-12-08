@@ -100,3 +100,67 @@ def test_cli_uses_validated_parent_and_preserves_input(module, builder, tmp_path
     module.main()
     assert (destination/"report.json").read_bytes() == preserve.encoded(result)
     assert not (bundle/"report.json").exists()
+
+
+def test_short_write_never_publishes_and_allows_retry(tmp_path, monkeypatch):
+    original = publication.tempfile.NamedTemporaryFile
+
+    def short_file(*args, **kwargs):
+        stream = original(*args, **kwargs)
+        write = stream.write
+        monkeypatch.setattr(stream, "write", lambda raw: write(raw[:-1]))
+        return stream
+
+    path = publication.output_path(tmp_path/"report.json", ())
+    with monkeypatch.context() as patch:
+        patch.setattr(publication.tempfile, "NamedTemporaryFile", short_file)
+        with pytest.raises(OSError, match="incomplete research report write"):
+            publication.publish_bytes(path, b"complete", 8)
+    assert not path.exists()
+    assert not list(tmp_path.glob(".gtx-research-*"))
+    publication.publish_bytes(path, b"complete", 8)
+    assert path.read_bytes() == b"complete"
+
+
+def test_fsync_failure_never_publishes_and_allows_retry(tmp_path, monkeypatch):
+    def unavailable(*args):
+        raise OSError("sync unavailable")
+
+    path = publication.output_path(tmp_path/"report.json", ())
+    with monkeypatch.context() as patch:
+        patch.setattr(publication.os, "fsync", unavailable)
+        with pytest.raises(OSError, match="sync unavailable"):
+            publication.publish_bytes(path, b"complete", 8)
+    assert not path.exists()
+    assert not list(tmp_path.glob(".gtx-research-*"))
+    publication.publish_bytes(path, b"complete", 8)
+    assert path.read_bytes() == b"complete"
+
+
+def test_concurrent_publication_keeps_exactly_one_complete_report(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = publication.output_path(tmp_path/"report.json", ())
+    barrier = Barrier(2, timeout=10)
+    original_link = publication.os.link
+
+    def simultaneous_link(source, target):
+        barrier.wait()
+        return original_link(source, target)
+
+    monkeypatch.setattr(publication.os, "link", simultaneous_link)
+
+    def attempt(raw):
+        try:
+            publication.publish_bytes(path, raw, 8)
+        except FileExistsError:
+            return None
+        return raw
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt, (b"first", b"second")))
+    winners = [raw for raw in results if raw is not None]
+    assert len(winners) == 1
+    assert path.read_bytes() == winners[0]
+    assert not list(tmp_path.glob(".gtx-research-*"))
