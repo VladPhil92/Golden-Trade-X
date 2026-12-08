@@ -182,6 +182,7 @@ def _verify(e, artifact_sha, profile_sha, calendar_sha):
               "artifact_sha256": artifact_sha, "capture_sha256": r["report_sha256"],
               "profile_sha256": profile_sha, "calendar_sha256": calendar_sha,
               "capture_status": status, "capture_as_of_utc": cutoff,
+              "capture_started_at_utc": before,
               "server_offset_seconds": offset, "verified_frame_count": len(names),
               "rejected": rejected, "stale_or_unknown_frames": stale,
               "identities": identities, "structural_screen_passed": True,
