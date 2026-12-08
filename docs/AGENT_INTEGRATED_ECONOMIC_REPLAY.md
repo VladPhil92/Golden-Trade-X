@@ -81,3 +81,18 @@ The full-path test now uses a price-consistent synthetic reference; four
 additional parameterized rejection cases cover missing/mismatched bars,
 wrong candle end, and source/conflict rejection (two assertions in the
 last test).
+
+## Exclusive publication (audit A4 follow-up)
+
+The retrospective replay CLI now uses the same bounded publication primitive
+as signed economic replay and the other integrated research commands. It
+resolves the parent once, rejects retained inputs and existing destinations,
+then publishes complete flushed bytes via an exclusive same-filesystem hard
+link. A failure before publication leaves no partial final file and permits
+retry; existing artifacts are never deleted or replaced. Unsupported filesystems
+fail closed. This does not guarantee crash/power-loss durability or defend
+against hostile replacement of the already-resolved directory. No report
+schema, digests, candidate rules, economic metrics or authority flags changed.
+Six CLI regressions use synthetic stub reports to test publication, not economic
+performance. Existing full-evidence replay tests remain unchanged. Windows
+filesystem compatibility requires separate validation.
