@@ -237,6 +237,8 @@ Umbrales **propuestos**, pendientes de preregistro y revisión independiente, si
 
 ## 14. Automatización de ingeniería y gobierno
 
+**Instrumento subordinado de ejecución:** consultar [WBS y protocolo de ejecución](GTX_DEVELOPMENT_WBS.md) para el desglose de tareas, esfuerzo orientativo, responsables, dependencias, matriz de cierre y handoffs. Su adopción requiere revisión conforme a este Plan Maestro; no modifica fases, gates ni permisos.
+
 ### Propuesta transversal de consolidación, integración y validación (CIV)
 
 El [Plan CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md) organiza los trabajos pendientes de consolidación, interoperabilidad, evidencia, estabilización y aceptación dentro de las fases 14.1–15.10. Su adopción requiere aprobación expresa del propietario; no añade fases, modifica gates ni autoriza operaciones. Hasta su aprobación se mantienen las reglas vigentes de este Plan Maestro.
