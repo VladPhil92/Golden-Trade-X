@@ -48,6 +48,7 @@
         "scripts/agent_native_mtf_ledger.py",
         "scripts/agent_native_mtf_runtime.py",
         "scripts/agent_native_mtf_worker.py",
+        "scripts/agent_native_mtf_operator.py",
         "scripts/agent_margin_contract.py",
         "scripts/agent_mt5_capture.py",
         "scripts/agent_native_mtf_capture.py",

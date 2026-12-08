@@ -256,7 +256,7 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
 
 def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
                    expected_server, expected_login, clock_reference,
-                   clock=time.time, sleep=time.sleep, collector=None):
+                   clock=time.time, sleep=time.sleep, collector=None, on_progress=None):
     """Explicit bounded loop over one campaign, never retries an uncertain read.
 
     No daemon or terminal initialization. An operator interruption propagates.
@@ -276,6 +276,8 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         now = outcome["reconciliation"]["as_of_utc"]
         if target is not None and now < target:
             raise ValueError("foreground wait returned before next scheduled boundary")
+        if on_progress is not None:
+            on_progress(outcome)
         if outcome["status"] == "CAMPAIGN_ELAPSED":
             return outcome
         if outcome["status"] == "WAITING":
