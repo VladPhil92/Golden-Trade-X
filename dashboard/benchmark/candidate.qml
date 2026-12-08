@@ -14,6 +14,30 @@ ApplicationWindow {
     property int selected: 0
     property int frameIndex: 0
 
+    // Explicit diagnostic only. No timing or display-driver certification.
+    function runFunctionalSmoke() {
+        if (navigation.count !== 12 || refreshCheck.checked)
+            return false
+        for (let i = 0; i < navigation.count; ++i) {
+            const button = navigation.itemAt(i)
+            if (!button || button.text !== fixture.views[i])
+                return false
+            window.selected = i
+            if (viewTitle.text !== fixture.views[i])
+                return false
+        }
+        for (const idx of [1, 0]) {
+            window.frameIndex = idx
+            const frame = fixture.frames[idx]
+            if (rowsView.count !== 100 || frame.rows.length !== 100 || frame.points.length !== 1000)
+                return false
+            if (rowsView.model[0].value !== frame.rows[0].value)
+                return false
+            chart.requestPaint()
+        }
+        return true
+    }
+
     Timer {
         interval: 1000
         repeat: true
@@ -31,6 +55,7 @@ ApplicationWindow {
         ColumnLayout {
             Layout.alignment: Qt.AlignTop
             Repeater {
+                id: navigation
                 model: window.fixture.views
                 Button {
                     required property int index
@@ -52,6 +77,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             Label { text: "SINTÉTICO · N/D cuenta · SIN ÓRDENES" }
             Label {
+                id: viewTitle
                 text: window.fixture.views[window.selected]
                 font.pixelSize: 22
             }
@@ -83,6 +109,7 @@ ApplicationWindow {
                 Label { text: "Valor arbitrario"; Layout.fillWidth: true }
             }
             ListView {
+                id: rowsView
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
