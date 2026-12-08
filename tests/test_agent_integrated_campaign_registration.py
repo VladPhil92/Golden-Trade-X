@@ -116,7 +116,13 @@ def test_full_preserved_frozen_campaign_and_bound_envelope(tmp_path, witnesses, 
     artifact = preserve.encoded(decision_fixtures.run(decision_dirs, obj))
     args = [training_dirs, raw, expected, reg_raw, policy_raw, reg_signed,
             decision_dirs, dec_raw, preserve.digest(dec_raw), artifact]
-    envelope = campaign.commitment(*args)
+    context = campaign._VerifiedRegistration(*args[:6])
+    envelope = context.commitment(*args[6:])
+    assert envelope["source"] == SOURCE
+    assert envelope["source"] is not context._req["source"]
+    envelope["source"]["symbol"] = "MUTATED"
+    assert context._req["source"] == SOURCE
+    envelope["source"]["symbol"] = SOURCE["symbol"]
     assert envelope["registration_sha256"] == preserve.digest(reg_raw)
     assert envelope["frozen_model_sha256"] == reg["frozen_model_sha256"]
     assert envelope["decision_frozen_model_sha256"] != reg["frozen_model_sha256"]

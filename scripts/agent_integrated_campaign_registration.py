@@ -197,7 +197,7 @@ class _VerifiedRegistration:
         result = {"schema": 1, "model": ENVELOPE, "registration_sha256": screen["registration_sha256"],
                   "campaign_request_sha256": campaign_sha, "decision_artifact_sha256": preserve.digest(artifact),
                   "decision_request_sha256": decision_sha, "decision_report_sha256": rebuilt["decision_report_sha256"],
-                  "source": req["source"], "frozen_model_sha256": screen["frozen_model_sha256"],
+                  "source": dict(req["source"]), "frozen_model_sha256": screen["frozen_model_sha256"],
                   "decision_frozen_model_sha256": rebuilt["frozen_model_sha256"], "training_model_binding": binding,
                   "decision_policy_sha256": rebuilt["decision_policy_sha256"],
                   "origin_event_sha256": rebuilt["origin_event_sha256"],
