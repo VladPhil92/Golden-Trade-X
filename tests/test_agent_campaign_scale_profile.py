@@ -167,3 +167,36 @@ def test_pytest_property_survives_bounded_artifact(tmp_path):
     assert json.loads(props[0].get("value")) == {"schema": 1}
     record = json.loads((destination/"resource-profile.json").read_bytes())
     assert record["junit_sha256"] == hashlib.sha256(raw).hexdigest()
+
+
+@pytest.mark.parametrize("economic,env_key,target,model", [
+    (False, "GTX_SIGNED_CAMPAIGN_SCALE", "tests/test_agent_integrated_campaign_scale.py",
+     "GTX_SYNTHETIC_CAMPAIGN_RESOURCE_PROFILE_V1"),
+    (True, "GTX_SIGNED_ECONOMIC_SCALE", "tests/test_agent_signed_campaign_economic_scale.py",
+     "GTX_SYNTHETIC_ECONOMIC_CAMPAIGN_RESOURCE_PROFILE_V1"),
+])
+def test_explicit_profile_mode_separates_target_and_identity(tmp_path, monkeypatch, economic,
+                                                            env_key, target, model):
+    import json
+    from pathlib import Path
+
+    monkeypatch.delenv("GTX_SIGNED_CAMPAIGN_SCALE", raising=False)
+    monkeypatch.delenv("GTX_SIGNED_ECONOMIC_SCALE", raising=False)
+    monkeypatch.setenv(env_key, "4")
+    monkeypatch.setenv("GTX_SCALE_EVIDENCE_DIR", str(tmp_path/"evidence"))
+    monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
+
+    def fake_profile(command, root, env):
+        assert command[3] == target
+        assert env[env_key] == "4"
+        Path(command[command.index("--junitxml")+1]).write_bytes(b"<testsuites/>")
+        return {"child_exit_code": 0, "sampling_errors": 0}
+
+    monkeypatch.setattr(profiler, "profile", fake_profile)
+    with pytest.raises(SystemExit, match="explicit synthetic scale"):
+        profiler.main(economic=not economic)
+    profiler.main(economic=economic)
+    record = json.loads((tmp_path/"evidence"/"resource-profile.json").read_bytes())
+    assert record["resource_profile"]["model"] == model
+    assert record["resource_profile"]["synthetic_origins"] == 4
+    assert not record["acceptance_certified"] and not record["new_order_authorized"]

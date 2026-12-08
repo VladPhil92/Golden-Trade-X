@@ -153,3 +153,22 @@ artifact or run the declared durable capture-schedule test at 100 origins.
 It does not establish an official EA baseline, profitability, broker
 authentication, prospective DEMO evidence, G2 acceptance or authorization.
 No measured result is claimed by this implementation.
+
+
+## Retention for economic scale runs
+
+The existing Linux resource profiler supports explicit `--economic` mode.
+It selects only the economic test module and requires the separate
+GTX_SIGNED_ECONOMIC_SCALE environment variable. Its resource model is
+GTX_SYNTHETIC_ECONOMIC_CAMPAIGN_RESOURCE_PROFILE_V1, deliberately distinct
+from the predictive model. The workflow retains the existing bounded
+two-file format for 30 days, with XML digest and resource observations.
+After all assertions succeed, the economic test records one
+`gtx_economic_scale_reconciliation_v1` JUnit property containing both
+report digests, denominators, matching and missing counts, status,
+fixed-policy and suppressed-aggregate claims, and false authority.
+The predictive verifier must reject this economic resource identity;
+a dedicated economic verification path is still required. No changes
+to predictive default test selection, resource bounds, scale thresholds,
+or financial authority. This enhancement is not a measured 100-origin
+economic result.
