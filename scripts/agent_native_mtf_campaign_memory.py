@@ -282,14 +282,19 @@ def project_features(groups, as_of_utc, max_close_age_seconds):
     Reuse 10.4 arithmetic on a bounded, contiguous native history. No labels,
     model fitting, filling gaps, or promotion. D1 session gaps are not bridged.
     """
+    policy = _close_age_policy(max_close_age_seconds)
+    return _project_features(consolidate(groups, as_of_utc), policy)
+
+
+def _project_features(report, policy):
+    """Internal feature projection of freshly verified original evidence."""
     import math
 
     from scripts import agent_advanced_feature_engineering as advanced
     from scripts import agent_dynamic_world as dynamic
     from scripts.agent_perception import Bar, describe, num
 
-    policy = _close_age_policy(max_close_age_seconds)
-    report = consolidate(groups, as_of_utc)
+    as_of_utc = report["as_of_utc"]
     context = _project_context(report, policy)
     keys = (*advanced.FRAME_NUMERIC, *FEATURE_CATEGORIES)
     result_rows, alignment = [], {}
@@ -376,4 +381,91 @@ def project_features(groups, as_of_utc, max_close_age_seconds):
     result["report_sha256"] = tf.digest(tf.encoded(result))
     if len(tf.encoded(result)) > MAX_OUTPUT_BYTES:
         raise ValueError("feature output byte budget exceeded")
+    return result
+
+
+ORIGIN_MODEL = "GTX_NATIVE_FROZEN_LABEL_ORIGIN_V1"
+
+
+def freeze_label_origin(groups, decision_at_utc, max_close_age_seconds,
+                        timeframe, profile_sha256, calendar_sha256):
+    """Rebuild a research origin from pinned pre-decision artifacts only.
+
+    No outcome inventory is accepted. The selected calendar must occur in
+    the verified origin inventory; its declared future sessions are not
+    evidence of market activity or independently attested publication.
+    """
+    from scripts import agent_scenario_intelligence as scenario
+
+    tf.frame(timeframe)
+    tf.pin(profile_sha256)
+    tf.pin(calendar_sha256)
+    policy = _close_age_policy(max_close_age_seconds)
+    report = consolidate(groups, decision_at_utc)
+    pair = (profile_sha256, calendar_sha256)
+    matching = next((g for g in groups
+                     if (g["profile_sha256"], g["calendar_sha256"]) == pair), None)
+    if matching is None:
+        raise ValueError("horizon profile/calendar absent from origin inventory")
+    envelope = json.loads(matching["artifacts"][0][0])
+    horizon = scenario.plan_native_horizon(
+        envelope["profile_utf8"].encode("utf-8"), profile_sha256,
+        envelope["calendar_utf8"].encode("utf-8"), calendar_sha256,
+        timeframe, decision_at_utc)
+    features = _project_features(report, policy)
+    selected = next(r for r in features["frames"] if r["timeframe"] == timeframe)
+    levels = None
+    status = "ORIGIN_AVAILABLE"
+    if horizon["status"] != "HORIZON_AVAILABLE":
+        status = "HORIZON_UNAVAILABLE"
+    elif (selected["status"] not in ("FULL_WINDOW", "PARTIAL_WINDOW")
+          or selected["contiguous_bars"] < 21
+          or selected["features"]["momentum10_bps"] is None
+          or selected["features"]["breakout"] is None):
+        status = "INSUFFICIENT_ORIGIN_FEATURES"
+    else:
+        by_origin = {r["origin_sha256"]: r for r in report["rows"]}
+        bars = []
+        for witness in selected["history"][-21:]:
+            row = by_origin[witness["origin_sha256"]]
+            if (row["status"] != "UNIQUE_PAYLOAD"
+                    or row["variants"][0]["payload_sha256"] != witness["payload_sha256"]):
+                raise ValueError("origin range witness mismatch")
+            bars.append(row["bar"])
+        close = scenario.number(bars[-1]["close"])
+        lower = min(close, min(scenario.number(b["low"]) for b in bars[:-1]))
+        upper = max(close, max(scenario.number(b["high"]) for b in bars[:-1]))
+        if upper <= lower:
+            status = "DEGENERATE_RANGE"
+        else:
+            levels = {"anchor_close": close, "lower": lower, "upper": upper,
+                      "expansion_range": upper-lower}
+    result = {
+        "schema": 1, "model": ORIGIN_MODEL, "status": status,
+        "decision_at_utc": decision_at_utc, "timeframe": timeframe,
+        "source": report["source"],
+        "profile_geometry_sha256": report["profile_geometry_sha256"],
+        "server_offset_seconds": report["server_offset_seconds"],
+        "memory_report_sha256": report["report_sha256"],
+        "feature_report_sha256": features["report_sha256"],
+        "freshness_policy_sha256": features["freshness_policy_sha256"],
+        "max_close_age_seconds": policy,
+        "horizon": horizon, "levels": levels,
+        "selected_feature_status": selected["status"],
+        "feature_history": [{"timeframe": r["timeframe"],
+                             "history": r["history"]} for r in features["frames"]],
+        "origin_groups": [
+            {"profile_sha256": g["profile_sha256"],
+             "calendar_sha256": g["calendar_sha256"],
+             "artifact_sha256": [a["artifact_sha256"] for a in g["artifacts"]]}
+            for g in report["groups"]],
+        "historical_artifact_availability_verified": False,
+        "source_authentication_verified": False,
+        "prospective_commitment_verified": False,
+        "label_available": False, "training_authorized": False,
+        "new_order_authorized": False,
+    }
+    result["origin_sha256"] = tf.digest(tf.encoded(result))
+    if len(tf.encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("origin output byte budget exceeded")
     return result

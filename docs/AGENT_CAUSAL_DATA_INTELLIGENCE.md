@@ -277,3 +277,42 @@ record mature label availability; reuse the four-class rule without
 changing legacy geometry. Cohort selection and purged chronological
 partitions remain later tasks. No labels, training, acquisition, trading,
 economic evidence or G1/G2 acceptance is provided by this package.
+
+
+## Native frozen label origin (preparatory 14.2-E.2, first package)
+
+`scripts.agent_native_mtf_campaign_memory.freeze_label_origin(groups,
+decision_at_utc, max_close_age_seconds, timeframe, profile_sha256,
+calendar_sha256)` reconstructs original pinned memory exactly once,
+reusing the unchanged public feature projection and horizon planner.
+Only the predecision evidence inventory is accepted. A supplied later
+artifact fails the existing cutoff validation rather than silently
+changing the past. The chosen profile/calendar pair must be present
+in that verified original inventory, and the declared horizon must
+be available under the existing geometry contract.
+
+The selected frame must have an available feature context, at least
+21 contiguous unique observations, defined ten-return momentum and
+defined closed-breakout structure. Freeze range limits using the
+lowest low and highest high of the previous 20 bars (excluding the
+anchor bar), expanded if necessary to include the anchor close. The
+range rule matches the existing M15 scenario geometry; no parameters
+are fitted. If the horizon, structure or range is insufficient, retain
+an explicit unavailable origin with null levels. Bind source, geometry,
+fixed offset, selected frame, decision cutoff, feature/memory/policy
+digests, exact horizon and every frame's retained feature-history
+origin/payload pins. Include original group and artifact references.
+The report digest is a deterministic content binding, not proof of
+prospective external commitment. Rebuilding identical originals must
+reproduce the same result regardless of input ordering.
+
+Six synthetic tests are defined for exact range and feature parity,
+later evidence rejection, insufficient/discontinuous history, missing
+daily horizon, unbound calendar and tampering, and frame/policy binding.
+CI and independent review remain required. This is an origin contract,
+not a completed label resolver. Next package must independently
+rebuild this frozen origin, verify a separate future evidence inventory
+against the four frozen intervals and invalidate conflicting origin or
+outcome witnesses without altering the origin. No training, trading,
+acquisition, external archive-time attestation or empirical gate
+acceptance. No legacy feature/report API or output schema change.
