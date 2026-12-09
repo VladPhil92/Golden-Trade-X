@@ -134,3 +134,84 @@ def test_invalid_pid_rejected_before_sampling(db):
     for pid in (0, -1, True, 2**31):
         with pytest.raises(ValueError, match="PID"):
             health.probe(db, pid)
+
+
+def admission(sample=None, **kw):
+    options = dict(observed_at_utc=START, as_of_utc=START+5, task="RESEARCH",
+                   acquisition_active=False, max_sample_age_seconds=10,
+                   max_cpu_percent=80, min_memory_free_bytes=30,
+                   min_disk_free_bytes=1024**3, requested_memory_bytes=40,
+                   requested_disk_bytes=7*1024**3)
+    options.update(kw)
+    return health.resource_admission(host() if sample is None else sample, **options)
+
+
+def test_resource_admission_exact_headroom_and_no_authority():
+    result = admission()
+    assert result["status"] == "RESOURCE_SCREEN_PASS"
+    assert result["projected_memory_headroom_bytes"] == 30
+    assert result["projected_disk_headroom_bytes"] == 1024**3
+    assert not result["task_launch_authorized"]
+    assert not result["resource_enforcement_active"]
+    assert not result["training_authorized"]
+    assert result == admission()
+
+
+@pytest.mark.parametrize("task", ["ACQUISITION", "OFFLINE_AUDIT", "RESEARCH", "TRAINING"])
+def test_resource_admission_defers_during_declared_acquisition(task):
+    result = admission(task=task, acquisition_active=True)
+    assert result["status"] == "DEFER_AND_REVIEW"
+    assert "ACTIVE_ACQUISITION_REQUIRES_EXCLUSIVE_PRIORITY" in result["review_flags"]
+    assert not result["process_exclusion_verified"]
+
+
+def test_resource_admission_over_budget_and_expired():
+    sample = host()
+    sample["cpu_used_percent"] = 80
+    result = admission(sample, as_of_utc=START+11, requested_memory_bytes=41,
+                       requested_disk_bytes=7*1024**3+1)
+    assert result["status"] == "DEFER_AND_REVIEW"
+    assert set(result["review_flags"]) == {
+        "CPU_CEILING_REACHED", "MEMORY_HEADROOM_INSUFFICIENT",
+        "DISK_HEADROOM_INSUFFICIENT", "RESOURCE_SAMPLE_EXPIRED"}
+
+
+def test_resource_admission_missing_metrics_not_zero():
+    sample = host()
+    sample.update(cpu_used_percent=None, memory=None, journal_volume=None)
+    result = admission(sample)
+    assert set(result["review_flags"]) == {"CPU_UNAVAILABLE", "MEMORY_UNAVAILABLE", "DISK_UNAVAILABLE"}
+    assert result["projected_memory_headroom_bytes"] is None
+    assert result["projected_disk_headroom_bytes"] is None
+
+
+@pytest.mark.parametrize("policy", [
+    {"as_of_utc": START-1}, {"max_sample_age_seconds": 301},
+    {"max_cpu_percent": float("nan")}, {"max_cpu_percent": True},
+    {"requested_memory_bytes": -1}, {"requested_disk_bytes": 2**63},
+    {"acquisition_active": 1}, {"task": "ORDER"},
+])
+def test_resource_admission_rejects_invalid_policy(policy):
+    with pytest.raises(ValueError):
+        admission(**policy)
+
+
+def test_resource_admission_rejects_inconsistent_counters():
+    sample = host()
+    sample["memory"]["used_percent"] = 0
+    with pytest.raises(ValueError, match="inconsistent resource"):
+        admission(sample)
+
+
+def test_resource_admission_report_digest_and_input_immutability():
+    import hashlib
+    from copy import deepcopy
+
+    sample = host()
+    original = deepcopy(sample)
+    result = admission(sample)
+    digest = result.pop("report_sha256")
+    assert digest == hashlib.sha256(json.dumps(
+        result, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ensure_ascii=True).encode("utf-8")).hexdigest()
+    assert sample == original

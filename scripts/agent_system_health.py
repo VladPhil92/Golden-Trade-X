@@ -273,6 +273,111 @@ def assess(host, journal, now):
             "resource_acquisition_authorized": False, "automatic_recovery_authorized": False}
 
 
+
+RESOURCE_MODEL = "GTX_LOCAL_RESOURCE_ADMISSION_V1"
+RESOURCE_MAX_BYTES = 2**63 - 1
+RESOURCE_TASKS = frozenset({"ACQUISITION", "OFFLINE_AUDIT", "RESEARCH", "TRAINING"})
+
+
+def resource_admission(host, *, observed_at_utc, as_of_utc, task,
+                       acquisition_active, max_sample_age_seconds,
+                       max_cpu_percent, min_memory_free_bytes,
+                       min_disk_free_bytes, requested_memory_bytes,
+                       requested_disk_bytes):
+    """Advisory point-in-time admission for a proposed local task.
+
+    Reuse probe() counters. Explicit budgets, no default resource entitlement.
+    Caller-supplied timestamps and ownership state are not independently
+    verified. No launch, reservation, lock, priority change or enforcement.
+    """
+    import hashlib
+    import math
+
+    def integer(value, low, high):
+        if type(value) is not int or not low <= value <= high:
+            raise ValueError("invalid resource admission integer")
+        return value
+
+    def percent(value):
+        if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 100:
+            raise ValueError("invalid resource admission percentage")
+        return value
+
+    def available(metric):
+        if metric is None:
+            return None
+        if type(metric) is not dict or set(metric) != {"total_bytes", "available_bytes", "used_percent"}:
+            raise ValueError("invalid resource capacity observation")
+        total = integer(metric["total_bytes"], 1, RESOURCE_MAX_BYTES)
+        free = integer(metric["available_bytes"], 0, total)
+        if percent(metric["used_percent"]) != capacity(total, free)["used_percent"]:
+            raise ValueError("inconsistent resource capacity observation")
+        return free
+
+    observed = integer(observed_at_utc, 1, 253402300799)
+    cutoff = integer(as_of_utc, observed, 253402300799)
+    freshness = integer(max_sample_age_seconds, 1, 300)
+    cpu_limit = percent(max_cpu_percent)
+    if cpu_limit == 0:
+        raise ValueError("invalid CPU admission ceiling")
+    memory_floor = integer(min_memory_free_bytes, 0, RESOURCE_MAX_BYTES)
+    disk_floor = integer(min_disk_free_bytes, 0, RESOURCE_MAX_BYTES)
+    memory_request = integer(requested_memory_bytes, 0, RESOURCE_MAX_BYTES)
+    disk_request = integer(requested_disk_bytes, 0, RESOURCE_MAX_BYTES)
+    if (type(task) is not str or task not in RESOURCE_TASKS
+            or type(acquisition_active) is not bool):
+        raise ValueError("invalid task or acquisition ownership claim")
+    if type(host) is not dict or not {"cpu_used_percent", "memory", "journal_volume"} <= set(host):
+        raise ValueError("incomplete host resource observation")
+    cpu = host["cpu_used_percent"]
+    if cpu is not None:
+        cpu = percent(cpu)
+    memory = available(host["memory"])
+    disk = available(host["journal_volume"])
+    flags = []
+    if cutoff-observed > freshness:
+        flags.append("RESOURCE_SAMPLE_EXPIRED")
+    # A second acquisition or discretionary task must not contend with a
+    # declared active collector. This is guidance, not verified exclusion.
+    if acquisition_active:
+        flags.append("ACTIVE_ACQUISITION_REQUIRES_EXCLUSIVE_PRIORITY")
+    if cpu is None:
+        flags.append("CPU_UNAVAILABLE")
+    elif cpu >= cpu_limit:
+        flags.append("CPU_CEILING_REACHED")
+    if memory is None:
+        flags.append("MEMORY_UNAVAILABLE")
+    elif memory < memory_floor + memory_request:
+        flags.append("MEMORY_HEADROOM_INSUFFICIENT")
+    if disk is None:
+        flags.append("DISK_UNAVAILABLE")
+    elif disk < disk_floor + disk_request:
+        flags.append("DISK_HEADROOM_INSUFFICIENT")
+    report = {
+        "schema": 1, "model": RESOURCE_MODEL,
+        "status": "DEFER_AND_REVIEW" if flags else "RESOURCE_SCREEN_PASS",
+        "review_flags": sorted(flags), "task": task,
+        "observed_at_utc": observed, "as_of_utc": cutoff,
+        "acquisition_active_claim": acquisition_active,
+        "observed_cpu_percent": cpu, "observed_available_memory_bytes": memory,
+        "observed_available_disk_bytes": disk,
+        "policy": {"max_sample_age_seconds": freshness, "max_cpu_percent": cpu_limit,
+                   "min_memory_free_bytes": memory_floor, "min_disk_free_bytes": disk_floor,
+                   "requested_memory_bytes": memory_request, "requested_disk_bytes": disk_request},
+        "projected_memory_headroom_bytes": None if memory is None else memory-memory_request,
+        "projected_disk_headroom_bytes": None if disk is None else disk-disk_request,
+        "resource_reservation_verified": False, "process_exclusion_verified": False,
+        "resource_enforcement_active": False, "sample_authentication_verified": False,
+        "task_launch_authorized": False, "resource_acquisition_authorized": False,
+        "automatic_recovery_authorized": False, "acquisition_authorized": False,
+        "training_authorized": False, "new_order_authorized": False,
+    }
+    raw = json.dumps(report, sort_keys=True, separators=(",", ":"),
+                     allow_nan=False, ensure_ascii=True).encode("utf-8")
+    report["report_sha256"] = hashlib.sha256(raw).hexdigest()
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True, type=Path)
