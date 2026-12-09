@@ -152,3 +152,73 @@ def test_calendar_expired_even_if_approved():
     assert not status["within_declared_coverage"]
     assert status["status"] == "OUTSIDE_DECLARED_COVERAGE"
     assert not status["current_schedule_verified"]
+
+
+def test_isolated_rss_worker_validates_originals_and_bounded_command(tmp_path, monkeypatch):
+    from scripts import agent_official_context as official
+    from types import SimpleNamespace
+
+    target = tmp_path/"snapshot"
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs))
+        capture_snapshot(target, fetch=feed, clock=lambda: NOW)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(official.subprocess, "run", run)
+    result = official.capture_snapshot_isolated(target, deadline_utc=NOW+45,
+                                                clock=lambda: NOW)
+    assert result["completed_at"] == NOW
+    assert calls[0][0] == [official.sys.executable, "-m", "scripts.agent_official_context",
+                           "capture", "--output-dir", str(target)]
+    assert calls[0][1]["timeout"] == 44
+    assert calls[0][1]["shell"] is False
+    assert result["new_order_authorized"] is False
+    with pytest.raises(FileExistsError):
+        official.capture_snapshot_isolated(target, deadline_utc=NOW+45, clock=lambda: NOW)
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("mode", ["timeout", "exit", "launch", "tamper", "late", "rollback"])
+def test_isolated_rss_worker_failure_preserves_attempt_no_retry(tmp_path, monkeypatch, mode):
+    from scripts import agent_official_context as official
+    from types import SimpleNamespace
+
+    target = tmp_path/"snapshot"
+    calls = []
+    current = [NOW]
+
+    def run(command, **kwargs):
+        calls.append(command)
+        if mode == "launch":
+            raise OSError("launch failed")
+        capture_snapshot(target, fetch=feed, clock=lambda: NOW)
+        if mode == "timeout":
+            raise official.subprocess.TimeoutExpired(command, kwargs["timeout"])
+        if mode == "tamper":
+            (target/"FED_MONETARY.rss").write_bytes(b"changed")
+        if mode == "late":
+            current[0] = NOW+45
+        if mode == "rollback":
+            current[0] = NOW-1
+        return SimpleNamespace(returncode=2 if mode == "exit" else 0)
+
+    monkeypatch.setattr(official.subprocess, "run", run)
+    with pytest.raises(ValueError):
+        official.capture_snapshot_isolated(target, deadline_utc=NOW+45,
+                                           clock=lambda: current[0])
+    assert len(calls) == 1
+    assert target.exists() is (mode != "launch")
+
+
+@pytest.mark.parametrize("timeout,deadline", [(0, 45), (121, 45), (True, 45), (90, 1)])
+def test_isolated_rss_invalid_budget_does_not_launch(tmp_path, monkeypatch, timeout, deadline):
+    from scripts import agent_official_context as official
+
+    monkeypatch.setattr(official.subprocess, "run", lambda *a, **k: pytest.fail("unsafe launch"))
+    target = tmp_path/"snapshot"
+    with pytest.raises(ValueError):
+        official.capture_snapshot_isolated(target, deadline_utc=NOW+deadline,
+                                           timeout_seconds=timeout, clock=lambda: NOW)
+    assert not target.exists()
