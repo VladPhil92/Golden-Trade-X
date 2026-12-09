@@ -212,3 +212,101 @@ def test_capture_allows_equal_and_increasing_host_samples():
     assert manifest["captured_at"] == NOW+2
     assert [s["bars"][0]["received_at"] for s in bundle["series"]] == [NOW, NOW+1, NOW+1]
     assert not manifest["new_order_authorized"]
+
+
+def health(mt5, **kw):
+    from scripts.agent_mt5_capture import connection_health
+
+    options = {"expected_server": "TEST-DEMO", "expected_login": 12345678,
+               "offset": 0, "reference": "BTCUSD", "clock": lambda: NOW}
+    options.update(kw)
+    return connection_health(mt5, **options)
+
+
+@pytest.mark.parametrize("mode,status", [
+    ("fresh", "REFERENCE_FRESH"),
+    ("disconnected", "TERMINAL_DISCONNECTED"),
+    ("missing_terminal", "TERMINAL_OR_ACCOUNT_UNAVAILABLE"),
+    ("missing_account", "TERMINAL_OR_ACCOUNT_UNAVAILABLE"),
+    ("real", "NON_DEMO_ACCOUNT"),
+    ("api_enabled", "PYTHON_TRADING_NOT_BLOCKED"),
+    ("server", "ACCOUNT_SERVER_MISMATCH"),
+    ("login", "ACCOUNT_LOGIN_MISMATCH"),
+    ("no_quote", "REFERENCE_UNAVAILABLE"),
+    ("stale", "REFERENCE_STALE_OR_OFFSET_MISMATCH"),
+    ("future", "REFERENCE_FUTURE_OR_OFFSET_MISMATCH"),
+    ("ipc_error", "DIAGNOSTIC_READ_UNVERIFIED"),
+])
+def test_connection_health_classifies_without_bar_reads(mode, status):
+    mt5 = FakeMT5()
+    if mode == "disconnected":
+        mt5.terminal.connected = False
+    elif mode == "missing_terminal":
+        mt5.terminal = None
+    elif mode == "missing_account":
+        mt5.account = None
+    elif mode == "real":
+        mt5.account.trade_mode = 2
+    elif mode == "api_enabled":
+        mt5.terminal.tradeapi_disabled = False
+    elif mode == "server":
+        mt5.account.server = "OTHER"
+    elif mode == "login":
+        mt5.account.login = 99999
+    elif mode == "no_quote":
+        mt5.symbol_info_tick = lambda _: None
+    elif mode == "stale":
+        mt5.tick_age = 61
+    elif mode == "future":
+        mt5.tick_age = -1
+    elif mode == "ipc_error":
+        def unavailable(_):
+            raise OSError("private error detail")
+        mt5.symbol_info_tick = unavailable
+    report = health(mt5)
+    assert report["status"] == status
+    assert report["fresh_reference_observed"] is (mode == "fresh")
+    assert not report["internet_outage_verified"]
+    assert not report["root_cause_verified"]
+    assert not report["automatic_reconnect_authorized"]
+    assert not report["new_order_authorized"] and not report["training_authorized"]
+    assert not mt5.calls
+    assert "private error detail" not in str(report)
+    assert "12345678" not in str(report)
+
+
+def test_connection_health_rechecks_identity_after_tick():
+    mt5 = FakeMT5()
+    def switched(_):
+        mt5.account.login = 99999
+        return SimpleNamespace(time=NOW)
+    mt5.symbol_info_tick = switched
+    result = health(mt5)
+    assert result["status"] == "ACCOUNT_LOGIN_MISMATCH"
+    assert not result["demo_identity_and_api_block_observed"]
+    assert not result["fresh_reference_observed"]
+
+
+def test_connection_health_rejects_host_clock_regression():
+    mt5 = FakeMT5()
+    timestamps = iter([NOW, NOW, NOW-1])
+    result = health(mt5, clock=lambda: next(timestamps))
+    assert result["status"] == "HOST_CLOCK_REGRESSION"
+    assert not result["fresh_reference_observed"]
+
+
+def test_connection_health_detects_aging_during_verification():
+    mt5 = FakeMT5()
+    timestamps = iter([NOW, NOW, NOW+61])
+    result = health(mt5, clock=lambda: next(timestamps))
+    assert result["status"] == "REFERENCE_STALE_DURING_CHECK"
+    assert not result["fresh_reference_observed"]
+
+
+@pytest.mark.parametrize("policy", [{"offset": 1}, {"expected_login": True},
+                                     {"expected_server": ""}, {"reference": ""}])
+def test_connection_health_rejects_invalid_policy_before_terminal_access(policy):
+    mt5 = FakeMT5()
+    mt5.account_info = lambda: pytest.fail("unexpected terminal access")
+    with pytest.raises(ValueError, match="invalid explicit connection"):
+        health(mt5, **policy)
