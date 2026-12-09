@@ -71,3 +71,33 @@ payloads for one origin despite a complete slot inventory. CI and
 independent review are required.
 Real operator evidence and the outstanding criteria in issue #302 are
 still required to close 14.1.
+
+
+## Recovery Engine — Connection health observation (preparation)
+
+The existing read-only connector's terminal and reference validation now
+exposes typed diagnostic failure codes while retaining ValueError
+compatibility and the original capture rejection messages. The optional
+connection_health() library function accepts an already attached terminal,
+explicit expected DEMO server/login, fixed offset and reference symbol.
+It checks identity and the external Python trading block before and after
+a single reference tick, checks clock chronology and rejects freshness
+that expires during verification. It distinguishes disconnected terminal,
+unavailable terminal/account, changed identity, disabled protection,
+missing reference, stale/future reference or offset mismatch, clock
+regression and unverified IPC read. It returns a digest-bound observation
+without account login, server identity or raw exception details.
+
+A disconnected terminal does not prove an internet outage; a stale tick
+may instead reflect market inactivity, a wrong offset or a provider issue.
+This is a one-shot diagnostic library, not a watchdog, reconnect controller,
+network test or proof of continuous availability. It does not initialize,
+login, query candles, issue orders, change capture cadence, sleep or retry.
+It has no hard IPC deadline and must not be invoked concurrently with an
+active collector. Later integration must use existing isolated worker
+boundaries, with reviewed timeout and process ownership rules. Nineteen
+synthetic regression instances are defined for failure classes, rechecked
+identity, time regression, freshness expiry and invalid policy.
+This independent preparation does not replace the interrupted evidence
+inspection, and must undergo CI and independent review after PR #309.
+No new capture, training, automatic recovery or trading authority.
