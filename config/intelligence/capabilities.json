@@ -34,6 +34,19 @@
       "validation": "Six synthetic regression cases for plan, identity, locking, missed opening, blocking, rollover and journal consistency."
     },
     {
+      "id": "native_mtf_recovery_state",
+      "version": 1,
+      "description": "Offline advisory MT5 recovery state and bounded cumulative checkpoint inspection",
+      "mode": "operator_only",
+      "maturity": "experimental",
+      "modules": ["scripts/agent_native_mtf_recovery_state.py"],
+      "requires": [],
+      "packages": [],
+      "inputs": ["Pinned health policy and ordered health observations", "Prior checkpoint bytes and independently retained digest for extension"],
+      "limitations": "No terminal access, automated planning, reconnect, resume, trading, training, authenticated source or durable latest-pin guarantee.",
+      "validation": "Synthetic state and checkpoint regressions; live recovery acceptance remains pending."
+    },
+    {
       "id": "capture",
       "version": 1,
       "description": "MT5 candle/tick collection, session scheduling and read-only margin diagnostics",
