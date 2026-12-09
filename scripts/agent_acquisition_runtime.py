@@ -186,7 +186,9 @@ def main():
         if args.action == "run":
             if not args.acknowledge_read_only:
                 raise ValueError("explicit read-only acknowledgment required")
-            result = d1.run(args.campaign, args.expected_plan_sha256, args.login, args.terminal)
+            from scripts.agent_native_mtf_operator import legacy_cli_lease
+            with legacy_cli_lease("legacy-acquisition-runtime"):
+                result = d1.run(args.campaign, args.expected_plan_sha256, args.login, args.terminal)
             if result["state"] != "COMPLETE":
                 parser.exit(2, "Campaign stopped; operator review required.\n")
         elif args.action == "catalog":

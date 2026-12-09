@@ -195,7 +195,9 @@ def main():
         else:
             if not args.acknowledge_read_only:
                 raise ValueError("explicit read-only acknowledgement required")
-            result = run(args.directory, args.expected_plan_sha256, args.login, args.terminal)
+            from scripts.agent_native_mtf_operator import legacy_cli_lease
+            with legacy_cli_lease("legacy-d1-orchestrator"):
+                result = run(args.directory, args.expected_plan_sha256, args.login, args.terminal)
             if result["state"] != "COMPLETE":
                 parser.exit(2, "Campaign stopped; operator review required.\n")
     except KeyboardInterrupt:

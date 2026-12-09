@@ -213,7 +213,7 @@ def operator_lease(root, plan_sha):
     """One cooperating operator CLI campaign per Windows user.
 
     Retain the marker on every abnormal exit, including Ctrl+C. It is not
-    a system-wide mutex or protection against the legacy collector.
+    a system-wide mutex or protection against non-cooperating collectors.
     """
     path = root/"native-mtf-campaign.lock"
     with path.open("x", encoding="ascii") as stream:
@@ -231,6 +231,25 @@ def operator_lease(root, plan_sha):
 
 def is_windows():
     return sys.platform == "win32"
+
+
+
+@contextmanager
+def legacy_cli_lease(entrypoint):
+    """Share the native Windows-user marker with supported legacy CLIs.
+
+    Only top-level run commands acquire it; nested D1/R1 calls and worker
+    subprocesses must not acquire it again. Non-Windows behavior remains
+    unchanged. A legacy marker is a route label, not a native plan pin.
+    """
+    if type(entrypoint) is not str or entrypoint not in {
+            "legacy-r1-session", "legacy-d1-orchestrator", "legacy-acquisition-runtime"}:
+        raise ValueError("unknown cooperative acquisition entrypoint")
+    if not is_windows():
+        yield
+        return
+    with operator_lease(lease_directory(), entrypoint):
+        yield
 
 
 def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
