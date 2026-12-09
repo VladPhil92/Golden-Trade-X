@@ -447,3 +447,75 @@ def test_shared_marker_blocks_an_actual_child_process(tmp_path):
                            capture_output=True, timeout=30, check=False)
     assert child.returncode == 0, child.stderr
     assert not marker.exists()
+
+
+@pytest.mark.skipif(not operator.is_windows(), reason="actual Windows lease path required")
+@pytest.mark.parametrize("route", [
+    "legacy-r1-session", "legacy-d1-orchestrator", "legacy-acquisition-runtime",
+])
+def test_windows_native_lease_mutual_exclusion(tmp_path, monkeypatch, route):
+    """Exercise actual Windows route selection and cross-process file creation."""
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    root = operator.lease_directory()
+    assert root == tmp_path/"GoldenTradeX"
+    marker = root/"native-mtf-campaign.lock"
+    code = """
+import sys
+from scripts import agent_native_mtf_operator as op
+assert op.is_windows()
+try:
+    if sys.argv[1] == "native":
+        with op.operator_lease(op.lease_directory(), "b"*64):
+            pass
+    else:
+        with op.legacy_cli_lease(sys.argv[1]):
+            pass
+except FileExistsError:
+    sys.exit(23)
+"""
+
+    def child(mode):
+        return subprocess.run([sys.executable, "-c", code, mode],
+                              capture_output=True, timeout=30, check=False)
+
+    with operator.operator_lease(root, "a"*64):
+        result = child(route)
+        assert result.returncode == 23, result.stderr
+        assert marker.read_text().strip() == "a"*64
+    with operator.legacy_cli_lease(route):
+        result = child("native")
+        assert result.returncode == 23, result.stderr
+        assert marker.read_text().strip() == route
+    assert not marker.exists()
+    result = child(route)
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+
+
+@pytest.mark.skipif(not operator.is_windows(), reason="actual Windows lease path required")
+def test_windows_native_lease_abrupt_child_exit(tmp_path, monkeypatch):
+    """An abrupt exit must retain the marker in an isolated fixture directory."""
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    root = operator.lease_directory()
+    code = """
+import os
+from scripts import agent_native_mtf_operator as op
+assert op.is_windows()
+with op.legacy_cli_lease("legacy-r1-session"):
+    os._exit(23)
+"""
+    result = subprocess.run([sys.executable, "-c", code],
+                            capture_output=True, timeout=30, check=False)
+    assert result.returncode == 23, result.stderr
+    marker = root/"native-mtf-campaign.lock"
+    assert marker.read_text().strip() == "legacy-r1-session"
+    with pytest.raises(FileExistsError):
+        with operator.operator_lease(root, "a"*64):
+            pytest.fail("unexpected acquisition after abrupt exit")
+    assert marker.read_text().strip() == "legacy-r1-session"
