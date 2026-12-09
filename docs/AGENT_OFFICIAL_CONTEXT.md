@@ -33,3 +33,39 @@ Verify actual provider responses from the operator environment, add release-spec
 ## CMI-02.1 — Separate bounded foreground campaign
 
 See [scheduled official publication capture pilot](AGENT_OFFICIAL_CONTEXT_CAMPAIGN.md). The original one-shot adapter remains unchanged. No automatic service or operational permission is introduced.
+
+
+## CMI-02 — Preparatory isolated RSS worker
+
+A new explicit library function, capture_snapshot_isolated, runs the
+existing fixed-source capture CLI as a separate Python process, without
+shell, standard input or captured output. It requires a new destination
+under an existing caller-owned parent and an explicit UTC deadline.
+The subprocess timeout is at most 120 seconds and also bounded by the
+remaining deadline (one-second reserve); Python subprocess.run kills
+and waits for the direct child after a timeout. This does not bound
+OS process creation, arbitrary filesystem delays, or descendants.
+The parent rechecks exact manifest and raw-source bytes, inventory,
+parse results and chronology through the existing publication ledger,
+then checks the deadline again. No failed/partial artifact is adopted
+as a successful observation; no retry, deletion or silent repair.
+The caller must preserve incomplete evidence for inspection.
+
+Thirteen regression instances are defined: eleven simulated subprocess
+cases and two offline tests launching an actual Python child. The latter
+exercise direct-child timeout/confirmed exit and canonical fixture snapshot
+verification. CI must still execute these tests; they do not demonstrate
+real provider availability or a hard deadline for process creation. The worker is now connected to the schema-2 campaign scheduler through
+an explicit --isolated-worker option on step/run, retaining the existing
+--acknowledge-public-rss requirement. The parent passes the smaller of
+slot end and attempt start + 121 seconds as an exclusive deadline,
+checks again after snapshot verification, persists the clock and only
+then commits a receipt. The child timeout is also limited to 90 seconds
+by default. A failed attempt blocks subsequent acquisition; preserve
+original files and do not retry or remove locks automatically. Legacy
+mode remains the default and schema-1 campaigns cannot use isolation.
+Four additional scheduler regression cases cover three-slot deadlines,
+failed attempts, verification overrun and schema-1 rejection. No campaign
+is started here. Exact-head and post-merge checks and review remain
+required before any separately approved real-provider pilot.
+No change to MT5, sources, credentials, quotas, training or orders.
