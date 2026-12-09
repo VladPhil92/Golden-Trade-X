@@ -18,7 +18,7 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 ## .github (22)
 
 - [`.github/CODEOWNERS`](../.github/CODEOWNERS)
-- [`.github/README.md`](../.github/README.md)
+- [`.github/README.md` (ruta histórica al corte)](https://github.com/VladPhil92/Golden-Trade-X/blob/f33f06c05537d92aff18a33682e7b92a75c0293a/.github/README.md) · [ubicación actual](../.github/GOVERNANCE.md)
 - [`.github/dependabot.yml`](../.github/dependabot.yml)
 - [`.github/scripts/compile-mql5.ps1`](../.github/scripts/compile-mql5.ps1)
 - [`.github/scripts/compile-opportunity-shadow.ps1`](../.github/scripts/compile-opportunity-shadow.ps1)

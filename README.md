@@ -4,6 +4,10 @@
 
 Desarrollado por **CTG One Technology S.A.S.**
 
+[![Licencia MIT](https://img.shields.io/badge/Licencia-MIT-blue.svg)](LICENSE) ![Python](https://img.shields.io/badge/Python-3.12-3776AB) ![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-orange) ![Estado](https://img.shields.io/badge/Estado-Investigaci%C3%B3n%20experimental-lightgrey)
+
+[Arquitectura](#arquitectura-y-estructura-del-software) · [Funcionalidades](#qué-puede-hacer-y-qué-se-está-construyendo) · [Desarrollo](#cómo-avanza-el-desarrollo) · [Documentación](#documentación-y-recursos)
+
 > GTX es un proyecto experimental en desarrollo. La observación de mercado, la investigación cuantitativa y la infraestructura de ejecución tienen distintos niveles de madurez. La operación DEMO transaccional integral y el uso de capital real todavía no están autorizados ni validados.
 
 ## ¿Qué es Golden Trade X?
@@ -60,6 +64,31 @@ MetaTrader 5 proporciona acceso al mercado y a la cuenta del bróker. GTX analiz
 
 Se contempla que el usuario pueda conectar la cuenta desde el Command Center, observar información sin conceder permisos de trading, iniciar una sesión de análisis o captura y, cuando se cumplan los requisitos de validación, autorizar una sesión DEMO. La recepción de datos y la ejecución de órdenes son permisos independientes. La sincronización de cuenta, reconexión y contabilidad deben acreditarse antes de dar por terminada la integración.
 
+## Arquitectura y estructura del software
+
+GTX separa la investigación financiera, el registro de evidencia, la supervisión y la ejecución. Las interfaces no sustituyen los contratos de riesgo ni las autorizaciones. La arquitectura de referencia es [GTX-FIO](docs/AGENT_MASTER_SPECIFICATION.md); el [diseño técnico](docs/ARCHITECTURE.md) describe los componentes existentes.
+
+| Capa / directorio | Responsabilidad |
+|---|---|
+| [MQL5/](MQL5/README.md) | Expert Advisor, señales, gestión de riesgo, órdenes y pruebas nativas dentro de MetaTrader 5. |
+| [scripts/](scripts/README.md) | Adquisición, verificación, inteligencia causal, evaluación de decisiones, investigación y herramientas Python. |
+| [config/](config/README.md) | Contratos, políticas, parámetros y presets versionados. |
+| [data/](data/README.md) | Evidencia de investigación retenida y procedencia; no es un almacén público de credenciales. |
+| [dashboard/](dashboard/README.md) | Dashboards offline y preparación de la interfaz de escritorio. |
+| [tests/](tests/README.md) | Pruebas unitarias, adversariales y de integración; no sustituyen ensayos reales. |
+| [docs/](docs/README.md) | Especificaciones, guías, auditorías y criterios de aceptación. |
+| [.github/](.github/GOVERNANCE.md) | Automatización, workflows y gobernanza de ingeniería. |
+
+### Ciclo de información y decisión
+
+1. Adquirir velas cerradas y contexto de fuentes autorizadas; retener procedencia, reloj y datos ausentes.
+2. Verificar integridad, preservar originales y construir cohortes causales sin anticipar resultados.
+3. Evaluar candidatos LONG, SHORT y NO_TRADE, sus costes, incertidumbre y alternativas.
+4. Someter toda intención a control independiente de capital, exposición, permisos y caducidad.
+5. Solo con autorización separada, ejecutar y reconciliar confirmaciones del bróker; registrar evidencia para evaluación posterior.
+
+Los pasos 3–5 describen el objetivo de integración, no una cadena operativa ya aceptada. M15 conserva su papel de baseline de investigación; las siete temporalidades nativas no son siete estrategias validadas.
+
 ## Command Center: experiencia de usuario
 
 El Command Center es la interfaz de escritorio prevista para utilizar GTX sin depender de comandos de consola en el flujo habitual. Su diseño contempla:
@@ -100,7 +129,21 @@ La primera generación tiene un horizonte definido en **GTX 15.10**. El trabajo 
 | GTX 14.4–14.10 | Integrar riesgo, ejecución, reconciliación, recuperación, contabilidad y prueba DEMO supervisada. |
 | GTX 15.1–15.10 | Auditar el conjunto, completar la interfaz, preparar instalación y revisar el candidato de lanzamiento. |
 
-Al corte técnico del 8 de diciembre de 2026, la ruta crítica sigue en 14.1–14.3; el guardián de riesgo independiente está en diseño y el dashboard en preparación. No existe todavía una campaña oficial completa que demuestre rentabilidad estable ni una autorización para operar con capital real.
+### Estado de desarrollo y siguiente entrega
+
+Corte comprobado: [227ed61](https://github.com/VladPhil92/Golden-Trade-X/commit/227ed617875eff927e96bd4ad0608940c6d1a532), 8 de diciembre de 2026 (Colombia).
+
+| Fase | Implementación observada | Aceptación / condición pendiente |
+|---|---|---|
+| 14.1 — Runtime y adquisición | Captura nativa, verificador, ledger, checkpoints (#280), diagnóstico spawn (#281), conector y CLI (#283) integrados. | **Única fase activa.** Consolidar rutas de adquisición, coordinación legacy, exclusión cooperativa, recuperación y ensayo sostenido Windows/MT5 de solo lectura. |
+| 14.2 — Inteligencia causal | Código parcial ya integrado, incluidos desarrollos multitemporales (#297). | Congelada hasta aceptar 14.1; integración no equivale a validación causal. |
+| 14.3 — Motor de decisiones | Investigación integrada; ensayo predictivo sintético de 100 orígenes documentado. | Congelada; economía de 100, evidencia prospectiva y G1/G2 pendientes. |
+| 14.4–14.10 — Riesgo y despliegue | Diseño y componentes previos reutilizables. | Congeladas; respetar dependencias y autorización DEMO separada. |
+| 15.1–15.10 — Candidato de lanzamiento | Preparación de interfaz y otros componentes conservada. | Congeladas; no ampliar el dashboard ni declarar un release aceptado. |
+
+El [ensayo predictivo sintético 100](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47987991986) y el [ensayo económico sintético 4](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/47992451899) son evidencias distintas, no resultados de mercado ni prueba de rentabilidad. No se reconoce aceptación de G1–G5. El horizonte final sigue siendo GTX 15.10: GO para revisión, NO-GO o DEFERRED.
+
+La secuencia actual es estricta: cerrar criterios de 14.1 antes de iniciar 14.2, aplicar el [procedimiento CIV](docs/GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md) y conservar código y ramas ya existentes. No existe todavía una campaña oficial completa que demuestre rentabilidad estable ni autorización para operar con capital real.
 
 Consulta la [matriz de progreso](docs/GTX_COMPONENT_PROGRESS.md) para los hitos verificables y el [Plan Maestro](docs/GTX_MASTER_ROADMAP.md) para las dependencias, criterios de aceptación y límites de alcance. Los hitos no equivalen a un porcentaje de preparación comercial.
 
@@ -110,6 +153,7 @@ Consulta la [matriz de progreso](docs/GTX_COMPONENT_PROGRESS.md) para los hitos 
 - [Estado de implementación](docs/GTX_IMPLEMENTATION_STATUS.md): situación técnica de los componentes.
 - [Inteligencia financiera continua](docs/GTX_CONTINUOUS_MARKET_INTELLIGENCE.md): propuesta de observación, noticias y aprendizaje.
 - [Mapa del repositorio](docs/REPOSITORY_MAP.md) e [índice documental](docs/README.md): navegación para desarrolladores.
+- [Automatización y gobernanza](.github/GOVERNANCE.md): controles CI, seguridad y workflows.
 - [Licencia MIT](LICENSE).
 
 ---
@@ -121,7 +165,7 @@ La siguiente sección conserva el detalle de ingeniería y los cortes histórico
 <details>
 <summary>Consultar estado técnico, arquitectura, pruebas, instalación manual e historial de desarrollo</summary>
 
-## Estado actual — 8 diciembre 2026
+## Estado histórico — 8 diciembre 2026 (corte f33f06c)
 
 Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a): 707 archivos y 34 directorios. [Matriz de fases con barras](docs/GTX_COMPONENT_PROGRESS.md) · [Inventario por componente](docs/REPOSITORY_COMPONENT_INVENTORY.md) · [Mapa](docs/REPOSITORY_MAP.md). GTX conserva M15 como baseline de investigación y cuenta con piloto nativo M1/M5/M15/M30/H1/H4/D1, no con siete estrategias aceptadas. Ruta crítica 14.1–14.3; 14.4 diseño offline; 15.7 UI preparatoria. PR #281/#282/#283 abiertos. Reproducible Validation exitoso; CI/Security/MQL5 Windows en curso en el head exacto. Gates G1–G5 sin aceptación acreditada; sin DEMO transaccional ni live.
 
@@ -134,7 +178,7 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 | 15.7 | Command Center | `██░░░ 2/5` | UI-01 diseño; UI-02 herramientas; UI-02 aceptación; UI-03 shell; UI-04–11 integración/aceptación | #256, #258, #261, #268, #271–276, #278; #282 abierto | Benchmark Windows, identidad/licencia y shell; UI-03 preparatorio no cerrado |
 | 15.10 | Release Candidate | `█░░░ 1/4` | Criterios; candidato congelado; evidencia; dictamen | Plan Maestro | GO para revisión / NO-GO / DEFERRED; sin live |
 
-Barras = hitos observados de alcance desigual, no porcentajes de preparación. El resto de este README conserva información histórica; para estado actual prevalece el corte anterior y la matriz.
+Barras = hitos históricos observados de alcance desigual, no porcentajes de preparación. Para el estado de desarrollo al corte más reciente de esta portada, consultar la sección superior; la matriz conserva su propio corte.
 
 [![CI](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/ci.yml/badge.svg)](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/ci.yml)
 [![MQL5 Windows Build](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/mql5-windows.yml/badge.svg)](https://github.com/VladPhil92/Golden-Trade-X/actions/workflows/mql5-windows.yml)
