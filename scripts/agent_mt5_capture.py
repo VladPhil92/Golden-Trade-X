@@ -114,6 +114,7 @@ def connection_health(mt5, *, expected_server, expected_login, offset,
     start = timestamp()
     last = start
     age = None
+    quote_at = None
     terminal_checks = 0
 
     def checked_clock():
@@ -130,16 +131,20 @@ def connection_health(mt5, *, expected_server, expected_login, offset,
         try:
             quote = check_clock(mt5, offset, reference, checked_clock)
             age = quote["corrected_tick_age_seconds"]
+            quote_at = quote["host_utc"]
             status = "REFERENCE_FRESH"
         except ClockReferenceUnavailable:
             status = "REFERENCE_UNAVAILABLE"
         except ClockReferenceAgeError as exc:
             age = exc.age
+            quote_at = exc.host_utc
             status = ("REFERENCE_FUTURE_OR_OFFSET_MISMATCH" if age < 0
                       else "REFERENCE_STALE_OR_OFFSET_MISMATCH")
         verify_terminal(mt5, expected_server, expected_login)
         terminal_checks = 2
         checked_clock()
+        if status == "REFERENCE_FRESH" and age + last - quote_at > 60:
+            status = "REFERENCE_STALE_DURING_CHECK"
     except TerminalCheckError as exc:
         status = exc.code
         age = None
@@ -150,7 +155,9 @@ def connection_health(mt5, *, expected_server, expected_login, offset,
         "schema": 1, "model": "GTX_MT5_CONNECTION_HEALTH_V1", "status": status,
         "started_at_utc": start, "last_observed_utc": last,
         "clock_reference": reference, "declared_offset_seconds": offset,
-        "corrected_tick_age_seconds": age, "terminal_checks_completed": terminal_checks,
+        "reference_observed_at_utc": quote_at,
+        "corrected_tick_age_at_reference_seconds": age,
+        "terminal_checks_completed": terminal_checks,
         "demo_identity_and_api_block_observed": terminal_checks == 2,
         "fresh_reference_observed": status == "REFERENCE_FRESH",
         "internet_outage_verified": False, "root_cause_verified": False,
