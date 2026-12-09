@@ -372,3 +372,76 @@ def test_rss_legacy_plan_remains_readable_without_clock_claim(tmp_path):
     assert result["plan_schema"] == 1 and not result["persisted_clock_supported"]
     assert result["retained_clock_utc"] is None
     assert not (folder/"clock.json").exists()
+
+
+def test_isolated_rss_foreground_binds_each_slot_deadline(tmp_path):
+    folder, pin, clock = campaign(tmp_path, slots=3)
+    deadlines = []
+
+    def isolated(folder, *, deadline_utc, clock):
+        deadlines.append(deadline_utc)
+        fixture_capture(folder, clock=clock)
+
+    report = run_foreground(folder, pin, clock=clock, sleep=clock.sleep,
+                            capture=lambda *a, **k: pytest.fail("legacy capture"),
+                            isolated=True, isolated_capture=isolated)
+    assert states(report) == ["OBSERVED"] * 3
+    assert deadlines == [START+121, START+421, START+721]
+    assert not report["new_order_authorized"]
+
+
+def test_isolated_rss_failure_retains_attempt_and_blocks_resume(tmp_path):
+    folder, pin, clock = campaign(tmp_path)
+    clock.now = START
+    calls = []
+
+    def isolated(folder, *, deadline_utc, clock):
+        calls.append(deadline_utc)
+        fixture_capture(folder, clock=clock)
+        raise ValueError("simulated isolated timeout")
+
+    with pytest.raises(ValueError, match="timeout"):
+        step(folder, pin, clock=clock, isolated=True, isolated_capture=isolated)
+    slot = folder/"slot-0000"
+    assert (slot/"attempt.json").is_file()
+    assert (slot/"snapshot"/"manifest.json").is_file()
+    assert not (slot/"receipt.json").exists()
+    clock.now = START+300
+    with pytest.raises(ValueError, match="incomplete"):
+        step(folder, pin, clock=clock, isolated=True, isolated_capture=isolated)
+    assert calls == [START+121]
+
+
+def test_isolated_rss_late_boundary_and_verification_overrun(tmp_path, monkeypatch):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+    clock.now = START+180
+    original = runtime.load_snapshot
+
+    def isolated(folder, *, deadline_utc, clock):
+        assert deadline_utc == START+300
+        fixture_capture(folder, clock=clock)
+
+    def late(*args):
+        report = original(*args)
+        clock.now = START+300
+        return report
+
+    monkeypatch.setattr(runtime, "load_snapshot", late)
+    with pytest.raises(ValueError, match="verification budget"):
+        step(folder, pin, clock=clock, isolated=True, isolated_capture=isolated)
+    assert not (folder/"slot-0000"/"receipt.json").exists()
+
+
+def test_isolated_rss_requires_versioned_clock(tmp_path):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder = tmp_path/"legacy"
+    folder.mkdir()
+    raw = runtime._bytes(runtime._plan(START, 1, schema=1))
+    (folder/"plan.json").write_bytes(raw)
+    with pytest.raises(ValueError, match="schema-2"):
+        step(folder, runtime._sha(raw), clock=Clock(START), isolated=True,
+             isolated_capture=lambda *a, **k: pytest.fail("legacy launch"))
+    assert not list(folder.glob("slot-*"))
