@@ -107,8 +107,8 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
     if expected_account_pin is not None:
         tf.pin(expected_account_pin)
     if (type(database_raw) is not bytes or not 100 <= len(database_raw) <= MAX_SQLITE_BYTES
-            or database_raw[:16] != b"SQLite format 3\\x00"
-            or database_raw[18:20] != b"\\x01\\x01"):
+            or database_raw[:16] != b"SQLite format 3\x00"
+            or database_raw[18:20] != b"\x01\x01"):
         raise ValueError("standalone rollback-journal SQLite copy required")
     with closing(sqlite3.connect(":memory:")) as db:
         db.deserialize(database_raw)
