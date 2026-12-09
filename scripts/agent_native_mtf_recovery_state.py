@@ -141,3 +141,109 @@ def evaluate(reports, *, expected_policy_sha256, min_spacing_seconds,
     }
     result["report_sha256"] = health_digest(result)
     return result
+
+
+# A bounded cumulative checkpoint is deliberately separate from live recovery.
+# The operator must retain each returned byte digest independently.
+CHECKPOINT_MODEL = "GTX_MT5_RECOVERY_CHECKPOINT_V1"
+MAX_CHECKPOINT_BYTES = 512 * 1024
+
+
+def _checkpoint_bytes(reports, previous_sha256, **policy):
+    from scripts import agent_timeframe_registry as tf
+
+    state = evaluate(reports, **policy)
+    record = {"schema": 1, "model": CHECKPOINT_MODEL,
+              "previous_checkpoint_sha256": previous_sha256,
+              "health_reports": reports, "state": state}
+    raw = tf.encoded(record)
+    if len(raw) > MAX_CHECKPOINT_BYTES:
+        raise ValueError("recovery checkpoint byte budget exceeded")
+    return raw
+
+
+def initial_checkpoint(reports, **policy):
+    """Explicit new diagnostic history, never a reset of an existing one."""
+    return _checkpoint_bytes(reports, None, **policy)
+
+
+def verify_checkpoint(raw, expected_sha256, *, expected_policy_sha256):
+    """Validate pinned bytes and reconstruct the entire cumulative state."""
+    import json
+    from scripts import agent_timeframe_registry as tf
+    from scripts.agent_daily_session_calendar import reject_constant
+
+    if type(raw) is not bytes or not 0 < len(raw) <= MAX_CHECKPOINT_BYTES:
+        raise ValueError("invalid recovery checkpoint bytes")
+    if tf.digest(raw) != _pin(expected_sha256):
+        raise ValueError("recovery checkpoint digest mismatch")
+    try:
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=tf.strict_object,
+                            parse_constant=reject_constant)
+    except (UnicodeError, RecursionError) as exc:
+        raise ValueError("invalid recovery checkpoint encoding") from exc
+    tf.exact(record, ("schema", "model", "previous_checkpoint_sha256",
+                      "health_reports", "state"))
+    if type(record["schema"]) is not int or record["schema"] != 1 or record["model"] != CHECKPOINT_MODEL:
+        raise ValueError("unsupported recovery checkpoint")
+    prior = record["previous_checkpoint_sha256"]
+    if prior is not None:
+        _pin(prior)
+    state = record["state"]
+    if type(state) is not dict:
+        raise ValueError("invalid recovery checkpoint state")
+    try:
+        reconstructed = _checkpoint_bytes(
+            record["health_reports"], prior,
+            expected_policy_sha256=expected_policy_sha256,
+            min_spacing_seconds=state["min_spacing_seconds"],
+            max_observation_gap_seconds=state["max_observation_gap_seconds"],
+            as_of_utc=state["as_of_utc"])
+    except KeyError as exc:
+        raise ValueError("missing recovery checkpoint policy") from exc
+    if reconstructed != raw:
+        raise ValueError("recovery checkpoint reconstruction mismatch")
+    return record
+
+
+def extend_checkpoint(previous_raw, previous_sha256, new_reports, *,
+                      expected_policy_sha256, as_of_utc):
+    """Append new reports without dropping a prior blocking observation."""
+    previous = verify_checkpoint(previous_raw, previous_sha256,
+                                 expected_policy_sha256=expected_policy_sha256)
+    prior_state = previous["state"]
+    if type(new_reports) is not list or not 1 <= len(new_reports) <= MAX_REPORTS:
+        raise ValueError("new health observations required")
+    if len(previous["health_reports"]) + len(new_reports) > MAX_REPORTS:
+        raise ValueError("recovery history exhausted; preserve and review")
+    as_of = _integer(as_of_utc, prior_state["as_of_utc"], 253402300799)
+    for row in new_reports:
+        _, start, _, _ = _validate(row, expected_policy_sha256)
+        if start < prior_state["as_of_utc"]:
+            raise ValueError("new health observation precedes retained cutoff")
+    return _checkpoint_bytes(
+        previous["health_reports"] + new_reports, previous_sha256,
+        expected_policy_sha256=expected_policy_sha256,
+        min_spacing_seconds=prior_state["min_spacing_seconds"],
+        max_observation_gap_seconds=prior_state["max_observation_gap_seconds"],
+        as_of_utc=as_of)
+
+
+def publish_extension(previous_path, previous_sha256, output, new_reports, *,
+                      expected_policy_sha256, as_of_utc):
+    """Publish a new immutable local checkpoint, never replace the prior one."""
+    from pathlib import Path
+    from scripts import agent_native_mtf_runtime as runtime
+    from scripts import agent_report_publication as publication
+    from scripts import agent_timeframe_registry as tf
+
+    previous_path = Path(previous_path)
+    destination = publication.output_path(output, (previous_path,))
+    raw = extend_checkpoint(runtime.read(previous_path, MAX_CHECKPOINT_BYTES),
+                            previous_sha256, new_reports,
+                            expected_policy_sha256=expected_policy_sha256,
+                            as_of_utc=as_of_utc)
+    publication.publish_bytes(destination, raw, MAX_CHECKPOINT_BYTES)
+    return {"checkpoint_sha256": tf.digest(raw), "checkpoint_bytes": len(raw),
+            "previous_checkpoint_sha256": previous_sha256,
+            "resume_authorized": False, "new_order_authorized": False}
