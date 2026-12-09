@@ -35,9 +35,11 @@ publications and possible URL variants are separate counts. The report
 binds the plan and canonical publication-ledger bytes by SHA-256; it does
 not return article titles. An empty campaign has no ledger digest.
 
-Six synthetic regression cases cover complete reproducible evidence and
+Eight synthetic regression instances cover complete reproducible evidence and
 canonical digest parity, missing slots/provider failure, empty campaign,
-empty feed, partial parse, and early cutoff/lock/tampering. Tests are
+empty feed, partial parse, early cutoff/lock/tampering, and two locally
+repinned timing violations. Reconstruction rechecks the same 120-second
+capture budget and latest admissible start used by the live step. Tests are
 defined, not locally executed; exact-head CI and independent review are
 required. A structural screen is not operator acceptance, source
 authentication, verified quota compliance, provider rights, coverage,
