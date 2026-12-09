@@ -128,3 +128,98 @@ def test_determinism_and_no_mutation():
 def test_rejects_invalid_policy(kwargs):
     with pytest.raises(ValueError):
         state([sample(NOW)], **kwargs)
+
+
+def checkpoint(reports, cutoff=None):
+    from scripts.agent_native_mtf_recovery_state import initial_checkpoint
+
+    return initial_checkpoint(reports, expected_policy_sha256=PIN,
+                              min_spacing_seconds=5, max_observation_gap_seconds=60,
+                              as_of_utc=cutoff if cutoff is not None else reports[-1]["last_observed_utc"])
+
+
+def test_checkpoint_extension_preserves_latch_and_exact_prefix(tmp_path):
+    from scripts import agent_native_mtf_recovery_state as recovery
+    from scripts import agent_timeframe_registry as tf
+
+    raw = checkpoint([sample(NOW, "account")])
+    pin = tf.digest(raw)
+    previous = tmp_path/"previous.json"
+    previous.write_bytes(raw)
+    output = tmp_path/"next.json"
+    rows = [sample(NOW+5), sample(NOW+10)]
+    receipt = recovery.publish_extension(previous, pin, output, rows,
+                                         expected_policy_sha256=PIN, as_of_utc=NOW+10)
+    record = recovery.verify_checkpoint(output.read_bytes(), receipt["checkpoint_sha256"],
+                                         expected_policy_sha256=PIN)
+    assert record["previous_checkpoint_sha256"] == pin
+    assert record["health_reports"] == [sample(NOW, "account")] + rows
+    assert record["state"]["state"] == "BLOCKED"
+    assert record["state"]["blocking_latched"]
+    assert previous.read_bytes() == raw
+    assert not receipt["resume_authorized"]
+    with pytest.raises(FileExistsError):
+        recovery.publish_extension(previous, pin, output, rows,
+                                    expected_policy_sha256=PIN, as_of_utc=NOW+10)
+
+
+@pytest.mark.parametrize("mode", ["digest", "policy", "state", "cutoff", "past", "replay"])
+def test_checkpoint_rejects_invalid_extension(mode):
+    import json
+    from scripts import agent_native_mtf_recovery_state as recovery
+    from scripts import agent_timeframe_registry as tf
+
+    raw = checkpoint([sample(NOW)], NOW+2)
+    pin = tf.digest(raw)
+    policy = PIN
+    rows = [sample(NOW+5)]
+    cutoff = NOW+5
+    if mode == "digest":
+        pin = "a"*64
+    elif mode == "policy":
+        policy = "b"*64
+    elif mode == "state":
+        record = json.loads(raw)
+        record["state"]["resume_authorized"] = True
+        raw = tf.encoded(record)
+        pin = tf.digest(raw)
+    elif mode == "cutoff":
+        cutoff = NOW+1
+    elif mode == "past":
+        rows = [sample(NOW+1)]
+    elif mode == "replay":
+        rows = [sample(NOW)]
+    with pytest.raises(ValueError):
+        recovery.extend_checkpoint(raw, pin, rows, expected_policy_sha256=policy,
+                                   as_of_utc=cutoff)
+
+
+def test_checkpoint_capacity_never_silently_discards_history():
+    from scripts import agent_native_mtf_recovery_state as recovery
+    from scripts import agent_timeframe_registry as tf
+
+    reports = [sample(NOW+i*5) for i in range(recovery.MAX_REPORTS)]
+    raw = checkpoint(reports)
+    with pytest.raises(ValueError, match="history exhausted"):
+        recovery.extend_checkpoint(raw, tf.digest(raw), [sample(NOW+128*5)],
+                                   expected_policy_sha256=PIN, as_of_utc=NOW+128*5)
+
+
+def test_checkpoint_publication_failure_preserves_previous(tmp_path, monkeypatch):
+    from scripts import agent_native_mtf_recovery_state as recovery
+    from scripts import agent_report_publication as publication
+    from scripts import agent_timeframe_registry as tf
+
+    raw = checkpoint([sample(NOW)])
+    previous, output = tmp_path/"previous.json", tmp_path/"next.json"
+    previous.write_bytes(raw)
+
+    def fail(*_):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(publication, "publish_bytes", fail)
+    with pytest.raises(OSError, match="disk failure"):
+        recovery.publish_extension(previous, tf.digest(raw), output, [sample(NOW+5)],
+                                    expected_policy_sha256=PIN, as_of_utc=NOW+5)
+    assert previous.read_bytes() == raw
+    assert not output.exists()
