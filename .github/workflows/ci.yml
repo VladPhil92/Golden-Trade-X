@@ -288,6 +288,12 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
         run: python -m pytest tests/test_agent_system_integration.py -v --tb=short
+      - name: Windows acquisition exclusion and interrupted process evidence
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: >-
+          python -m pytest tests/test_agent_native_mtf_operator.py -v --tb=short
+          -k "legacy_and_native_share_windows_marker or legacy_marker_retained_on_abnormal_exit or legacy_non_windows_unchanged_and_unknown_route_rejected or legacy_run_cli_checks_lease_before_runner or shared_marker_blocks_an_actual_child_process or windows_native_lease"
       - name: Native Tk widget construction
         run: python -m scripts.agent_desktop --smoke
 
