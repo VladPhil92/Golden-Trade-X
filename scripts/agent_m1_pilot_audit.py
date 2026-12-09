@@ -243,6 +243,106 @@ def audit_continuity(csv_raw, database_raw, *, symbols, expected_server,
     return report
 
 
+
+MAX_SESSION_PAIRS = 16
+MAX_SESSION_INPUT_BYTES = 32 * 1024 * 1024
+MAX_SESSION_OUTPUT_BYTES = 8 * 1024 * 1024
+
+
+def inventory_sessions(sessions, *, symbols, expected_server, expected_offset,
+                       expected_account_pin, as_of_utc):
+    """Compare pinned original stopped M1 pairs; never combine with native MTF.
+
+    An origin is symbol and minute within one explicit account/server/offset
+    policy. Different recorded payloads are review conflicts, including
+    spread changes. Receipt times are witnesses, not part of the payload.
+    """
+    from scripts import agent_timeframe_registry as tf
+
+    tf.pin(expected_account_pin)
+    cutoff = tf.integer(as_of_utc, 1, tf.MAX_TIMESTAMP-1)
+    if type(sessions) is not list or not 1 <= len(sessions) <= MAX_SESSION_PAIRS:
+        raise ValueError("M1 session inventory outside budget")
+    total = 0
+    unique = {}
+    for entry in sessions:
+        tf.exact(entry, ("csv", "sqlite", "csv_sha256", "sqlite_sha256"))
+        for field, limit in (("csv", MAX_BYTES), ("sqlite", MAX_SQLITE_BYTES)):
+            data = entry[field]
+            if type(data) is not bytes or not 0 < len(data) <= limit:
+                raise ValueError("M1 session input byte budget exceeded")
+            total += len(data)
+            if total > MAX_SESSION_INPUT_BYTES:
+                raise ValueError("M1 aggregate input byte budget exceeded")
+            if tf.digest(data) != tf.pin(entry[field+"_sha256"]):
+                raise ValueError("M1 session digest mismatch")
+        key = (entry["csv_sha256"], entry["sqlite_sha256"])
+        unique.setdefault(key, entry)
+
+    retained, origins = [], {}
+    for (csv_pin, sqlite_pin), entry in sorted(unique.items()):
+        audit_result = audit_pair(entry["csv"], entry["sqlite"], symbols=symbols,
+                                  expected_server=expected_server,
+                                  expected_offset=expected_offset,
+                                  expected_account_pin=expected_account_pin)
+        if audit_result["prospective_start_utc"] > cutoff:
+            raise ValueError("M1 session starts after inventory cutoff")
+        retained.append({"csv_sha256": csv_pin, "sqlite_sha256": sqlite_pin,
+                         "audit": audit_result})
+        reader = csv.DictReader(io.StringIO(entry["csv"].decode("utf-8"), newline=""),
+                                strict=True)
+        for row in reader:
+            opened = utc_seconds(row["open_utc"])
+            received = utc_seconds(row["received_utc"])
+            if received > cutoff:
+                raise ValueError("M1 receipt after inventory cutoff")
+            key = (row["symbol"], opened)
+            payload = {"close_utc": utc_seconds(row["close_utc"]),
+                       **{name: float(row[name]) for name in FIELDS[5:9]},
+                       **{name: int(row[name]) for name in FIELDS[9:12]}}
+            digest = tf.digest(tf.encoded(payload))
+            origins.setdefault(key, {}).setdefault(digest, []).append(
+                {"csv_sha256": csv_pin, "sqlite_sha256": sqlite_pin,
+                 "claimed_received_utc": received})
+    rows = []
+    counts = {symbol: {"distinct_origins": 0, "consistent_origins": 0,
+                       "conflicted_origins": 0, "witnesses": 0}
+              for symbol in symbols}
+    for (symbol, opened), variants in sorted(origins.items()):
+        conflict = len(variants) > 1
+        items = [{"payload_sha256": pin,
+                  "witnesses": sorted(witnesses, key=lambda w: (
+                      w["claimed_received_utc"], w["csv_sha256"], w["sqlite_sha256"]))}
+                 for pin, witnesses in sorted(variants.items())]
+        count = counts[symbol]
+        count["distinct_origins"] += 1
+        count["conflicted_origins" if conflict else "consistent_origins"] += 1
+        count["witnesses"] += sum(len(item["witnesses"]) for item in items)
+        rows.append({"symbol": symbol, "open_utc": opened,
+                     "status": "CONFLICT_REVIEW_REQUIRED" if conflict else "CONSISTENT_PAYLOAD",
+                     "variants": items})
+    report = {"schema": 1, "model": "GTX_M1_SESSION_EVIDENCE_INVENTORY_V1",
+              "as_of_utc": cutoff, "server": expected_server,
+              "offset_seconds": expected_offset,
+              "account_policy_sha256": tf.digest(tf.encoded({
+                  "account_pin": expected_account_pin, "server": expected_server,
+                  "offset_seconds": expected_offset, "symbols": list(symbols)})),
+              "distinct_pairs": len(retained), "duplicate_pairs": len(sessions)-len(retained),
+              "input_bytes": total, "sessions": retained, "counts": counts, "origins": rows,
+              "status": ("CONFLICT_REVIEW_REQUIRED" if any(
+                  item["conflicted_origins"] for item in counts.values())
+                  else "INVENTORY_REVIEW_REQUIRED"),
+              "source_authentication_verified": False, "historical_availability_verified": False,
+              "independent_sessions_verified": False, "native_mtf_compatibility_verified": False,
+              "market_completeness_verified": False, "dataset_accepted": False,
+              "training_authorized": False, "acquisition_authorized": False,
+              "new_order_authorized": False}
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    if len(tf.encoded(report)) > MAX_SESSION_OUTPUT_BYTES:
+        raise ValueError("M1 session inventory output budget exceeded")
+    return report
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("csv", type=Path)
