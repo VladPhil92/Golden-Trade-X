@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from scripts.agent_memory import strict_json
@@ -219,6 +220,79 @@ def run_foreground(directory, expected_pin, *, clock=time.time, sleep=time.sleep
     raise ValueError("foreground iteration budget exhausted")
 
 
+
+def audit_campaign(directory, expected_pin, as_of):
+    """Offline structural screen of a stopped, preserved RSS campaign.
+
+    Reuse scheduler verification and the stricter original-publication ledger.
+    The explicit cutoff is a caller claim, not an independently attested clock.
+    """
+    from scripts import agent_official_publication_ledger as ledger
+
+    directory = Path(directory)
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("invalid campaign directory")
+    as_of = epoch(as_of)
+    expected_pin = ledger._pin(expected_pin)
+    plan = _load_plan(directory, expected_pin)
+    if as_of < plan["start_utc"] + plan["slots"] * PERIOD:
+        raise ValueError("terminal campaign cutoff required")
+    lock = directory / "campaign.lock"
+    with lock.open("x", encoding="ascii") as handle:
+        handle.write("offline-audit\\n")
+    try:
+        seen = _verify(directory, plan, as_of)
+        schedule = _report(plan, seen, as_of)
+        inputs = [(directory / f"slot-{index:04d}" / "snapshot", row["manifest_sha256"])
+                  for index, row in sorted(seen.items())]
+        publications = ledger.build_ledger(inputs, as_of) if inputs else None
+        counts = {sid: {"CAPTURED": 0, "NO_ITEMS": 0, "PARTIAL_PARSE": 0,
+                        "UNAVAILABLE": 0, "MISSED_SLOT": plan["slots"] - len(seen),
+                        "parsed_items": 0, "rejected_items": 0}
+                  for sid in SOURCES}
+        if publications is not None:
+            for snapshot in publications["snapshots"]:
+                for source in snapshot["source_status"]:
+                    row = counts[source["source_id"]]
+                    row[source["status"]] += 1
+                    row["parsed_items"] += source["parsed_items"] or 0
+                    row["rejected_items"] += source["rejected_items"] or 0
+        needs_review = any(v["UNAVAILABLE"] or v["PARTIAL_PARSE"] or v["MISSED_SLOT"]
+                           for v in counts.values())
+        # Bind the exact complete publication report without returning titles
+        # or multiplying the existing bounded ledger output.
+        ledger_pin = None
+        if publications is not None:
+            raw = (json.dumps(publications, sort_keys=True, separators=(",", ":"),
+                              allow_nan=False, ensure_ascii=True) + "\\n").encode("utf-8")
+            if len(raw) > ledger.MAX_REPORT_BYTES:
+                raise ValueError("publication ledger byte budget exceeded")
+            ledger_pin = _sha(raw)
+        result = {
+            "schema": 1, "model": "GTX_OFFICIAL_RSS_CAMPAIGN_AUDIT_V1",
+            "status": ("TERMINAL_REVIEW_REQUIRED" if needs_review
+                       else "TERMINAL_STRUCTURAL_SCREEN_COMPLETE"),
+            "plan_sha256": expected_pin, "as_of": as_of,
+            "planned_slots": plan["slots"], "observed_slots": len(seen),
+            "missed_slots": plan["slots"] - len(seen),
+            "source_counts": counts, "schedule": schedule,
+            "publication_ledger_sha256": ledger_pin,
+            "unique_publications": publications["unique_publication_count"] if publications else 0,
+            "repeat_observations": publications["repeat_observation_count"] if publications else 0,
+            "possible_url_variant_groups": len(publications["possible_url_variants"]) if publications else 0,
+            "operator_process_exit_verified": False,
+            "provider_terms_verified": False, "quota_compliance_verified": False,
+            "source_authentication_verified": False, "historical_availability_verified": False,
+            "news_coverage_complete": False, "absence_of_news_verified": False,
+            "independent_acceptance_verified": False, "network_requests_performed": False,
+            "training_authorized": False, "new_order_authorized": False,
+        }
+        result["audit_sha256"] = _sha(_bytes(result))
+        return result
+    finally:
+        lock.unlink()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -231,15 +305,21 @@ def main():
         command.add_argument("--directory", required=True, type=Path)
         command.add_argument("--expected-plan-sha256", required=True)
         command.add_argument("--acknowledge-public-rss", required=True, action="store_true")
+    audit = sub.add_parser("audit")
+    audit.add_argument("--directory", required=True, type=Path)
+    audit.add_argument("--expected-plan-sha256", required=True)
+    audit.add_argument("--as-of", required=True, type=int)
     args = parser.parse_args()
     try:
         if args.command == "init":
             result = {"plan_sha256": initialize(args.directory, args.start_utc, args.slots)}
+        elif args.command == "audit":
+            result = audit_campaign(args.directory, args.expected_plan_sha256, args.as_of)
         else:
             action = step if args.command == "step" else run_foreground
             result = action(args.directory, args.expected_plan_sha256)
         print(json.dumps(result, indent=2, allow_nan=False))
-    except (OSError, ValueError, TypeError, KeyError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, ET.ParseError) as exc:
         parser.exit(2, f"GTX RSS campaign rejected: {exc}\n")
 
 
