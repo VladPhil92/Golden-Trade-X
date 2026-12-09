@@ -222,3 +222,55 @@ def test_isolated_rss_invalid_budget_does_not_launch(tmp_path, monkeypatch, time
         official.capture_snapshot_isolated(target, deadline_utc=NOW+deadline,
                                            timeout_seconds=timeout, clock=lambda: NOW)
     assert not target.exists()
+
+
+def test_isolated_rss_real_child_timeout_confirms_exit(tmp_path, monkeypatch):
+    """Exercise actual OS subprocess timeout with no external requests."""
+    from scripts import agent_official_context as official
+
+    target = tmp_path/"snapshot"
+    actual_run = official.subprocess.run
+    actual_popen = official.subprocess.Popen
+    children = []
+
+    class ObservedProcess(actual_popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            children.append(self)
+
+    def offline_run(_command, **kwargs):
+        return actual_run([official.sys.executable, "-c", "import time; time.sleep(60)"],
+                          **kwargs)
+
+    monkeypatch.setattr(official.subprocess, "Popen", ObservedProcess)
+    monkeypatch.setattr(official.subprocess, "run", offline_run)
+    with pytest.raises(ValueError, match="isolated RSS timeout"):
+        official.capture_snapshot_isolated(target, deadline_utc=NOW+10,
+                                           timeout_seconds=2, clock=lambda: NOW)
+    assert len(children) == 1
+    assert children[0].poll() is not None
+    assert not target.exists()
+
+
+def test_isolated_rss_real_child_offline_snapshot(tmp_path, monkeypatch):
+    """An actual child writes canonical fixture bytes; parent revalidates."""
+    from scripts import agent_official_context as official
+
+    target = tmp_path/"snapshot"
+    actual_run = official.subprocess.run
+    child = (
+        "import sys; from pathlib import Path; "
+        "from scripts.agent_official_context import capture_snapshot; "
+        "from tests.test_agent_official_context import feed, NOW; "
+        "capture_snapshot(Path(sys.argv[1]), fetch=feed, clock=lambda: NOW)"
+    )
+
+    def offline_run(_command, **kwargs):
+        return actual_run([official.sys.executable, "-c", child, str(target)], **kwargs)
+
+    monkeypatch.setattr(official.subprocess, "run", offline_run)
+    result = official.capture_snapshot_isolated(target, deadline_utc=NOW+61,
+                                                timeout_seconds=60, clock=lambda: NOW)
+    assert result["new_order_authorized"] is False
+    assert result["completed_at"] == NOW
+    assert load_snapshot(target, NOW)["all_feeds_parsed_without_error"]
