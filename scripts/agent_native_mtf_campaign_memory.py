@@ -177,10 +177,19 @@ def project_context(groups, as_of_utc, max_close_age_seconds):
     broker-session assertions. Never accept a derived later memory snapshot
     or silently fall back to an older bar after a rejected/conflicting sweep.
     """
+    policy = _close_age_policy(max_close_age_seconds)
+    return _project_context(consolidate(groups, as_of_utc), policy)
+
+
+def _close_age_policy(max_close_age_seconds):
     tf.exact(max_close_age_seconds, tf.FRAMES)
-    policy = {name: tf.integer(max_close_age_seconds[name], 1,
-                               MAX_CLOSE_AGE_SECONDS) for name in tf.FRAMES}
-    report = consolidate(groups, as_of_utc)
+    return {name: tf.integer(max_close_age_seconds[name], 1,
+                             MAX_CLOSE_AGE_SECONDS) for name in tf.FRAMES}
+
+
+def _project_context(report, policy):
+    """Internal projection of a freshly rebuilt memory, never a public input."""
+    as_of_utc = report["as_of_utc"]
     latest_cutoff = max(a["capture_as_of_utc"] for g in report["groups"]
                         for a in g["artifacts"])
     latest = sorted(
@@ -259,4 +268,112 @@ def project_context(groups, as_of_utc, max_close_age_seconds):
     result["report_sha256"] = tf.digest(tf.encoded(result))
     if len(tf.encoded(result)) > MAX_OUTPUT_BYTES:
         raise ValueError("context output byte budget exceeded")
+    return result
+
+
+FEATURE_MODEL = "GTX_NATIVE_MTF_FEATURES_V1"
+FEATURE_WINDOW = 32
+FEATURE_CATEGORIES = ("regime", "breakout", "regime_changed")
+
+
+def project_features(groups, as_of_utc, max_close_age_seconds):
+    """Offline descriptive features from original retained observations.
+
+    Reuse 10.4 arithmetic on a bounded, contiguous native history. No labels,
+    model fitting, filling gaps, or promotion. D1 session gaps are not bridged.
+    """
+    import math
+
+    from scripts import agent_advanced_feature_engineering as advanced
+    from scripts import agent_dynamic_world as dynamic
+    from scripts.agent_perception import Bar, describe, num
+
+    policy = _close_age_policy(max_close_age_seconds)
+    report = consolidate(groups, as_of_utc)
+    context = _project_context(report, policy)
+    keys = (*advanced.FRAME_NUMERIC, *FEATURE_CATEGORIES)
+    result_rows, alignment = [], {}
+    for current in context["frames"]:
+        name = current["timeframe"]
+        item = {
+            "timeframe": name, "context_status": current["status"],
+            "status": "CONTEXT_UNAVAILABLE", "history_stop": None,
+            "history": [], "contiguous_bars": 0,
+            "features": dict.fromkeys(keys), "quality": None,
+        }
+        if current["status"] == "AVAILABLE":
+            rows = [r for r in report["rows"] if r["timeframe"] == name]
+            tail = []
+            stop = "RETAINED_HISTORY_EXHAUSTED"
+            for row in reversed(rows):
+                if len(tail) == FEATURE_WINDOW:
+                    stop = "WINDOW_LIMIT"
+                    break
+                if row["status"] != "UNIQUE_PAYLOAD":
+                    stop = "CONFLICT"
+                    break
+                if tail and row["end_utc"] != tail[-1]["start_utc"]:
+                    stop = "GAP_OR_OVERLAP"
+                    break
+                if not row["start_utc"] < row["end_utc"] <= row["available_from_retained_sweep_utc"] <= as_of_utc:
+                    raise ValueError("invalid retained feature chronology")
+                tail.append(row)
+            if not tail or tail[0]["origin_sha256"] != current["origin_sha256"]:
+                raise ValueError("feature context binding mismatch")
+            tail.reverse()
+            item.update(history_stop=stop, contiguous_bars=len(tail),
+                        history=[{"origin_sha256": r["origin_sha256"],
+                                  "payload_sha256": r["variants"][0]["payload_sha256"],
+                                  "available_from_retained_sweep_utc": r["available_from_retained_sweep_utc"],
+                                  "start_utc": r["start_utc"], "end_utc": r["end_utc"]}
+                                 for r in tail])
+            try:
+                bars = []
+                for row in tail:
+                    b = row["bar"]
+                    # Match the stricter numerical domain of the legacy model.
+                    o, h, low, close = (num(b[k]) for k in ("open", "high", "low", "close"))
+                    if low < 1e-12 or b["tick_volume"] > 10**15:
+                        raise ValueError("native bar outside feature arithmetic domain")
+                    bars.append(Bar(row["start_utc"], row["end_utc"],
+                                    row["available_from_retained_sweep_utc"],
+                                    o, h, low, close, b["tick_volume"]))
+                baseline = describe(bars[-31:]) if len(bars) >= 31 else {"regime": None}
+                detail, values = advanced.frame_values(bars, baseline, as_of_utc)
+                if set(values) != set(keys):
+                    raise ValueError("unexpected native feature schema")
+                for key in advanced.FRAME_NUMERIC:
+                    if values[key] is not None:
+                        if type(values[key]) not in (int, float) or not math.isfinite(values[key]):
+                            raise ValueError("nonfinite native feature")
+                for key, categories in (("regime", advanced.REGIMES),
+                                        ("breakout", ("UP", "DOWN", "NONE")),
+                                        ("regime_changed", ("YES", "NO"))):
+                    if values[key] is not None and values[key] not in categories:
+                        raise ValueError("unknown native feature category")
+            except (ValueError, OverflowError, ZeroDivisionError):
+                item["status"] = "ARITHMETIC_UNAVAILABLE"
+            else:
+                item.update(features=values, quality=detail["quality"],
+                            status="FULL_WINDOW" if len(bars) == FEATURE_WINDOW
+                            else "PARTIAL_WINDOW")
+        alignment[name] = {"momentum_log_bps": {"10": item["features"]["momentum10_bps"]}}
+        result_rows.append(item)
+    result = {
+        "schema": 1, "model": FEATURE_MODEL, "as_of_utc": as_of_utc,
+        "source": report["source"], "memory_report_sha256": report["report_sha256"],
+        "context_report_sha256": context["report_sha256"],
+        "freshness_policy_sha256": context["freshness_policy_sha256"],
+        "window_limit": FEATURE_WINDOW, "numeric_features": list(advanced.FRAME_NUMERIC),
+        "categorical_features": list(FEATURE_CATEGORIES), "frames": result_rows,
+        "momentum_alignment": dynamic.aligned_momentum(alignment),
+        "historical_artifact_availability_verified": False,
+        "source_authentication_verified": False, "market_completeness_verified": False,
+        "calendar_completeness_verified": False, "labels_available": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False, "profitability_verified": False,
+    }
+    result["report_sha256"] = tf.digest(tf.encoded(result))
+    if len(tf.encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("feature output byte budget exceeded")
     return result
