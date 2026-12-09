@@ -35,3 +35,31 @@ is exclusive, never overwritten; no automatic polling. Reports are local
 and may contain private operational metrics. No actual Windows native
 integration or live MT5 connection exercised by synthetic tests. No
 financial authorization. Future R3: verified backup and restore review.
+
+
+## 14.1 — Advisory local resource admission
+
+The existing system-health probe supplies CPU, available physical memory
+and available volume bytes. The new library function resource_admission()
+evaluates those observations against an explicit task policy: sample age,
+CPU ceiling, minimum free memory and disk, requested memory and disk
+bytes, and an operator claim about active acquisition. Task types are
+ACQUISITION, OFFLINE_AUDIT, RESEARCH and TRAINING. A declared active
+collector defers every proposed additional local task. Missing/stale
+measurements and exhausted headroom require review. Capacity metrics
+must be internally consistent. CPU at the ceiling is deferred; memory
+and disk exactly at the requested reserve boundary pass. The result
+contains projected headroom and a digest of the advisory report.
+
+This is preparation for coordinated resource admission, not an OS quota,
+scheduler, hard resource reservation or actual process exclusion. It
+does not verify the caller's clock, collector ownership, measured
+sample provenance or workload estimates. Disk headroom applies only to
+the sampled volume; do not infer free space on another volume. No
+default task budgets, no training permission and no automatic launch,
+process termination, priority change or changes to the existing probe
+and health CLI. A passing screen is not an execution authorization.
+Seventeen synthetic regression instances cover limits, exact boundaries,
+declared acquisition, missing/stale metrics, invalid policy, inconsistent
+capacity and deterministic report integrity. CI and independent review
+remain necessary. No local collection or benchmarking has been started.
