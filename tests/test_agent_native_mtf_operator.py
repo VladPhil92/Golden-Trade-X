@@ -176,3 +176,62 @@ def test_audit_cli_routes_without_terminal_or_prompt(tmp_path):
     with pytest.raises(ValueError, match="terminal cutoff"):
         operator.execute(operator.parser().parse_args(args+["audit", "--runtime", str(root)]),
                          prompt=forbidden)
+
+
+def test_terminal_audit_partial_sweep_requires_review(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    for i in range(3):
+        mt5.now = start+60*i
+        mt5.missing = "M1" if i == 1 else None
+        step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+180
+    step(root, raw, sha, pr, cr, mt5)
+    before = inventory(root)
+    result = audit_fixture(args)
+    assert result["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert result["reconciliation"]["counts"]["PARTIAL_ARTIFACT"] == 1
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 2
+    assert result["reconciliation"]["counts"]["MISSING_EVIDENCE"] == 0
+    assert result["frame_counts"]["M1"]["rejected_sweeps"] == 1
+    assert result["frame_counts"]["M1"]["witnesses"] == 2
+    assert result["frame_counts"]["D1"]["witnesses"] == 3
+    assert not result["conflict_detected"]
+    assert not result["independent_acceptance_verified"]
+    assert before == inventory(root)
+
+
+def test_terminal_audit_conflicting_complete_sweeps_require_review(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    original = mt5.copy_rates_from_pos
+
+    def revised(symbol, native, position, count):
+        rows = original(symbol, native, position, count)
+        if native == mt5.TIMEFRAME_D1 and mt5.now >= start+60:
+            rows[0]["close"] = 100.5
+        return rows
+
+    mt5.copy_rates_from_pos = revised
+    for i in range(3):
+        mt5.now = start+60*i
+        step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+180
+    step(root, raw, sha, pr, cr, mt5)
+    before = inventory(root)
+    result = audit_fixture(args)
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 3
+    assert result["all_slots_complete_artifacts"]
+    assert result["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert result["conflict_detected"]
+    assert result["frame_counts"]["D1"]["unique_origins"] == 1
+    assert result["frame_counts"]["D1"]["conflicted_origins"] == 1
+    assert result["frame_counts"]["D1"]["witnesses"] == 3
+    assert result["frame_counts"]["D1"]["fresh_witnesses"] == 3
+    assert not result["independent_acceptance_verified"]
+    assert not result["new_order_authorized"]
+    assert before == inventory(root)
