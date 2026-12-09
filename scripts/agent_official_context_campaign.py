@@ -15,7 +15,7 @@ from pathlib import Path
 from scripts.agent_memory import strict_json
 from scripts import agent_native_mtf_runtime as clock_store
 from scripts.agent_official_context import (
-    SOURCES, capture_snapshot, load_snapshot, epoch, read_bounded,
+    SOURCES, capture_snapshot, capture_snapshot_isolated, load_snapshot, epoch, read_bounded,
 )
 
 PERIOD = 300
@@ -177,16 +177,20 @@ def _report(plan, seen, now):
             "new_order_authorized": False, "training_authorized": False}
 
 
-def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
+def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot,
+         isolated=False, isolated_capture=capture_snapshot_isolated):
     """At most one currently open slot, never fill an elapsed slot.
 
     A partial attempt is deliberately unrecoverable by automatic retry.
-    The lock excludes cooperative callers only. No hard network deadline.
+    The lock excludes cooperative callers only. Isolated mode bounds the child,
+    not process creation or filesystem stalls.
     """
     directory = Path(directory)
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("invalid campaign directory")
     plan = _load_plan(directory, expected_pin)
+    if type(isolated) is not bool or (isolated and plan["schema"] != 2):
+        raise ValueError("isolated acquisition requires a schema-2 plan")
     lock = directory / "campaign.lock"
     with lock.open("x", encoding="ascii") as handle:
         handle.write("operator-run\n")
@@ -206,7 +210,11 @@ def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
                 slot.mkdir(mode=0o700, exist_ok=False)
                 attempt = {"slot": index, "attempted_at": now}
                 _write(slot / "attempt.json", attempt)
-                capture(slot / "snapshot", clock=clock)
+                deadline = min(start + PERIOD, now + MAX_RUNTIME + 1)
+                if isolated:
+                    isolated_capture(slot / "snapshot", deadline_utc=deadline, clock=clock)
+                else:
+                    capture(slot / "snapshot", clock=clock)
                 end = _now(clock)
                 if not now <= end < start + PERIOD or end - now > MAX_RUNTIME:
                     raise ValueError("capture exceeded observation window; review required")
@@ -214,6 +222,11 @@ def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
                 if not now <= epoch(manifest["started_at"]) <= epoch(manifest["completed_at"]) <= end:
                     raise ValueError("snapshot chronology mismatch")
                 load_snapshot(slot / "snapshot", end)
+                if isolated:
+                    verified = _now(clock)
+                    if not end <= verified < deadline:
+                        raise ValueError("isolated capture exceeded verification budget")
+                    end = verified
                 _observe_clock(directory, plan, expected_pin, end, retained)
                 _write(slot / "receipt.json", {"slot": index, "attempt_sha256": _sha(_bytes(attempt)),
                        "manifest_sha256": pin, "completed_at": end})
@@ -225,7 +238,8 @@ def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
 
 
 def run_foreground(directory, expected_pin, *, clock=time.time, sleep=time.sleep,
-                   capture=capture_snapshot):
+                   capture=capture_snapshot, isolated=False,
+                   isolated_capture=capture_snapshot_isolated):
     """Explicit finite campaign; no unattended service or automatic restart."""
     directory = Path(directory)
     plan = _load_plan(directory, expected_pin)
@@ -233,7 +247,8 @@ def run_foreground(directory, expected_pin, *, clock=time.time, sleep=time.sleep
     if now < plan["start_utc"] - PERIOD:
         raise ValueError("launch within one period of campaign start")
     for _ in range(plan["slots"] + 2):
-        report = step(directory, expected_pin, clock=clock, capture=capture)
+        report = step(directory, expected_pin, clock=clock, capture=capture,
+                      isolated=isolated, isolated_capture=isolated_capture)
         pending = [s for s in report["slots"] if s["status"] in {"OPEN", "FUTURE"}]
         if not pending:
             return report
@@ -341,6 +356,7 @@ def main():
         command.add_argument("--directory", required=True, type=Path)
         command.add_argument("--expected-plan-sha256", required=True)
         command.add_argument("--acknowledge-public-rss", required=True, action="store_true")
+        command.add_argument("--isolated-worker", action="store_true")
     audit = sub.add_parser("audit")
     audit.add_argument("--directory", required=True, type=Path)
     audit.add_argument("--expected-plan-sha256", required=True)
@@ -353,7 +369,8 @@ def main():
             result = audit_campaign(args.directory, args.expected_plan_sha256, args.as_of)
         else:
             action = step if args.command == "step" else run_foreground
-            result = action(args.directory, args.expected_plan_sha256)
+            result = action(args.directory, args.expected_plan_sha256,
+                            isolated=args.isolated_worker)
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError, TypeError, KeyError, OverflowError, ET.ParseError) as exc:
         parser.exit(2, f"GTX RSS campaign rejected: {exc}\n")
