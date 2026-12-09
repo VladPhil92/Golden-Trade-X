@@ -11,3 +11,39 @@ Run offline:
 The command validates exact schema, unique IDs, known topics, instrument mapping, legacy identity and fixed metadata. It rejects any attempt to configure a candidate endpoint, assert rights/availability, add a paid commitment or loosen known bounds. It writes a new exclusive report including the exact input SHA-256 and explicit false authority flags. It never calls fetch_feed, starts a scheduler or mutates the legacy allowlist. This is not a cryptographic approval of the provider or an independently pinned registry. V1 supports no verified quota/cost/rights claim; later reviewed schemas must preserve unknown versus verified status. No live HTTP tests performed by this package.
 
 Acceptance next: exact-head CI and review, then verify terms and provider interfaces in an isolated authorized environment, separately approve rights/quotas/budget, implement reviewed adapters and bounded recovery. Next CMI-02.3 may build the offline publication ledger using retained legacy RSS snapshots; no new provider needed. Preserve 14.1 critical path and 15.10 horizon. Tests exercise registry identity, fail-closed status, invalid metadata, injection-like URLs, exclusive report output and deterministic inventory.
+
+
+## CMI-02 — Offline terminal campaign reconciliation
+
+The existing RSS campaign scheduler, source registry and original-publication
+ledger remain canonical. After an explicitly authorized RSS observation
+campaign has stopped, preserve its original directory and independently
+retained plan digest. On a separate preserved copy with reviewed code:
+
+    python -m scripts.agent_official_context_campaign audit --directory CAMPAIGN --expected-plan-sha256 PIN --as-of CUTOFF
+
+CUTOFF is an explicit UTC epoch at or after the end of the planned campaign.
+This is a caller claim, not proof of current time or process exit. Do not
+run against an active campaign. The audit acquires the existing cooperative
+campaign lock, verifies retained attempts, receipts, original snapshots and
+the exact ledger, and returns a deterministic report without changing
+original evidence or performing HTTP calls. Save output outside the evidence
+directory. Missing slots, unavailable feeds and partial parses require
+review. An empty but successfully parsed feed is distinct from an outage;
+neither establishes absence of news. Repeat observations, unique
+publications and possible URL variants are separate counts. The report
+binds the plan and canonical publication-ledger bytes by SHA-256; it does
+not return article titles. An empty campaign has no ledger digest.
+
+Eight synthetic regression instances cover complete reproducible evidence and
+canonical digest parity, missing slots/provider failure, empty campaign,
+empty feed, partial parse, early cutoff/lock/tampering, and two locally
+repinned timing violations. Reconstruction rechecks the same 120-second
+capture budget and latest admissible start used by the live step. Tests are
+defined, not locally executed; exact-head CI and independent review are
+required. A structural screen is not operator acceptance, source
+authentication, verified quota compliance, provider rights, coverage,
+or financial validation. No new sources, network activation, schedule
+change, orders, training or capture migration. Provider terms, quotas,
+bounded recovery and separately authorized isolated real-provider
+validation remain pending. 14.1 remains the sole active phase.
