@@ -355,3 +355,70 @@ def test_interruption_inspection_cli_no_prompt(tmp_path):
     assert result["verified_triplets"] == 0
     assert not result["resume_authorized"]
     assert result["status"] == "INTERRUPTION_REVIEW_REQUIRED"
+
+
+@pytest.mark.parametrize("route", [
+    "legacy-r1-session", "legacy-d1-orchestrator", "legacy-acquisition-runtime",
+])
+def test_legacy_and_native_share_windows_marker(tmp_path, monkeypatch, route):
+    monkeypatch.setattr(operator, "is_windows", lambda: True)
+    monkeypatch.setattr(operator, "lease_directory", lambda: tmp_path)
+    marker = tmp_path/"native-mtf-campaign.lock"
+    with operator.operator_lease(tmp_path, "a"*64):
+        with pytest.raises(FileExistsError):
+            with operator.legacy_cli_lease(route):
+                pytest.fail("legacy admitted during native campaign")
+        assert marker.read_text().strip() == "a"*64
+    with operator.legacy_cli_lease(route):
+        assert marker.read_text().strip() == route
+        with pytest.raises(FileExistsError):
+            with operator.operator_lease(tmp_path, "b"*64):
+                pytest.fail("native admitted during legacy campaign")
+    assert not marker.exists()
+
+
+def test_legacy_marker_retained_on_abnormal_exit(tmp_path, monkeypatch):
+    monkeypatch.setattr(operator, "is_windows", lambda: True)
+    monkeypatch.setattr(operator, "lease_directory", lambda: tmp_path)
+    with pytest.raises(KeyboardInterrupt):
+        with operator.legacy_cli_lease("legacy-r1-session"):
+            raise KeyboardInterrupt
+    assert (tmp_path/"native-mtf-campaign.lock").read_text().strip() == "legacy-r1-session"
+    with pytest.raises(FileExistsError):
+        with operator.legacy_cli_lease("legacy-d1-orchestrator"):
+            pytest.fail("stale marker must not be bypassed")
+
+
+def test_legacy_non_windows_unchanged_and_unknown_route_rejected(monkeypatch):
+    monkeypatch.setattr(operator, "is_windows", lambda: False)
+    monkeypatch.setattr(operator, "lease_directory", lambda: pytest.fail("unexpected Windows lease"))
+    with operator.legacy_cli_lease("legacy-r1-session"):
+        pass
+    with pytest.raises(ValueError, match="unknown cooperative"):
+        with operator.legacy_cli_lease("training"):
+            pytest.fail("unknown route")
+
+
+@pytest.mark.parametrize("route", ["r1", "d1", "runtime"])
+def test_legacy_run_cli_checks_lease_before_runner(tmp_path, monkeypatch, route):
+    from scripts import agent_capture_session as r1
+    from scripts import agent_capture_orchestrator as d1
+    from scripts import agent_acquisition_runtime as acquisition
+
+    monkeypatch.setattr(operator, "is_windows", lambda: True)
+    monkeypatch.setattr(operator, "lease_directory", lambda: tmp_path)
+    monkeypatch.setattr(r1, "run", lambda *a: pytest.fail("unexpected R1 run"))
+    monkeypatch.setattr(d1, "run", lambda *a: pytest.fail("unexpected D1 run"))
+    common = ["--login", "123", "--terminal", "terminal64.exe", "--acknowledge-read-only"]
+    if route == "r1":
+        module, args = r1, ["--db", "unused.sqlite", "run"] + common
+    elif route == "d1":
+        module, args = d1, ["--directory", "unused", "run", "--expected-plan-sha256", "a"*64] + common
+    else:
+        module, args = acquisition, ["run", "--campaign", "unused", "--expected-plan-sha256", "a"*64] + common
+    monkeypatch.setattr("sys.argv", ["gtx"] + args)
+    with operator.operator_lease(tmp_path, "b"*64):
+        with pytest.raises(SystemExit) as exc:
+            module.main()
+        assert exc.value.code == 2
+        assert (tmp_path/"native-mtf-campaign.lock").read_text().strip() == "b"*64
