@@ -169,3 +169,71 @@ def classify_complete_path(contract, raw_bars, outcome_as_of):
     expanded = max(b.high for b in bars) - min(b.low for b in bars) >= expansion
     return {"primary_outcome": label, "volatility_expansion": expanded,
             "source_provenance_verified": False, "economic_outcome_verified": False}
+
+
+NATIVE_HORIZON_MODEL = "GTX_NATIVE_LABEL_HORIZON_V1"
+
+
+def plan_native_horizon(profile_raw, profile_sha256, calendar_raw,
+                        calendar_sha256, timeframe, decision_at_utc):
+    """Freeze expected intervals from pinned declarations, not future bars.
+
+    Independent offline research geometry. No feature/label consumer, no
+    authentication of when original bytes were actually archived.
+    """
+    from scripts import agent_daily_session_calendar as daily
+    from scripts import agent_timeframe_registry as tf
+
+    decision = tf.integer(decision_at_utc, 1, tf.MAX_TIMESTAMP-1)
+    spec = tf.frame(timeframe)
+    profile = tf.parse_profile(profile_raw, profile_sha256)
+    if profile["profile"] != "SEVEN_FRAME_RESEARCH":
+        raise ValueError("native seven-frame profile required")
+    if profile["calendar_sha256"] != tf.pin(calendar_sha256):
+        raise ValueError("calendar pin mismatch")
+    calendar = daily.parse_calendar(calendar_raw, profile_raw, profile_sha256)
+    if calendar["declared_at_utc"] > decision:
+        raise ValueError("calendar declared after decision")
+    frame = next(row for row in profile["frames"] if row["timeframe"] == timeframe)
+    count = frame["initial_horizon_bars"]
+    phase = frame["phase_seconds"]
+    intervals = []
+    status = "HORIZON_AVAILABLE"
+    if not calendar["coverage_start_utc"] <= decision < calendar["coverage_end_utc"]:
+        status = "DECISION_OUTSIDE_DECLARED_COVERAGE"
+    elif timeframe == "D1":
+        # Use only complete future sessions declared at the origin.
+        # Never turn gaps into candles or assume a fixed daily duration.
+        intervals = [dict(s) for s in calendar["sessions"]
+                     if s["start_utc"] > decision][:count]
+        if len(intervals) != count:
+            status = "INSUFFICIENT_DECLARED_SESSIONS"
+    else:
+        seconds = spec.nominal_seconds
+        start = ((decision-phase)//seconds+1)*seconds+phase
+        end = start + count*seconds
+        if end > calendar["coverage_end_utc"] or end >= tf.MAX_TIMESTAMP:
+            status = "HORIZON_OUTSIDE_DECLARED_COVERAGE"
+        else:
+            intervals = [{"start_utc": start+i*seconds,
+                          "end_utc": start+(i+1)*seconds} for i in range(count)]
+    if status != "HORIZON_AVAILABLE":
+        intervals = []
+    result = {
+        "schema": 1, "model": NATIVE_HORIZON_MODEL, "status": status,
+        "source": profile["source"], "profile_sha256": profile_sha256,
+        "calendar_sha256": calendar_sha256,
+        "calendar_declared_at_utc": calendar["declared_at_utc"],
+        "decision_at_utc": decision, "timeframe": timeframe,
+        "boundary_kind": spec.boundary_kind, "phase_seconds": phase,
+        "required_bar_count": count, "intervals": intervals,
+        "horizon_start_utc": intervals[0]["start_utc"] if intervals else None,
+        "horizon_end_utc": intervals[-1]["end_utc"] if intervals else None,
+        "calendar_authentication_verified": False,
+        "calendar_completeness_verified": False,
+        "historical_artifact_availability_verified": False,
+        "market_coverage_verified": False, "label_available": False,
+        "training_authorized": False, "new_order_authorized": False,
+    }
+    result["horizon_sha256"] = tf.digest(tf.encoded(result))
+    return result

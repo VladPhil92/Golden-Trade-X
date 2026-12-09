@@ -146,3 +146,100 @@ def test_scenario_optional_with_existing_cognition(journal):
     assert "scenario_intelligence" in result["source_fingerprints"]
     with pytest.raises(ValueError, match="explicit research switches"):
         orch.run(journal.path, raw, scenarios=1)
+
+
+def native_horizon_inputs(extra_sessions=False):
+    from scripts import agent_timeframe_registry as tf
+    from tests.test_agent_daily_session_calendar import fixture, inputs, DAY, START
+
+    p, c = fixture()
+    if extra_sessions:
+        c["sessions"].extend([
+            {"start_utc": START+8*DAY, "end_utc": START+9*DAY},
+            {"start_utc": START+10*DAY, "end_utc": START+11*DAY},
+        ])
+        c["coverage_end_utc"] = START+12*DAY
+    # A nonzero phase is deliberately used for every fixed frame.
+    for row in p["frames"][:-1]:
+        row["phase_seconds"] = row["nominal_seconds"]//2
+    raw, profile_raw, pin = inputs(p, c)
+    return (profile_raw, pin, raw, tf.digest(raw)), c
+
+
+@pytest.mark.parametrize("name,seconds", [
+    ("M1", 60), ("M5", 300), ("M15", 900), ("M30", 1800),
+    ("H1", 3600), ("H4", 14400),
+])
+def test_native_fixed_horizon_strict_next_boundary(name, seconds):
+    from tests.test_agent_daily_session_calendar import START
+
+    args, _ = native_horizon_inputs()
+    phase = seconds//2
+    decision = START + phase
+    for now in (decision-1, decision, decision+1):
+        r = scenarios.plan_native_horizon(*args, name, now)
+        expected = decision if now < decision else decision+seconds
+        assert r["status"] == "HORIZON_AVAILABLE"
+        assert r["horizon_start_utc"] == expected > now
+        assert r["horizon_end_utc"] == expected+4*seconds
+        assert r["intervals"] == [
+            {"start_utc": expected+i*seconds, "end_utc": expected+(i+1)*seconds}
+            for i in range(4)]
+        assert r == scenarios.plan_native_horizon(*args, name, now)
+        assert not r["label_available"] and not r["new_order_authorized"]
+
+
+def test_native_daily_horizon_uses_four_declared_future_sessions():
+    from tests.test_agent_daily_session_calendar import START
+    from scripts import agent_timeframe_registry as tf
+
+    args, c = native_horizon_inputs(extra_sessions=True)
+    r = scenarios.plan_native_horizon(*args, "D1", START)
+    assert r["status"] == "HORIZON_AVAILABLE"
+    assert r["intervals"] == c["sessions"][1:5]
+    assert r["phase_seconds"] is None
+    assert r["horizon_start_utc"] == c["sessions"][1]["start_utc"]
+    assert r["horizon_end_utc"] == c["sessions"][4]["end_utc"]
+    assert r["intervals"][0]["end_utc"]-r["intervals"][0]["start_utc"] == 25*3600
+    assert r["intervals"][1]["start_utc"] > r["intervals"][0]["end_utc"]
+    assert r["horizon_sha256"] == tf.digest(tf.encoded(
+        {k:v for k,v in r.items() if k != "horizon_sha256"}))
+    assert not r["calendar_completeness_verified"]
+    assert not r["historical_artifact_availability_verified"]
+
+
+def test_native_horizon_does_not_invent_missing_sessions_or_extend_coverage():
+    from tests.test_agent_daily_session_calendar import START
+
+    args, c = native_horizon_inputs()
+    for frame, decision, status in (
+        ("D1", START, "INSUFFICIENT_DECLARED_SESSIONS"),
+        ("M1", c["coverage_end_utc"]-1, "HORIZON_OUTSIDE_DECLARED_COVERAGE"),
+        ("H4", c["coverage_end_utc"], "DECISION_OUTSIDE_DECLARED_COVERAGE"),
+        ("D1", START-1, "DECISION_OUTSIDE_DECLARED_COVERAGE"),
+    ):
+        r = scenarios.plan_native_horizon(*args, frame, decision)
+        assert r["status"] == status
+        assert r["intervals"] == []
+        assert r["horizon_start_utc"] is r["horizon_end_utc"] is None
+        assert not r["training_authorized"]
+
+
+def test_native_horizon_rejects_pins_and_future_declaration():
+    from scripts import agent_timeframe_registry as tf
+    from tests.test_agent_daily_session_calendar import fixture, inputs, START
+
+    args, _ = native_horizon_inputs()
+    pr, pin, raw, cpin = args
+    for bad in ((pr+b" ", pin, raw, cpin),
+                (pr, pin, raw+b" ", cpin),
+                (pr, pin, raw, "d"*64)):
+        with pytest.raises(ValueError):
+            scenarios.plan_native_horizon(*bad, "M1", START)
+    with pytest.raises(ValueError):
+        scenarios.plan_native_horizon(*args, "M2", START)
+    p, c = fixture()
+    c["declared_at_utc"] = START+1
+    raw, pr, pin = inputs(p, c)
+    with pytest.raises(ValueError, match="calendar declared after decision"):
+        scenarios.plan_native_horizon(pr, pin, raw, tf.digest(raw), "D1", START)
