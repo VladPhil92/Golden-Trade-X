@@ -238,3 +238,42 @@ fundamental/news fusion, market authenticity or G1/G2 acceptance.
 No capture/MT5 changes, training or order authorization. Next:
 causal label witnesses and chronological cohort, subject to
 integration and evidence gates.
+
+
+## Native label horizon geometry (preparatory 14.2-E, first package)
+
+`scripts.agent_scenario_intelligence.plan_native_horizon(profile_raw,
+profile_sha256, calendar_raw, calendar_sha256, timeframe, decision_at_utc)`
+defines expected future intervals from the independently pinned seven-frame
+profile and daily calendar. It consumes neither feature reports nor outcomes.
+The calendar declaration must precede or equal the decision cutoff; its
+declared coverage must contain the decision and the planned horizon.
+
+For M1/M5/M15/M30/H1/H4, choose the strict next grid boundary after
+the decision, respecting the declared nonzero phase. Require four exact
+successive fixed intervals. This is expected grid geometry, not evidence
+that the market was open or that a bar was actually observed. For D1,
+select four complete declared sessions whose start is strictly after
+the decision; variable session lengths and gaps are retained. If there
+are not four eligible declared sessions, return an explicit unavailable
+status, empty intervals and null horizon boundaries. Never invent daily
+sessions or extend the declared coverage. No revised calendar may silently
+replace the original pinned declaration.
+
+The report binds source identity, frame, decision cutoff, profile and
+calendar hashes, geometry and exact intervals. The digest is deterministic;
+it does not authenticate the archive time or the source. The legacy
+M15 classifier, serialized reports and fixtures are unchanged.
+Nine synthetic test instances cover six fixed frame geometries including
+nonzero phases, four daily sessions with gaps, incomplete coverage, invalid
+pins/unknown frame and future declarations. Tests defined; actual CI and
+independent review required.
+
+This is only the horizon geometry package, independent of 14.2-D
+feature arithmetic. Remaining 14.2-E work: freeze the original feature
+report and range levels; verify future outcome witnesses against the
+exact frozen intervals; invalidate conflicts without deleting origins;
+record mature label availability; reuse the four-class rule without
+changing legacy geometry. Cohort selection and purged chronological
+partitions remain later tasks. No labels, training, acquisition, trading,
+economic evidence or G1/G2 acceptance is provided by this package.
