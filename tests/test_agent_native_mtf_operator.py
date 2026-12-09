@@ -75,3 +75,104 @@ def test_catalog_operator_only():
     allowed = contracts.permissions((config/"permissions.json").read_bytes(), caps)
     assert [k for k, v in caps.items() if "scripts/agent_native_mtf_operator.py" in v["modules"]] == ["capture"]
     assert "capture" not in allowed
+
+
+def audit_fixture(args):
+    from scripts import agent_native_mtf_campaign as campaign
+
+    root, raw, sha, pr, cr, _, _ = args
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    return operator.audit_terminal(root, raw, sha, pr, cr, plan)
+
+
+def inventory(root):
+    return {p.name: p.read_bytes() for p in root.iterdir()}
+
+
+def test_terminal_audit_complete_reproducible_and_no_mutation(tmp_path):
+    from scripts import agent_timeframe_registry as tf
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, foreground
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    foreground(root, raw, sha, pr, cr, mt5, lambda seconds: setattr(mt5, "now", mt5.now+seconds))
+    before = inventory(root)
+    calls = list(mt5.calls)
+    report = audit_fixture(args)
+    assert report["status"] == "TERMINAL_STRUCTURAL_SCREEN_COMPLETE"
+    assert report["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 3
+    assert report["ledger_report_sha256"]
+    assert all(v["witnesses"] == 3 for v in report["frame_counts"].values())
+    assert all(0 < v["unique_origins"] <= v["witnesses"] for v in report["frame_counts"].values())
+    assert not report["independent_acceptance_verified"]
+    assert not report["operator_process_exit_verified"]
+    assert not report["training_authorized"] and not report["new_order_authorized"]
+    assert report["audit_sha256"] == tf.digest(tf.encoded(
+        {k: v for k, v in report.items() if k != "audit_sha256"}))
+    assert report == audit_fixture(args)
+    assert before == inventory(root) and calls == mt5.calls
+
+
+@pytest.mark.parametrize("retain", [False, True])
+def test_terminal_audit_missing_evidence_never_accepted(tmp_path, retain):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    if retain:
+        mt5.now = start
+        step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+180
+    step(root, raw, sha, pr, cr, mt5)
+    report = audit_fixture(args)
+    assert report["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert report["reconciliation"]["counts"]["MISSING_EVIDENCE"] == 3-int(retain)
+    assert bool(report["ledger_report_sha256"]) is retain
+    assert all(v["witnesses"] == int(retain) for v in report["frame_counts"].values())
+    assert not report["all_slots_complete_artifacts"]
+
+
+def test_terminal_audit_rejects_active_and_locked_runtime(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    root, _, _, _, _, mt5, _ = args
+    before = inventory(root)
+    with pytest.raises(ValueError, match="terminal cutoff"):
+        audit_fixture(args)
+    assert inventory(root) == before and not mt5.calls
+    lock = root/".runtime.lock"
+    lock.write_text("held")
+    with pytest.raises(FileExistsError):
+        audit_fixture(args)
+    assert lock.read_text() == "held"
+
+
+def test_terminal_audit_rejects_tampered_artifact(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    mt5.now = start+180
+    step(root, raw, sha, pr, cr, mt5)
+    artifact = root/"slot-001.artifact.json"
+    artifact.write_bytes(artifact.read_bytes()+b" ")
+    before = inventory(root)
+    with pytest.raises(ValueError, match="byte length mismatch"):
+        audit_fixture(args)
+    assert before == inventory(root)
+
+
+def test_audit_cli_routes_without_terminal_or_prompt(tmp_path):
+    p, args = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    operator.execute(operator.parser().parse_args(args+["init", "--runtime", str(root)]),
+                     clock=lambda: p["start_utc"]-1)
+    def forbidden(_):
+        pytest.fail("must not prompt")
+    with pytest.raises(ValueError, match="terminal cutoff"):
+        operator.execute(operator.parser().parse_args(args+["audit", "--runtime", str(root)]),
+                         prompt=forbidden)
