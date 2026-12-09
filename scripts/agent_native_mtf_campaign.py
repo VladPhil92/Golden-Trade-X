@@ -215,3 +215,96 @@ def publish_checkpoint(output, plan_raw, plan_sha, profile_raw, calendar_raw,
     return {"checkpoint_sha256": tf.digest(raw), "checkpoint_bytes": len(raw),
             "sequence": result["sequence"], "as_of_utc": as_of_utc,
             "new_order_authorized": False}
+
+
+def prepare_plan(profile_raw, calendar_raw, *, expected_profile_sha256,
+                 expected_calendar_sha256, server_offset_seconds,
+                 declared_at_utc, start_utc, slot_count):
+    """Prepare canonical prospective plan bytes from independently retained inputs.
+
+    Extra authoring checks leave the legacy parser/reconciler unchanged.
+    Calendar coverage is a declared claim, never a broker attestation.
+    """
+    profile = tf.parse_profile(profile_raw, expected_profile_sha256)
+    schedule = calendar.parse_calendar(calendar_raw, profile_raw, expected_profile_sha256)
+    if tf.digest(calendar_raw) != tf.pin(expected_calendar_sha256):
+        raise ValueError("independent calendar pin mismatch")
+    p = {"schema": 1, "model": MODEL,
+         "profile_sha256": expected_profile_sha256,
+         "calendar_sha256": expected_calendar_sha256,
+         "server_offset_seconds": server_offset_seconds,
+         "declared_at_utc": declared_at_utc, "start_utc": start_utc,
+         "slot_count": slot_count, "cadence_seconds": CADENCE}
+    raw = tf.encoded(p)
+    pin = tf.digest(raw)
+    parse_plan(raw, pin, profile_raw, calendar_raw)
+    end = start_utc+slot_count*CADENCE
+    if schedule["declared_at_utc"] > declared_at_utc:
+        raise ValueError("calendar not declared at plan preparation")
+    if not schedule["coverage_start_utc"] <= start_utc < end <= schedule["coverage_end_utc"]:
+        raise ValueError("declared calendar does not cover planned window")
+    if not any(row["end_utc"] <= start_utc for row in schedule["sessions"]):
+        raise ValueError("no declared prior closed daily candle")
+    # A sweep is a witness, not one new candle for every timeframe.
+    report = {"schema": 1, "model": "GTX_NATIVE_MTF_PLAN_PREPARATION_V1",
+              "status": "OFFLINE_PLAN_PREPARED_REVIEW_REQUIRED",
+              "plan_sha256": pin, "profile_sha256": expected_profile_sha256,
+              "calendar_sha256": expected_calendar_sha256,
+              "declared_at_utc": declared_at_utc, "start_utc": start_utc,
+              "end_utc": end, "slot_count": slot_count,
+              "frames": [row["timeframe"] for row in profile["frames"]],
+              "nominal_duration_seconds": slot_count*CADENCE,
+              "maximum_frame_witnesses": slot_count*len(profile["frames"]),
+              "calendar_authentication_verified": False,
+              "market_open_verified": False, "terminal_connected": False,
+              "resource_policy_accepted": False, "acquisition_authorized": False,
+              "training_authorized": False, "new_order_authorized": False}
+    return raw, report
+
+
+def publish_plan(output, profile_raw, calendar_raw, **policy):
+    destination = publication.output_path(output, ())
+    if not destination.parent.is_dir():
+        raise FileNotFoundError("plan output directory unavailable")
+    raw, report = prepare_plan(profile_raw, calendar_raw, **policy)
+    publication.publish_bytes(destination, raw, MAX_PLAN_BYTES)
+    return report
+
+
+def main(argv=None, *, clock=None):
+    """Offline authoring only; does not create a runtime or launch a terminal."""
+    import argparse
+    import time
+    from pathlib import Path
+
+    p = argparse.ArgumentParser(description="Prepare a new pinned native MTF plan offline")
+    p.add_argument("--profile", type=Path, required=True)
+    p.add_argument("--profile-sha256", required=True)
+    p.add_argument("--calendar", type=Path, required=True)
+    p.add_argument("--calendar-sha256", required=True)
+    p.add_argument("--server-offset-seconds", type=int, required=True)
+    p.add_argument("--start-utc", type=int, required=True)
+    p.add_argument("--slots", type=int, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    args = p.parse_args(argv)
+    try:
+        output = publication.output_path(args.output, (args.profile, args.calendar))
+        with args.profile.open("rb") as stream:
+            pr = stream.read(tf.MAX_PROFILE_BYTES+1)
+        with args.calendar.open("rb") as stream:
+            cr = stream.read(calendar.MAX_CALENDAR_BYTES+1)
+        now = int((time.time if clock is None else clock)())
+        result = publish_plan(output, pr, cr,
+                              expected_profile_sha256=args.profile_sha256,
+                              expected_calendar_sha256=args.calendar_sha256,
+                              server_offset_seconds=args.server_offset_seconds,
+                              declared_at_utc=now, start_utc=args.start_utc,
+                              slot_count=args.slots)
+    except (ValueError, OSError, TypeError, OverflowError, RecursionError):
+        p.exit(2, "GTX plan rejected; inspect inputs and prospective window. No capture started.\n")
+    print(tf.encoded(result).decode("utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

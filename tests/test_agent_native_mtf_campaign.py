@@ -170,3 +170,106 @@ def test_checkpoint_failed_publication_leaves_original_unchanged(tmp_path, monke
                                     [entry], start+60, **previous)
     assert first.read_bytes() == data
     assert sorted(x.name for x in tmp_path.iterdir()) == ["first.json"]
+
+
+def prepare_fixture(**overrides):
+    p, _, _, pr, cr, _ = setup()
+    options = dict(expected_profile_sha256=tf.digest(pr),
+                   expected_calendar_sha256=tf.digest(cr),
+                   server_offset_seconds=0, declared_at_utc=p["start_utc"]-1,
+                   start_utc=p["start_utc"], slot_count=60)
+    options.update(overrides)
+    return pr, cr, options
+
+
+@pytest.mark.parametrize("slots", [60, 300])
+def test_prepare_plan_roundtrip_and_no_authority(slots):
+    pr, cr, options = prepare_fixture(slot_count=slots)
+    raw, report = campaign.prepare_plan(pr, cr, **options)
+    plan = campaign.parse_plan(raw, report["plan_sha256"], pr, cr)
+    assert plan["slot_count"] == slots
+    assert report["nominal_duration_seconds"] == slots*60
+    assert report["maximum_frame_witnesses"] == slots*7
+    assert report["frames"] == list(tf.FRAMES)
+    assert not report["terminal_connected"]
+    assert not report["acquisition_authorized"]
+    assert not report["new_order_authorized"]
+    assert (raw, report) == campaign.prepare_plan(pr, cr, **options)
+
+
+@pytest.mark.parametrize("change", [
+    {"expected_profile_sha256": "f"*64},
+    {"expected_calendar_sha256": "f"*64},
+    {"server_offset_seconds": 1},
+    {"slot_count": 0},
+    {"slot_count": 301},
+    {"slot_count": True},
+    {"start_utc": 1},
+])
+def test_prepare_plan_rejects_wrong_inputs(change):
+    pr, cr, options = prepare_fixture(**change)
+    with pytest.raises(ValueError):
+        campaign.prepare_plan(pr, cr, **options)
+
+
+def test_prepare_plan_rejects_expired_calendar():
+    import json
+
+    pr, cr, options = prepare_fixture()
+    schedule = json.loads(cr)
+    start = schedule["coverage_end_utc"]//60*60+10
+    options.update(start_utc=start, declared_at_utc=start-1)
+    with pytest.raises(ValueError, match="does not cover"):
+        campaign.prepare_plan(pr, cr, **options)
+
+
+def test_prepare_plan_rejects_future_calendar_declaration():
+    from tests.test_agent_daily_session_calendar import fixture, inputs
+
+    profile, schedule = fixture()
+    _, _, options = prepare_fixture()
+    schedule["declared_at_utc"] = options["start_utc"]
+    cr, pr, pin = inputs(profile, schedule)
+    options.update(expected_profile_sha256=pin, expected_calendar_sha256=tf.digest(cr))
+    with pytest.raises(ValueError, match="not declared"):
+        campaign.prepare_plan(pr, cr, **options)
+
+
+def test_prepare_plan_requires_preceding_daily_close():
+    from tests.test_agent_daily_session_calendar import START
+
+    pr, cr, options = prepare_fixture(start_utc=START+10, declared_at_utc=START+9)
+    with pytest.raises(ValueError, match="prior closed daily"):
+        campaign.prepare_plan(pr, cr, **options)
+
+
+def test_publish_plan_is_exclusive(tmp_path):
+    pr, cr, options = prepare_fixture()
+    out = tmp_path/"plan.json"
+    report = campaign.publish_plan(out, pr, cr, **options)
+    original = out.read_bytes()
+    assert tf.digest(original) == report["plan_sha256"]
+    with pytest.raises(FileExistsError):
+        campaign.publish_plan(out, pr, cr, **options)
+    assert out.read_bytes() == original
+
+
+def test_prepare_plan_cli_only_publishes_plan(tmp_path, capsys):
+    import json
+
+    pr, cr, options = prepare_fixture()
+    profile, calendar, out = [tmp_path/name for name in ("profile.json", "calendar.json", "plan.json")]
+    profile.write_bytes(pr)
+    calendar.write_bytes(cr)
+    argv = ["--profile", str(profile), "--profile-sha256", tf.digest(pr),
+            "--calendar", str(calendar), "--calendar-sha256", tf.digest(cr),
+            "--server-offset-seconds", "0", "--start-utc", str(options["start_utc"]),
+            "--slots", "60", "--output", str(out)]
+    assert campaign.main(argv, clock=lambda: options["declared_at_utc"]) == 0
+    receipt = json.loads(capsys.readouterr().out)
+    assert tf.digest(out.read_bytes()) == receipt["plan_sha256"]
+    assert sorted(x.name for x in tmp_path.iterdir()) == ["calendar.json", "plan.json", "profile.json"]
+    assert profile.read_bytes() == pr and calendar.read_bytes() == cr
+    with pytest.raises(SystemExit) as exc:
+        campaign.main(argv, clock=lambda: options["declared_at_utc"])
+    assert exc.value.code == 2
