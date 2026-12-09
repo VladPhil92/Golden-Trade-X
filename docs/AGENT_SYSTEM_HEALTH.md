@@ -63,3 +63,33 @@ Seventeen synthetic regression instances cover limits, exact boundaries,
 declared acquisition, missing/stale metrics, invalid policy, inconsistent
 capacity and deterministic report integrity. CI and independent review
 remain necessary. No local collection or benchmarking has been started.
+
+
+## 14.1 — Sustained host resource trace (preparation)
+
+A bounded foreground observation mode reuses the existing native host
+probe. Example on a reviewed checkout (choose a new output file):
+
+    python -m scripts.agent_system_health --db PATH_TO_VOLUME_ANCHOR --trace-samples 60 --trace-interval-seconds 10 --output resource-trace.json
+
+The db argument identifies the volume through its parent directory; this
+mode does not open or inspect a journal. Explicit 2–360 samples at
+1–60 second start spacing, no PID argument, no catch-up bursts. Retain
+actual wall and monotonic observation boundaries, missing metrics as
+null, observed CPU maximum and minimum available physical RAM/disk.
+Reject clock regression and inconsistent capacity. The trace is bounded
+in sample count, not a hard wall-time deadline. Native reads or sleep
+may overrun, and a suspended or interrupted run may not publish a report.
+Output is exclusive and only written at completion. No automatic
+launch or termination of processes. Eleven deterministic regression
+instances are defined; not yet executed on this branch.
+
+Host metrics are not collector-specific usage, process ownership or
+continuous coverage. Do not infer exact peaks, resource policy acceptance
+or broker connectivity. The example is illustrative, not a preregistered
+acceptance policy. A dedicated resource-validation campaign must bind
+workload, revision, volume, thresholds, and original samples before
+evaluation. No operator measurement or actual MT5 test is claimed.
+No new acquisition, training, permission change or trading. Integrate
+after PR #317 passes, with exact-head CI and independent review.
+Issue #302 remains open.
