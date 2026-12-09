@@ -18,6 +18,7 @@ FIELDS = ("symbol", "timeframe", "open_utc", "close_utc", "received_utc",
           "open", "high", "low", "close", "tick_volume", "spread_points",
           "real_volume", "broker_server")
 TARGET = 300
+SUPPORTED_TARGETS = (60, TARGET)
 MAX_BYTES = 2_000_000
 
 
@@ -30,7 +31,14 @@ def utc_seconds(value):
     return int(dt.timestamp())
 
 
-def audit(raw, symbols=("GOLD", "BTCUSD")):
+def campaign_target(value):
+    if type(value) is not int or value not in SUPPORTED_TARGETS:
+        raise ValueError("unsupported explicit M1 campaign target")
+    return value
+
+
+def audit(raw, symbols=("GOLD", "BTCUSD"), *, expected_target=TARGET):
+    target = campaign_target(expected_target)
     if not isinstance(raw, bytes) or len(raw) > MAX_BYTES:
         raise ValueError("CSV size limit exceeded")
     if (not symbols or len(symbols) > 8 or len(set(symbols)) != len(symbols)
@@ -60,7 +68,7 @@ def audit(raw, symbols=("GOLD", "BTCUSD")):
         if key in seen:
             raise ValueError("duplicate bar")
         seen.add(key)
-        if len(timestamps[symbol]) >= TARGET:
+        if len(timestamps[symbol]) >= target:
             raise ValueError("campaign target exceeded")
         prices = [float(row[k]) for k in FIELDS[5:9]]
         o, h, low, c = prices
@@ -74,12 +82,12 @@ def audit(raw, symbols=("GOLD", "BTCUSD")):
     for symbol, values in timestamps.items():
         ordered = sorted(values)
         gaps = sum((b-a)//duration-1 for a,b in zip(ordered, ordered[1:]))
-        report[symbol] = {"rows": len(ordered), "target": TARGET,
+        report[symbol] = {"rows": len(ordered), "target": target,
                           "unobserved_grid_minutes_between_bars": gaps}
     return {"schema": 1, "profile": PROFILE_ID,
             "source_sha256": hashlib.sha256(raw).hexdigest(),
             "broker_server": server, "symbols": report,
-            "status": "STRUCTURALLY_COMPLETE" if all(len(v) == TARGET for v in timestamps.values()) else "INCOMPLETE",
+            "status": "STRUCTURALLY_COMPLETE" if all(len(v) == target for v in timestamps.values()) else "INCOMPLETE",
             "source_authenticity": "UNVERIFIED",
             "training_authorized": False,
             "gap_interpretation": "Unobserved grid minutes, not proven market outages"}
@@ -90,7 +98,7 @@ MAX_SQLITE_BYTES = 8 * 1024 * 1024
 
 
 def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
-               expected_offset, expected_account_pin=None):
+               expected_offset, expected_account_pin=None, expected_target=TARGET):
     """Compare a stopped standalone SQLite copy with its exact CSV export.
 
     Operate in memory, not against the original file. No WAL replay or
@@ -99,7 +107,8 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
     from contextlib import closing
     from scripts import agent_timeframe_registry as tf
 
-    report = audit(csv_raw, symbols)
+    target = campaign_target(expected_target)
+    report = audit(csv_raw, symbols, expected_target=target)
     tf.identity(expected_server, 256)
     tf.integer(expected_offset, -50400, 50400)
     if expected_offset % 60:
@@ -147,7 +156,7 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
         account_pin = tf.pin(config["account_pin"])
         if (config["symbols"] != list(symbols) or config["server"] != expected_server
                 or type(config["offset_seconds"]) is not int or config["offset_seconds"] != expected_offset
-                or type(config["target"]) is not int or config["target"] != TARGET
+                or type(config["target"]) is not int or config["target"] != target
                 or config["mode"] != "prospective_m1_v1"
                 or (expected_account_pin is not None and account_pin != expected_account_pin)):
             raise ValueError("pilot metadata policy mismatch")
@@ -155,8 +164,8 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
             raise ValueError("invalid pilot start")
         start = tf.integer(int(meta["start"]), 1, tf.MAX_TIMESTAMP-1)
         rows = db.execute("SELECT " + ",".join(FIELDS) +
-                          " FROM bars ORDER BY open_utc,symbol LIMIT ?", (TARGET*len(symbols)+1,)).fetchall()
-        if len(rows) > TARGET*len(symbols):
+                          " FROM bars ORDER BY open_utc,symbol LIMIT ?", (target*len(symbols)+1,)).fetchall()
+        if len(rows) > target*len(symbols):
             raise ValueError("pilot SQLite row budget exceeded")
         for row in rows:
             if (any(type(row[i]) is not str for i in (*range(5), 12))
@@ -180,7 +189,7 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
 
 
 def audit_continuity(csv_raw, database_raw, *, symbols, expected_server,
-                     expected_offset, expected_account_pin=None):
+                     expected_offset, expected_account_pin=None, expected_target=TARGET):
     """Describe contiguous observed M1 runs after exact paired verification.
 
     No implied market coverage, imputation, labels, training or data merge.
@@ -192,7 +201,8 @@ def audit_continuity(csv_raw, database_raw, *, symbols, expected_server,
     paired = audit_pair(csv_raw, database_raw, symbols=symbols,
                         expected_server=expected_server,
                         expected_offset=expected_offset,
-                        expected_account_pin=expected_account_pin)
+                        expected_account_pin=expected_account_pin,
+                        expected_target=expected_target)
     grouped = {symbol: [] for symbol in symbols}
     for row in csv.DictReader(io.StringIO(csv_raw.decode("utf-8"), newline=""), strict=True):
         grouped[row["symbol"]].append(row)
@@ -266,7 +276,11 @@ def inventory_sessions(sessions, *, symbols, expected_server, expected_offset,
     total = 0
     unique = {}
     for entry in sessions:
-        tf.exact(entry, ("csv", "sqlite", "csv_sha256", "sqlite_sha256"))
+        if type(entry) is not dict:
+            raise ValueError("invalid M1 session entry")
+        keys = ("csv", "sqlite", "csv_sha256", "sqlite_sha256")
+        tf.exact(entry, keys+("expected_target",) if "expected_target" in entry else keys)
+        target = campaign_target(entry.get("expected_target", TARGET))
         for field, limit in (("csv", MAX_BYTES), ("sqlite", MAX_SQLITE_BYTES)):
             data = entry[field]
             if type(data) is not bytes or not 0 < len(data) <= limit:
@@ -277,6 +291,8 @@ def inventory_sessions(sessions, *, symbols, expected_server, expected_offset,
             if tf.digest(data) != tf.pin(entry[field+"_sha256"]):
                 raise ValueError("M1 session digest mismatch")
         key = (entry["csv_sha256"], entry["sqlite_sha256"])
+        if key in unique and unique[key].get("expected_target", TARGET) != target:
+            raise ValueError("conflicting expected targets for identical M1 evidence")
         unique.setdefault(key, entry)
 
     retained, origins = [], {}
@@ -284,7 +300,8 @@ def inventory_sessions(sessions, *, symbols, expected_server, expected_offset,
         audit_result = audit_pair(entry["csv"], entry["sqlite"], symbols=symbols,
                                   expected_server=expected_server,
                                   expected_offset=expected_offset,
-                                  expected_account_pin=expected_account_pin)
+                                  expected_account_pin=expected_account_pin,
+                                  expected_target=entry.get("expected_target", TARGET))
         if audit_result["prospective_start_utc"] > cutoff:
             raise ValueError("M1 session starts after inventory cutoff")
         retained.append({"csv_sha256": csv_pin, "sqlite_sha256": sqlite_pin,
@@ -351,6 +368,8 @@ def main():
     p.add_argument("--expected-server")
     p.add_argument("--expected-offset", type=int)
     p.add_argument("--expected-account-pin")
+    p.add_argument("--expected-target", type=int, choices=SUPPORTED_TARGETS, default=TARGET,
+                   help="Explicit planned bars per symbol; default preserves 300-bar campaigns")
     p.add_argument("--continuity", action="store_true", help="Describe contiguous runs in paired evidence")
     args = p.parse_args()
     try:
@@ -366,9 +385,10 @@ def main():
             action = audit_continuity if args.continuity else audit_pair
             report = action(raw, database, symbols=tuple(args.symbols),
                                 expected_server=args.expected_server, expected_offset=args.expected_offset,
-                                expected_account_pin=args.expected_account_pin)
+                                expected_account_pin=args.expected_account_pin,
+                                expected_target=args.expected_target)
         else:
-            report = audit(raw, tuple(args.symbols))
+            report = audit(raw, tuple(args.symbols), expected_target=args.expected_target)
     except (OSError, ValueError, OverflowError, csv.Error, sqlite3.Error) as exc:
         p.exit(2, f"Rejected: {exc}\n")
     print(json.dumps(report, indent=2, sort_keys=True))
