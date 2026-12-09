@@ -55,9 +55,17 @@ Thirteen regression instances are defined: eleven simulated subprocess
 cases and two offline tests launching an actual Python child. The latter
 exercise direct-child timeout/confirmed exit and canonical fixture snapshot
 verification. CI must still execute these tests; they do not demonstrate
-real provider availability or a hard deadline for process creation. This is independent preparation on a
-separate branch, not wired to the campaign scheduler or enabled by
-default. Integrate only after PR #306 and main checks; then test real
-process timeout, slot budget and failure propagation using offline
-fixtures before any separately approved external-provider pilot.
+real provider availability or a hard deadline for process creation. The worker is now connected to the schema-2 campaign scheduler through
+an explicit --isolated-worker option on step/run, retaining the existing
+--acknowledge-public-rss requirement. The parent passes the smaller of
+slot end and attempt start + 121 seconds as an exclusive deadline,
+checks again after snapshot verification, persists the clock and only
+then commits a receipt. The child timeout is also limited to 90 seconds
+by default. A failed attempt blocks subsequent acquisition; preserve
+original files and do not retry or remove locks automatically. Legacy
+mode remains the default and schema-1 campaigns cannot use isolation.
+Four additional scheduler regression cases cover three-slot deadlines,
+failed attempts, verification overrun and schema-1 rejection. No campaign
+is started here. Exact-head and post-merge checks and review remain
+required before any separately approved real-provider pilot.
 No change to MT5, sources, credentials, quotas, training or orders.
