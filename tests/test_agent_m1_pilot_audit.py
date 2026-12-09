@@ -250,3 +250,87 @@ def test_continuity_cli_requires_sqlite(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         pilot.main()
     assert exc.value.code == 2
+
+
+def session_entry(pair):
+    import hashlib
+
+    csv_raw, db_raw = pair
+    return {"csv": csv_raw, "sqlite": db_raw,
+            "csv_sha256": hashlib.sha256(csv_raw).hexdigest(),
+            "sqlite_sha256": hashlib.sha256(db_raw).hexdigest()}
+
+
+def inventory_m1(entries, **kw):
+    from scripts.agent_m1_pilot_audit import inventory_sessions
+
+    options = dict(symbols=("BTCUSD",), expected_server="TEST-DEMO",
+                   expected_offset=7200, expected_account_pin="a"*64,
+                   as_of_utc=1800020000)
+    options.update(kw)
+    return inventory_sessions(entries, **options)
+
+
+def test_session_inventory_deduplicates_overlaps_and_exact_pairs():
+    a = session_entry(paired_fixture((0, 1, 2)))
+    b = session_entry(paired_fixture((1, 2, 3), start=1800000000))
+    report = inventory_m1([a, b, a])
+    assert report["distinct_pairs"] == 2
+    assert report["duplicate_pairs"] == 1
+    assert report["counts"]["BTCUSD"] == {
+        "distinct_origins": 4, "consistent_origins": 4,
+        "conflicted_origins": 0, "witnesses": 6}
+    assert report == inventory_m1([b, a, a])
+    assert not report["independent_sessions_verified"]
+    assert not report["native_mtf_compatibility_verified"]
+    assert not report["training_authorized"]
+
+
+def test_session_inventory_conflicts_preserve_both_witnesses():
+    import sqlite3
+    from contextlib import closing
+
+    original = paired_fixture((0, 1))
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(original[1])
+        db.execute("UPDATE bars SET spread_points=5 WHERE open_utc=?", (stamp(1800000000),))
+        db.commit()
+        changed = (raw(db.execute("SELECT "+",".join(FIELDS)+
+                                  " FROM bars ORDER BY open_utc,symbol").fetchall()), db.serialize())
+    report = inventory_m1([session_entry(original), session_entry(changed)])
+    assert report["status"] == "CONFLICT_REVIEW_REQUIRED"
+    assert report["counts"]["BTCUSD"]["conflicted_origins"] == 1
+    first = report["origins"][0]
+    assert first["status"] == "CONFLICT_REVIEW_REQUIRED"
+    assert len(first["variants"]) == 2
+    assert all(len(v["witnesses"]) == 1 for v in first["variants"])
+    assert "bar" not in first
+    assert not report["dataset_accepted"]
+
+
+def test_session_inventory_empty_pair_is_not_coverage():
+    report = inventory_m1([session_entry(paired_fixture(()))])
+    assert report["origins"] == []
+    assert report["counts"]["BTCUSD"]["distinct_origins"] == 0
+    assert report["status"] == "INVENTORY_REVIEW_REQUIRED"
+
+
+@pytest.mark.parametrize("mode", ["digest", "account", "offset", "future", "count", "empty"])
+def test_session_inventory_rejects_invalid_inventory(mode):
+    a = session_entry(paired_fixture((0, 1)))
+    entries = [a]
+    kw = {}
+    if mode == "digest":
+        a["csv_sha256"] = "b"*64
+    elif mode == "account":
+        kw["expected_account_pin"] = "b"*64
+    elif mode == "offset":
+        kw["expected_offset"] = 0
+    elif mode == "future":
+        kw["as_of_utc"] = 1800000064
+    elif mode == "count":
+        entries = [a]*17
+    elif mode == "empty":
+        entries = []
+    with pytest.raises(ValueError):
+        inventory_m1(entries, **kw)
