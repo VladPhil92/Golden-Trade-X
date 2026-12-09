@@ -19,18 +19,32 @@ except ModuleNotFoundError:
     from agent_memory import canonical
 
 
+class TerminalCheckError(ValueError):
+    """Typed local diagnostic, preserving the existing capture error contract."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+class ClockReferenceUnavailable(ValueError):
+    """Reference tick absent; does not identify a network failure."""
+
+
 def verify_terminal(mt5, expected_server=None, expected_login=None):
     account, terminal = mt5.account_info(), mt5.terminal_info()
-    if account is None or terminal is None or not terminal.connected:
-        raise ValueError("MT5 terminal/account not connected")
+    if account is None or terminal is None:
+        raise TerminalCheckError("TERMINAL_OR_ACCOUNT_UNAVAILABLE", "MT5 terminal/account not connected")
+    if not terminal.connected:
+        raise TerminalCheckError("TERMINAL_DISCONNECTED", "MT5 terminal/account not connected")
     if account.trade_mode != mt5.ACCOUNT_TRADE_MODE_DEMO:
-        raise ValueError("DEMO account required; real/contest account rejected")
+        raise TerminalCheckError("NON_DEMO_ACCOUNT", "DEMO account required; real/contest account rejected")
     if getattr(terminal, "tradeapi_disabled", None) is not True:
-        raise ValueError("Enable 'Disable automatic trading through external Python API' in MT5")
+        raise TerminalCheckError("PYTHON_TRADING_NOT_BLOCKED", "Enable 'Disable automatic trading through external Python API' in MT5")
     if expected_server is not None and account.server != expected_server:
-        raise ValueError("unexpected account server")
+        raise TerminalCheckError("ACCOUNT_SERVER_MISMATCH", "unexpected account server")
     if expected_login is not None and account.login != expected_login:
-        raise ValueError("unexpected account login")
+        raise TerminalCheckError("ACCOUNT_LOGIN_MISMATCH", "unexpected account login")
     return account, terminal
 
 
@@ -68,13 +82,86 @@ def check_clock(mt5, offset, reference, clock):
     tick = mt5.symbol_info_tick(reference)
     now = int(clock())
     if tick is None or int(tick.time) <= 0:
-        raise ValueError("clock reference quote unavailable")
+        raise ClockReferenceUnavailable("clock reference quote unavailable")
     raw = int(tick.time)
     age = now - (raw - offset)
     if not 0 <= age <= 60:
         raise ClockReferenceAgeError(age, now)
     return {"reference": reference, "raw_tick_time": raw, "host_utc": now,
             "corrected_tick_utc": raw-offset, "corrected_tick_age_seconds": age}
+
+
+def connection_health(mt5, *, expected_server, expected_login, offset,
+                      reference="BTCUSD", clock=time.time):
+    """One explicit read-only observation of an already attached terminal.
+
+    Reuse terminal and reference validation; no initialization, retries,
+    login, sleep, bar queries or process management. IPC may still block.
+    A stale/future quote does not establish an internet outage or its cause.
+    """
+    if (not isinstance(expected_server, str) or not 1 <= len(expected_server) <= 128
+            or type(expected_login) is not int or not 1 <= expected_login <= 2**63-1
+            or not isinstance(reference, str) or not 1 <= len(reference) <= 64
+            or type(offset) is not int or abs(offset) > 14*3600 or offset % 900):
+        raise ValueError("invalid explicit connection diagnostic policy")
+
+    def timestamp():
+        now = int(clock())
+        if not 0 < now < 253402300800:
+            raise ValueError("invalid diagnostic timestamp")
+        return now
+
+    start = timestamp()
+    last = start
+    age = None
+    terminal_checks = 0
+
+    def checked_clock():
+        nonlocal last
+        now = timestamp()
+        if now < last:
+            raise TerminalCheckError("HOST_CLOCK_REGRESSION", "diagnostic clock regressed")
+        last = now
+        return now
+
+    try:
+        verify_terminal(mt5, expected_server, expected_login)
+        terminal_checks = 1
+        try:
+            quote = check_clock(mt5, offset, reference, checked_clock)
+            age = quote["corrected_tick_age_seconds"]
+            status = "REFERENCE_FRESH"
+        except ClockReferenceUnavailable:
+            status = "REFERENCE_UNAVAILABLE"
+        except ClockReferenceAgeError as exc:
+            age = exc.age
+            status = ("REFERENCE_FUTURE_OR_OFFSET_MISMATCH" if age < 0
+                      else "REFERENCE_STALE_OR_OFFSET_MISMATCH")
+        verify_terminal(mt5, expected_server, expected_login)
+        terminal_checks = 2
+        checked_clock()
+    except TerminalCheckError as exc:
+        status = exc.code
+        age = None
+    except (OSError, RuntimeError, ValueError, TypeError, AttributeError, OverflowError):
+        status = "DIAGNOSTIC_READ_UNVERIFIED"
+        age = None
+    result = {
+        "schema": 1, "model": "GTX_MT5_CONNECTION_HEALTH_V1", "status": status,
+        "started_at_utc": start, "last_observed_utc": last,
+        "clock_reference": reference, "declared_offset_seconds": offset,
+        "corrected_tick_age_seconds": age, "terminal_checks_completed": terminal_checks,
+        "demo_identity_and_api_block_observed": terminal_checks == 2,
+        "fresh_reference_observed": status == "REFERENCE_FRESH",
+        "internet_outage_verified": False, "root_cause_verified": False,
+        "process_exit_verified": False, "continuous_availability_verified": False,
+        "automatic_reconnect_authorized": False, "acquisition_authorized": False,
+        "training_authorized": False, "new_order_authorized": False,
+    }
+    result["report_sha256"] = hashlib.sha256(
+        json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False,
+                   ensure_ascii=True).encode("utf-8")).hexdigest()
+    return result
 
 
 def capture_clock(mt5, offset, reference, clock, sleep, server, login):
