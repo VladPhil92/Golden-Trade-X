@@ -215,3 +215,101 @@ def test_resource_admission_report_digest_and_input_immutability():
         result, sort_keys=True, separators=(",", ":"), allow_nan=False,
         ensure_ascii=True).encode("utf-8")).hexdigest()
     assert sample == original
+
+
+def trace_fixture(tmp_path, *, durations=(250000000, 250000000, 250000000),
+                  hosts=None):
+    now = [0]
+    waits = []
+    durations = iter(durations)
+    observations = iter(hosts if hosts is not None else [host() for _ in range(3)])
+
+    def read_host(_):
+        now[0] += next(durations)
+        return next(observations)
+
+    def sleep(seconds):
+        waits.append(seconds)
+        now[0] += round(seconds*10**9)
+
+    options = dict(samples=3, interval_seconds=1, read_host=read_host,
+                   wall_ns=lambda: START*10**9+now[0],
+                   monotonic_ns=lambda: now[0], sleep=sleep)
+    return tmp_path/"unused.sqlite", options, waits
+
+
+def test_resource_trace_preserves_actual_spacing_and_summary(tmp_path):
+    anchor, options, waits = trace_fixture(tmp_path)
+    result = health.resource_trace(anchor, **options)
+    assert waits == [.75, .75]
+    assert [x["start_elapsed_ns"] for x in result["samples"]] == [0, 10**9, 2*10**9]
+    assert result["elapsed_ns"] == 2250000000
+    assert result["summary"]["max_sampled_cpu_percent"] == 10
+    assert result["summary"]["min_sampled_available_memory_bytes"] == 70
+    assert not result["continuous_coverage_verified"]
+    assert not result["collector_resource_usage_verified"]
+    assert not result["training_authorized"]
+    assert not anchor.exists()
+
+
+def test_resource_trace_no_catchup_after_slow_probe(tmp_path):
+    anchor, options, waits = trace_fixture(tmp_path, durations=(2500000000, 250000000, 250000000))
+    result = health.resource_trace(anchor, **options)
+    assert waits == [.75]
+    assert [r["start_elapsed_ns"] for r in result["samples"]] == [0, 2500000000, 3500000000]
+    assert result["max_start_spacing_ns"] == 2500000000
+
+
+def test_resource_trace_missing_counters_not_imputed(tmp_path):
+    missing = host()
+    missing.update(cpu_used_percent=None, memory=None, journal_volume=None)
+    anchor, options, _ = trace_fixture(tmp_path, hosts=[missing]*3)
+    result = health.resource_trace(anchor, **options)
+    assert result["summary"] == {
+        "cpu_observations": 0, "memory_observations": 0, "disk_observations": 0,
+        "max_sampled_cpu_percent": None, "min_sampled_available_memory_bytes": None,
+        "min_sampled_available_disk_bytes": None}
+
+
+@pytest.mark.parametrize("policy", [
+    {"samples": True}, {"samples": 1}, {"samples": 361},
+    {"interval_seconds": 0}, {"interval_seconds": 61},
+])
+def test_resource_trace_rejects_invalid_schedule(tmp_path, policy):
+    anchor, options, _ = trace_fixture(tmp_path)
+    options.update(policy)
+    with pytest.raises(ValueError, match="invalid resource trace schedule"):
+        health.resource_trace(anchor, **options)
+
+
+def test_resource_trace_refuses_clock_regression(tmp_path):
+    anchor, options, _ = trace_fixture(tmp_path)
+    wall = iter([START*10**9, START*10**9-1])
+    options["wall_ns"] = lambda: next(wall)
+    with pytest.raises(ValueError, match="observation clock regressed"):
+        health.resource_trace(anchor, **options)
+
+
+def test_resource_trace_refuses_inconsistent_counters(tmp_path):
+    bad = host()
+    bad["memory"]["used_percent"] = 0
+    anchor, options, _ = trace_fixture(tmp_path, hosts=[bad]*3)
+    with pytest.raises(ValueError, match="inconsistent trace capacity"):
+        health.resource_trace(anchor, **options)
+
+
+def test_resource_trace_cli_never_reads_journal(tmp_path, monkeypatch):
+    anchor, options, _ = trace_fixture(tmp_path)
+    output = tmp_path/"trace.json"
+    original = health.resource_trace
+    monkeypatch.setattr(health, "resource_trace", lambda path, **_: original(path, **options))
+    monkeypatch.setattr(health, "inspect_journal", lambda *_: pytest.fail("unexpected journal read"))
+    monkeypatch.setattr("sys.argv", ["health", "--db", str(anchor), "--output",
+                                    str(output), "--trace-samples", "3",
+                                    "--trace-interval-seconds", "1"])
+    health.main()
+    assert json.loads(output.read_text())["model"] == health.TRACE_MODEL
+    retained = output.read_bytes()
+    with pytest.raises(SystemExit) as exc:
+        health.main()
+    assert exc.value.code == 2 and output.read_bytes() == retained
