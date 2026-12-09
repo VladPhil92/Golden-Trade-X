@@ -71,3 +71,36 @@ payloads for one origin despite a complete slot inventory. CI and
 independent review are required.
 Real operator evidence and the outstanding criteria in issue #302 are
 still required to close 14.1.
+
+
+## Interrupted campaign evidence inspection (Recovery Engine, 14.1)
+
+After an unexpected shutdown, preserve the original directory, including
+all lock files, the original plan, profile, calendar and independently
+retained plan pin. Only on a separate stopped copy, run:
+
+    python -m scripts.agent_native_mtf_operator --plan PLAN.json --plan-sha256 PIN --profile PROFILE.json --calendar CALENDAR.json inspect-interruption --runtime COPY_DIR --confirm-stopped-copy
+
+This is not status, audit, or resume. It reuses the canonical complete
+triplet verifier, reconciler and ledger at the actual retained high-water
+mark. A missing component is quarantined by inventory only; its artifact
+cannot enter the verified ledger. Distinguish absent slot files from
+elapsed gaps, open windows and not-due slots. The report includes the
+original file names, sizes and SHA-256 values, complete triplet count,
+interrupted slot inventories, absent slots, ledger digest and per-frame
+unique origins, witnesses and conflicts. Unexpected entries, invalid
+complete triplets and changed inventory reject the inspection. A retained
+runtime lock is reported and preserved, not deleted. A before/after byte
+inventory check is not synchronization or an adversarial tamper guarantee.
+
+No writes to the copy, no lock acquisition or clearing, no clock
+advancement, no MT5 connection, no automatic resume, and no financial,
+acquisition or training authority. The confirmation is the operator's
+claim, not verified process exit. Save stdout outside the original
+runtime. All existing run/status/audit fail-closed behavior remains;
+independent review is still required for any recovery decision. A new
+prospective campaign must have separate plan, pin and runtime and explicit
+operator authorization. Seven synthetic regression cases are defined for
+interruption, orphan artifact, tampering, confirmation, unexpected files,
+inventory change and offline CLI routing. No real terminal test or
+acceptance is implied. Issue #302 remains open.
