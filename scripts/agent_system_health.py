@@ -483,11 +483,21 @@ def main():
     parser.add_argument("--db", required=True, type=Path)
     parser.add_argument("--pid", type=int)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--trace-samples", type=int)
+    parser.add_argument("--trace-interval-seconds", type=int)
     args = parser.parse_args()
     try:
-        host = probe(args.db, args.pid)
-        now = int(time.time())
-        result = assess(host, inspect_journal(args.db, now), now)
+        if args.trace_samples is not None or args.trace_interval_seconds is not None:
+            if (args.trace_samples is None or args.trace_interval_seconds is None
+                    or args.pid is not None or args.output is None
+                    or args.output.suffix.lower() != ".json" or args.output.exists()):
+                raise ValueError("trace requires explicit schedule and new JSON output; no PID")
+            result = resource_trace(args.db, samples=args.trace_samples,
+                                    interval_seconds=args.trace_interval_seconds)
+        else:
+            host = probe(args.db, args.pid)
+            now = int(time.time())
+            result = assess(host, inspect_journal(args.db, now), now)
         raw = json.dumps(result, indent=2, allow_nan=False)
         if args.output is not None:
             if args.output.suffix.lower() != ".json":
