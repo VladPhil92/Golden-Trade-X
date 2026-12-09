@@ -91,3 +91,34 @@ complete-but-gapped evidence, export mismatch, flat/zero tick indicators
 and the paired CLI requirement. Tests are defined, not locally executed.
 Use only a stopped preserved copy with independently retained metadata.
 The active collector is not changed. Issue #302 remains open.
+
+
+## Independent M1 multi-session inventory (14.1)
+
+The offline library function inventory_sessions() reviews 1–16 stopped
+SQLite/CSV pairs using the existing exact paired auditor. Supply original
+bytes and independently retained SHA-256 pins for both files, a common
+expected symbol list, broker server, fixed offset and account pin, and
+an explicit UTC cutoff. The input budget is 32 MiB across all submitted
+pairs (including duplicates); the report budget is 8 MiB. Reject source
+policy mismatches, invalid pairs and receipts or session starts after
+the cutoff. Exact duplicate pairs are counted once. For each symbol and
+minute, retain all distinct payload digests and their pair/receipt
+witnesses. Price OHLC, volumes and recorded spread form the payload;
+a spread difference is a conservative review conflict, not proof of
+corrupt broker data. Never select a winning variant. Report counts
+distinguish distinct origins, consistent origins, conflicted origins
+and witnesses. Input order does not change the result.
+
+This is an inventory, not a combined training dataset or a native
+MTF ledger. Keep the two evidence formats separate: their account
+binding, observation availability and payload contracts have not been
+shown compatible. A matching hash does not authenticate a provider,
+prove independent sessions, establish prior availability or certify
+market coverage. Do not use a later inventory to reconstruct past
+decision availability. No raw price rows emitted, imputation, repair,
+orders, training or capture activation. No new CLI or new capability.
+Nine synthetic regression instances are defined for overlap, duplicate
+pairs, conflicting spread, empty data and invalid inventory/policy.
+Run exact-head CI and independent review before integration. The active
+M1 collector is unaffected; Issue #302 remains open.
