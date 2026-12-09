@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from scripts.agent_memory import strict_json
+from scripts import agent_native_mtf_runtime as clock_store
 from scripts.agent_official_context import (
     SOURCES, capture_snapshot, load_snapshot, epoch, read_bounded,
 )
@@ -48,12 +49,14 @@ def _now(clock):
     return epoch(int(clock()))
 
 
-def _plan(start, slots):
+def _plan(start, slots, schema=2):
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("unsupported campaign plan schema")
     epoch(start)
     if start % PERIOD or type(slots) is not int or not 1 <= slots <= MAX_SLOTS:
         raise ValueError("invalid aligned start or slot count")
     epoch(start + slots * PERIOD)
-    return {"schema": 1, "start_utc": start, "slots": slots,
+    return {"schema": schema, "start_utc": start, "slots": slots,
             "period_seconds": PERIOD, "sources": list(SOURCES)}
 
 
@@ -65,14 +68,16 @@ def initialize(directory, start, slots, *, clock=time.time):
         raise ValueError("start must be in the next 24 hours")
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     _write(directory / "plan.json", plan)
-    return _sha(_bytes(plan))
+    pin = _sha(_bytes(plan))
+    clock_store.put(directory / "clock.json", clock_store.clock_record(pin, now))
+    return pin
 
 
 def _load_plan(directory, expected_pin):
     plan, pin = _read(directory / "plan.json")
     if pin != expected_pin or not isinstance(plan, dict) or set(plan) != PLAN_KEYS:
         raise ValueError("plan identity mismatch")
-    if _bytes(plan) != _bytes(_plan(plan["start_utc"], plan["slots"])):
+    if _bytes(plan) != _bytes(_plan(plan["start_utc"], plan["slots"], plan["schema"])):
         raise ValueError("unsupported campaign plan")
     return plan
 
@@ -86,6 +91,8 @@ def _verify(directory, plan, now):
     seen = {}
     for child in directory.iterdir():
         if child.name in {"plan.json", "campaign.lock"}:
+            continue
+        if child.name == "clock.json" and plan["schema"] == 2:
             continue
         if (child.is_symlink() or not child.is_dir()
                 or len(child.name) != 9 or not child.name.startswith("slot-")
@@ -134,6 +141,23 @@ def _verify(directory, plan, now):
     return seen
 
 
+def _check_clock(directory, plan, pin, now):
+    """Read an existing schema-2 checkpoint without repairing or backfilling it."""
+    if plan["schema"] == 1:
+        return None
+    retained = clock_store.clock_high_water(directory, pin, 1)
+    if now < retained:
+        raise ValueError("campaign chronology: clock regression against retained high-water mark")
+    return retained
+
+
+def _observe_clock(directory, plan, pin, now, retained):
+    if plan["schema"] == 2 and now > retained:
+        clock_store.advance_clock(directory, pin, now)
+        return now
+    return retained
+
+
 def _report(plan, seen, now):
     slots = []
     for index in range(plan["slots"]):
@@ -168,7 +192,11 @@ def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
         handle.write("operator-run\n")
     try:
         now = _now(clock)
+        retained = _check_clock(directory, plan, expected_pin, now)
         seen = _verify(directory, plan, now)
+        if retained is not None and any(row["completed_at"] > retained for row in seen.values()):
+            raise ValueError("retained clock precedes committed evidence")
+        retained = _observe_clock(directory, plan, expected_pin, now, retained)
         index = (now - plan["start_utc"]) // PERIOD
         if 0 <= index < plan["slots"] and index not in seen:
             start = _slot_start(plan, index)
@@ -186,6 +214,7 @@ def step(directory, expected_pin, *, clock=time.time, capture=capture_snapshot):
                 if not now <= epoch(manifest["started_at"]) <= epoch(manifest["completed_at"]) <= end:
                     raise ValueError("snapshot chronology mismatch")
                 load_snapshot(slot / "snapshot", end)
+                _observe_clock(directory, plan, expected_pin, end, retained)
                 _write(slot / "receipt.json", {"slot": index, "attempt_sha256": _sha(_bytes(attempt)),
                        "manifest_sha256": pin, "completed_at": end})
                 now = end
@@ -243,7 +272,10 @@ def audit_campaign(directory, expected_pin, as_of):
     with lock.open("x", encoding="ascii") as handle:
         handle.write("offline-audit\n")
     try:
+        retained = _check_clock(directory, plan, expected_pin, as_of)
         seen = _verify(directory, plan, as_of)
+        if retained is not None and any(row["completed_at"] > retained for row in seen.values()):
+            raise ValueError("retained clock precedes committed evidence")
         schedule = _report(plan, seen, as_of)
         inputs = [(directory / f"slot-{index:04d}" / "snapshot", row["manifest_sha256"])
                   for index, row in sorted(seen.items())]
@@ -275,6 +307,8 @@ def audit_campaign(directory, expected_pin, as_of):
             "status": ("TERMINAL_REVIEW_REQUIRED" if needs_review
                        else "TERMINAL_STRUCTURAL_SCREEN_COMPLETE"),
             "plan_sha256": expected_pin, "as_of": as_of,
+            "plan_schema": plan["schema"], "retained_clock_utc": retained,
+            "persisted_clock_supported": plan["schema"] == 2,
             "planned_slots": plan["slots"], "observed_slots": len(seen),
             "missed_slots": plan["slots"] - len(seen),
             "source_counts": counts, "schedule": schedule,

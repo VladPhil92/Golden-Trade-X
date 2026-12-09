@@ -47,3 +47,31 @@ or financial validation. No new sources, network activation, schedule
 change, orders, training or capture migration. Provider terms, quotas,
 bounded recovery and separately authorized isolated real-provider
 validation remain pending. 14.1 remains the sole active phase.
+
+
+## CMI-02 — Persistent campaign clock and restart boundary
+
+New RSS campaigns use plan schema 2. Initialization creates a plan-bound
+clock.json using the existing native runtime's bounded checkpoint
+publication and atomic replacement primitives; no new clock engine.
+At each cooperative step, validate the original plan and persisted clock,
+reconstruct committed receipts, reject an inconsistent checkpoint, then
+advance the high-water mark before any new fetch. A completed capture
+advances the checkpoint before the receipt is written. Failure to persist
+prevents a new acquisition or leaves an incomplete attempt for review.
+A rollback after a gap or late launch cannot reopen an observed elapsed
+window even when no artifact was retained. The clock is a local claim,
+not an independent timestamp or a protection against arbitrary local
+file replacement.
+
+Schema-1 plans remain readable and executable under their historical
+contract; no automatic migration or replacement of pinned plans. The
+offline audit reports schema, checkpoint support and retained clock;
+it rejects a cutoff earlier than the retained clock or a receipt beyond
+that clock without advancing it. No automatic recovery of incomplete
+attempts or stale locks. No change to provider allowlist, cadence,
+subscription, or HTTP activation. No hard network deadline is introduced
+in this package. Seven synthetic regression instances cover rollback
+across an empty window, missing/wrong-pin checkpoint, failed persistence,
+checkpoint/receipt inconsistency, read-only audit and legacy compatibility.
+Exact-head CI and independent review remain required. 14.1 remains active.

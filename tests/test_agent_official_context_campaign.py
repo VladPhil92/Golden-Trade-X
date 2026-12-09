@@ -276,3 +276,99 @@ def test_terminal_rss_audit_rechecks_retained_capture_budget(
         step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("unexpected read"))
     assert before == {p.relative_to(folder): p.read_bytes()
                       for p in folder.rglob("*") if p.is_file()}
+
+
+def test_persisted_rss_clock_blocks_reopening_unobserved_window(tmp_path):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path)
+    clock.now = START+300+181
+    assert states(step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("late read"))) == [
+        "MISSED", "OPEN", "FUTURE"]
+    assert runtime.clock_store.clock_high_water(folder, pin, 1) == clock.now
+    before = (folder/"clock.json").read_bytes()
+    clock.now = START+300
+    with pytest.raises(ValueError, match="retained high-water"):
+        step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("reopened window"))
+    assert before == (folder/"clock.json").read_bytes()
+    assert not list(folder.glob("slot-*"))
+
+
+@pytest.mark.parametrize("mode", ["missing", "wrong_pin"])
+def test_rss_clock_checkpoint_required_before_acquisition(tmp_path, mode):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path)
+    checkpoint = folder/"clock.json"
+    if mode == "missing":
+        checkpoint.unlink()
+    else:
+        runtime.clock_store.advance_clock(folder, "a"*64, clock.now)
+    clock.now = START
+    with pytest.raises(ValueError, match="runtime"):
+        step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("unsafe read"))
+    assert not list(folder.glob("slot-*"))
+
+
+def test_rss_clock_publication_failure_blocks_capture(tmp_path, monkeypatch):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path)
+    before = (folder/"clock.json").read_bytes()
+
+    def fail(*args):
+        raise OSError("checkpoint failure")
+
+    monkeypatch.setattr(runtime.clock_store, "advance_clock", fail)
+    clock.now = START
+    with pytest.raises(OSError, match="checkpoint failure"):
+        step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("unsafe read"))
+    assert before == (folder/"clock.json").read_bytes()
+    assert not list(folder.glob("slot-*"))
+    assert not (folder/"campaign.lock").exists()
+
+
+def test_rss_clock_precedes_no_committed_receipt(tmp_path):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+    clock.now = START
+    step(folder, pin, clock=clock, capture=fixture_capture)
+    runtime.clock_store.advance_clock(folder, pin, START-1)
+    clock.now = START+300
+    with pytest.raises(ValueError, match="precedes committed evidence"):
+        runtime.audit_campaign(folder, pin, clock.now)
+    with pytest.raises(ValueError, match="precedes committed evidence"):
+        step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("unsafe read"))
+
+
+def test_rss_audit_respects_retained_clock_without_advancing(tmp_path):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+    clock.now = START+600
+    step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("elapsed"))
+    before = (folder/"clock.json").read_bytes()
+    with pytest.raises(ValueError, match="retained high-water"):
+        runtime.audit_campaign(folder, pin, START+300)
+    result = runtime.audit_campaign(folder, pin, START+900)
+    assert result["plan_schema"] == 2 and result["persisted_clock_supported"]
+    assert result["retained_clock_utc"] == START+600
+    assert before == (folder/"clock.json").read_bytes()
+
+
+def test_rss_legacy_plan_remains_readable_without_clock_claim(tmp_path):
+    from scripts import agent_official_context_campaign as runtime
+
+    folder = tmp_path/"legacy"
+    folder.mkdir()
+    raw = runtime._bytes(runtime._plan(START, 1, schema=1))
+    (folder/"plan.json").write_bytes(raw)
+    pin = runtime._sha(raw)
+    clock = Clock(START)
+    step(folder, pin, clock=clock, capture=fixture_capture)
+    result = runtime.audit_campaign(folder, pin, START+300)
+    assert result["observed_slots"] == 1
+    assert result["plan_schema"] == 1 and not result["persisted_clock_supported"]
+    assert result["retained_clock_utc"] is None
+    assert not (folder/"clock.json").exists()
