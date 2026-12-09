@@ -153,9 +153,10 @@ collector exists. Direct library calls, older checkouts, independently
 distributed M1 collectors, direct connector commands and other Windows
 users are outside its scope. Use the supported python -m entrypoints
 from a reviewed checkout. Do not remove a retained marker without
-independent process-exit and evidence review. Eight synthetic regression
-instances cover mutual exclusion, interrupted exit, route validation
-and CLI rejection before launch. Actual Windows concurrency and
+independent process-exit and evidence review. Nine offline regression instances cover mutual exclusion, interrupted
+exit, route validation, CLI rejection before launch and actual child
+process contention on the CI filesystem. The child test simulates the
+Windows route selection; it does not use MT5. Actual Windows concurrency and
 recovery acceptance remain pending. No change to the active collector,
-training, live orders or automatic restart. This preparation must be
-reviewed and integrated after PR #315; Issue #302 remains open.
+training, live orders or automatic restart. The branch incorporates the validated PR #315 base. Exact-head CI and
+independent review are required before merge; Issue #302 remains open.
