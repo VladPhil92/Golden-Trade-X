@@ -128,3 +128,21 @@ def test_cli_exclusive_output(tmp_path, monkeypatch):
         registry.main()
     assert exc.value.code == 2
     assert output.read_bytes() == first
+
+
+def test_recovery_state_is_catalogued_but_not_granted_planning():
+    root = registry.ROOT
+    result = registry.report(root, registry.read_config(root / registry.REGISTRY_PATH),
+                             registry.read_config(root / registry.PERMISSIONS_PATH),
+                             ["native_mtf_recovery_state"], python_version=(3, 12),
+                             system="Linux", lookup=lambda _: None)
+    entry = result["inventory"]["capabilities"]["native_mtf_recovery_state"]
+    assert entry["mode"] == "operator_only"
+    assert entry["modules"]["scripts/agent_native_mtf_recovery_state.py"]["status"] == "PRESENT"
+    assert not result["inventory"]["uncatalogued_modules"]
+    assert "native_mtf_recovery_state" not in result["allowed_planning"]
+    assert result["plan"]["status"] == "PLAN_BLOCKED"
+    assert "PLANNING_DENIED:native_mtf_recovery_state" in result["plan"]["review_flags"]
+    assert not result["module_execution_authorized"]
+    assert not result["broker_access_authorized"]
+    assert not result["new_order_authorized"]
