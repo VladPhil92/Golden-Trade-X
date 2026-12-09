@@ -33,3 +33,31 @@ Verify actual provider responses from the operator environment, add release-spec
 ## CMI-02.1 — Separate bounded foreground campaign
 
 See [scheduled official publication capture pilot](AGENT_OFFICIAL_CONTEXT_CAMPAIGN.md). The original one-shot adapter remains unchanged. No automatic service or operational permission is introduced.
+
+
+## CMI-02 — Preparatory isolated RSS worker
+
+A new explicit library function, capture_snapshot_isolated, runs the
+existing fixed-source capture CLI as a separate Python process, without
+shell, standard input or captured output. It requires a new destination
+under an existing caller-owned parent and an explicit UTC deadline.
+The subprocess timeout is at most 120 seconds and also bounded by the
+remaining deadline (one-second reserve); Python subprocess.run kills
+and waits for the direct child after a timeout. This does not bound
+OS process creation, arbitrary filesystem delays, or descendants.
+The parent rechecks exact manifest and raw-source bytes, inventory,
+parse results and chronology through the existing publication ledger,
+then checks the deadline again. No failed/partial artifact is adopted
+as a successful observation; no retry, deletion or silent repair.
+The caller must preserve incomplete evidence for inspection.
+
+Thirteen regression instances are defined: eleven simulated subprocess
+cases and two offline tests launching an actual Python child. The latter
+exercise direct-child timeout/confirmed exit and canonical fixture snapshot
+verification. CI must still execute these tests; they do not demonstrate
+real provider availability or a hard deadline for process creation. This is independent preparation on a
+separate branch, not wired to the campaign scheduler or enabled by
+default. Integrate only after PR #306 and main checks; then test real
+process timeout, slot budget and failure propagation using offline
+fixtures before any separately approved external-provider pilot.
+No change to MT5, sources, credentials, quotas, training or orders.
