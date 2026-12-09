@@ -361,3 +361,82 @@ def test_native_features_reject_future_and_respect_staleness():
     assert first["status"] == "CONTEXT_UNAVAILABLE"
     assert first["history"] == []
     assert all(v is None for v in first["features"].values())
+
+
+def freeze_test_origin(groups, cutoff, timeframe="M1"):
+    g = groups[0]
+    return memory.freeze_label_origin(groups, cutoff, context_policy(), timeframe,
+                                      g["profile_sha256"], g["calendar_sha256"])
+
+
+def test_frozen_origin_rebuilds_features_and_exact_range():
+    groups, cutoff = native_minute_history()
+    result = freeze_test_origin(groups, cutoff)
+    assert result["status"] == "ORIGIN_AVAILABLE"
+    assert result["levels"] == {"anchor_close": 131., "lower": 110.,
+                                "upper": 131., "expansion_range": 21.}
+    assert result["horizon"]["horizon_start_utc"] > cutoff
+    assert result["horizon"]["horizon_end_utc"] - result["horizon"]["horizon_start_utc"] == 240
+    features = memory.project_features(groups, cutoff, context_policy())
+    assert result["feature_report_sha256"] == features["report_sha256"]
+    assert result["feature_history"] == [
+        {"timeframe": row["timeframe"], "history": row["history"]}
+        for row in features["frames"]]
+    assert result["origin_sha256"] == tf.digest(tf.encoded(
+        {k: v for k, v in result.items() if k != "origin_sha256"}))
+    assert result["label_available"] is result["training_authorized"] is False
+    assert result["new_order_authorized"] is result["prospective_commitment_verified"] is False
+    reverse = [dict(groups[0], artifacts=list(reversed(groups[0]["artifacts"])))]
+    assert result == freeze_test_origin(reverse, cutoff)
+
+
+def test_frozen_origin_uses_only_predecision_artifacts():
+    groups, cutoff = native_minute_history()
+    later, _ = native_minute_history(count=33)
+    frozen = freeze_test_origin(groups, cutoff)
+    with pytest.raises(ValueError, match="after ledger cutoff"):
+        freeze_test_origin(later, cutoff)
+    assert frozen == freeze_test_origin(groups, cutoff)
+
+
+def test_frozen_origin_insufficient_or_discontinuous_history():
+    for count, skip in ((20, ()), (32, (25,))):
+        groups, cutoff = native_minute_history(count=count, skip=skip)
+        result = freeze_test_origin(groups, cutoff)
+        assert result["status"] == "INSUFFICIENT_ORIGIN_FEATURES"
+        assert result["levels"] is None
+        assert result["label_available"] is False
+
+
+def test_frozen_origin_unavailable_daily_horizon():
+    e = synthetic()
+    groups = [group(e)]
+    result = freeze_test_origin(groups, e["capture"]["as_of_utc"], "D1")
+    assert result["status"] == "HORIZON_UNAVAILABLE"
+    assert result["horizon"]["status"] == "INSUFFICIENT_DECLARED_SESSIONS"
+    assert result["levels"] is None
+
+
+def test_frozen_origin_rejects_unbound_declaration_and_bad_artifact():
+    groups, cutoff = native_minute_history()
+    with pytest.raises(ValueError, match="absent from origin inventory"):
+        memory.freeze_label_origin(groups, cutoff, context_policy(), "M1",
+                                   groups[0]["profile_sha256"], "d"*64)
+    raw, pin = groups[0]["artifacts"][0]
+    groups[0]["artifacts"][0] = (raw+b" ", pin)
+    with pytest.raises(ValueError, match="artifact digest mismatch"):
+        freeze_test_origin(groups, cutoff)
+
+
+def test_frozen_origin_policy_and_timeframe_bound():
+    groups, cutoff = native_minute_history()
+    m1 = freeze_test_origin(groups, cutoff)
+    m5 = freeze_test_origin(groups, cutoff, "M5")
+    assert m5["status"] == "INSUFFICIENT_ORIGIN_FEATURES"
+    assert m5["origin_sha256"] != m1["origin_sha256"]
+    policy = context_policy()
+    policy["M5"] *= 2
+    changed = memory.freeze_label_origin(groups, cutoff, policy, "M1",
+                                        groups[0]["profile_sha256"], groups[0]["calendar_sha256"])
+    assert changed["levels"] == m1["levels"]
+    assert changed["origin_sha256"] != m1["origin_sha256"]
