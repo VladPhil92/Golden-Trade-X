@@ -54,6 +54,64 @@ def status(root, plan_raw, plan_sha, profile_raw, calendar_raw, plan):
                 "training_authorized": False, "new_order_authorized": False}
 
 
+
+def audit_terminal(root, plan_raw, plan_sha, profile_raw, calendar_raw, plan):
+    """Offline terminal evidence screen; no new acquisition or gate acceptance."""
+    from scripts import agent_native_mtf_ledger as ledger
+
+    root = runtime.directory(root)
+    with runtime.locked(root):
+        cutoff = runtime.clock_high_water(root, plan_sha, plan["declared_at_utc"])
+        entries, total = runtime.recover(root, plan, plan_sha, cutoff)
+        report = campaign.reconcile(plan_raw, plan_sha, profile_raw, calendar_raw,
+                                    entries, cutoff)
+        if not report["all_slots_elapsed"]:
+            raise ValueError("retained campaign has not reached terminal cutoff")
+        counts = {name: {"unique_origins": 0, "conflicted_origins": 0,
+                         "witnesses": 0, "fresh_witnesses": 0,
+                         "rejected_sweeps": 0, "stale_or_unknown_sweeps": 0}
+                  for name in tf.FRAMES}
+        ledger_sha = None
+        if entries:
+            result = ledger.consolidate([(raw, sha) for _, raw, sha in entries],
+                                        plan["profile_sha256"], plan["calendar_sha256"], cutoff)
+            ledger_sha = result["report_sha256"]
+            for name in tf.FRAMES:
+                counts[name].update(result["frame_counts"][name])
+                counts[name]["rejected_sweeps"] = sum(
+                    name in a["rejected"] for a in result["artifacts"])
+                counts[name]["stale_or_unknown_sweeps"] = sum(
+                    name in a["stale_or_unknown_frames"] for a in result["artifacts"])
+            for row in result["origins"]:
+                counts[row["timeframe"]]["fresh_witnesses"] += sum(
+                    w["fresh"] is True for v in row["variants"] for w in v["witnesses"])
+        complete = report["counts"]["COMPLETE_ARTIFACT"] == report["slot_count"]
+        conflict = any(v["conflicted_origins"] for v in counts.values())
+        status = ("TERMINAL_REVIEW_REQUIRED" if not complete or conflict
+                  else "TERMINAL_STRUCTURAL_SCREEN_COMPLETE")
+        audit = {
+            "schema": 1, "model": "GTX_NATIVE_MTF_TERMINAL_AUDIT_V1",
+            "status": status, "plan_sha256": plan_sha,
+            "profile_sha256": plan["profile_sha256"],
+            "calendar_sha256": plan["calendar_sha256"],
+            "as_of_utc": cutoff, "retained_bytes": total,
+            "reconciliation": report, "ledger_report_sha256": ledger_sha,
+            "frame_counts": counts,
+            "all_slots_complete_artifacts": complete,
+            "conflict_detected": conflict,
+            "operator_process_exit_verified": False,
+            "source_authentication_verified": False,
+            "historical_artifact_availability_verified": False,
+            "market_completeness_verified": False,
+            "windows_resource_validation_verified": False,
+            "independent_acceptance_verified": False,
+            "training_authorized": False, "acquisition_authorized": False,
+            "new_order_authorized": False,
+        }
+        audit["audit_sha256"] = tf.digest(tf.encoded(audit))
+        return audit
+
+
 def lease_directory():
     raw = os.environ.get("LOCALAPPDATA")
     if not raw or not Path(raw).is_absolute() or not Path(raw).is_dir():
@@ -99,6 +157,8 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
         return dict(preflight(p, profile), status="RUNTIME_INITIALIZED")
     if args.command == "status":
         return status(args.runtime, plan_raw, args.plan_sha256, pr, cr, p)
+    if args.command == "audit":
+        return audit_terminal(args.runtime, plan_raw, args.plan_sha256, pr, cr, p)
     if args.command != "run":
         raise ValueError("unknown operator action")
     if not is_windows() or not args.confirm_dedicated_demo:
@@ -137,7 +197,7 @@ def parser():
     p.add_argument("--calendar", type=Path, required=True)
     commands = p.add_subparsers(dest="command", required=True)
     commands.add_parser("preflight")
-    for name in ("init", "status", "run"):
+    for name in ("init", "status", "audit", "run"):
         sub = commands.add_parser(name)
         sub.add_argument("--runtime", type=Path, required=True)
         if name == "run":
