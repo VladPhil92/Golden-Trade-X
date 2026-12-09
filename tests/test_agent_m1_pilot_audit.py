@@ -90,7 +90,7 @@ def test_pilot_uses_canonical_registry_and_is_operator_only():
 
 
 def paired_fixture(indices=(0, 2), *, start=1799999999, server="TEST-DEMO",
-                   offset=7200):
+                   offset=7200, target=300):
     import sqlite3
     import json
     from contextlib import closing
@@ -105,7 +105,7 @@ def paired_fixture(indices=(0, 2), *, start=1799999999, server="TEST-DEMO",
             real_volume INTEGER NOT NULL, broker_server TEXT NOT NULL,
             PRIMARY KEY(symbol, timeframe, open_utc))""")
         cfg = dict(symbols=["BTCUSD"], server=server, account_pin="a"*64,
-                   offset_seconds=offset, target=300, mode="prospective_m1_v1")
+                   offset_seconds=offset, target=target, mode="prospective_m1_v1")
         db.executemany("INSERT INTO meta VALUES (?,?)",
                        [("config", json.dumps(cfg)), ("start", str(start))])
         rows = [row(i, "BTCUSD") for i in indices]
@@ -334,3 +334,74 @@ def test_session_inventory_rejects_invalid_inventory(mode):
         entries = []
     with pytest.raises(ValueError):
         inventory_m1(entries, **kw)
+
+
+def test_explicit_sixty_bar_campaign_complete_and_continuous():
+    evidence = paired_fixture(range(60), target=60)
+    result = continuity(*evidence, expected_target=60)
+    assert result["paired_audit"]["status"] == "STRUCTURALLY_COMPLETE"
+    assert result["paired_audit"]["symbols"]["BTCUSD"]["target"] == 60
+    assert result["symbols"]["BTCUSD"]["longest_contiguous_run_bars"] == 60
+    assert not result["training_authorized"]
+
+
+def test_sixty_bar_campaign_with_gap_and_partial():
+    result = continuity(*paired_fixture((0, 2), target=60), expected_target=60)
+    assert result["paired_audit"]["status"] == "INCOMPLETE"
+    assert result["symbols"]["BTCUSD"]["unobserved_grid_minutes"] == 1
+
+
+@pytest.mark.parametrize("target", [True, 0, 59, 61, 301, "60"])
+def test_explicit_campaign_target_rejects_unsupported_values(target):
+    with pytest.raises(ValueError, match="unsupported explicit"):
+        audit(raw([row()]), ("GOLD",), expected_target=target)
+
+
+@pytest.mark.parametrize("stored,expected", [(60, 300), (300, 60)])
+def test_campaign_metadata_target_not_inferred(stored, expected):
+    with pytest.raises(ValueError, match="metadata policy mismatch"):
+        pair(*paired_fixture(range(10), target=stored), expected_target=expected)
+
+
+def test_sixty_bar_target_exceeded():
+    with pytest.raises(ValueError, match="campaign target exceeded"):
+        pair(*paired_fixture(range(61), target=60), expected_target=60)
+
+
+def test_inventory_mixed_explicit_targets_retains_separate_pairs():
+    a = session_entry(paired_fixture(range(60), target=60))
+    a["expected_target"] = 60
+    b = session_entry(paired_fixture((59, 60, 61), target=300))
+    result = inventory_m1([a, b])
+    assert result["distinct_pairs"] == 2
+    assert result["counts"]["BTCUSD"]["distinct_origins"] == 62
+    assert result["counts"]["BTCUSD"]["witnesses"] == 63
+    assert sorted(s["audit"]["symbols"]["BTCUSD"]["target"] for s in result["sessions"]) == [60, 300]
+    assert result == inventory_m1([b, a])
+    assert not result["dataset_accepted"]
+
+
+def test_inventory_rejects_conflicting_targets_for_same_pair():
+    a = session_entry(paired_fixture(range(10), target=60))
+    b = dict(a, expected_target=60)
+    for entries in ([a, b], [b, a]):
+        with pytest.raises(ValueError, match="conflicting expected targets"):
+            inventory_m1(entries)
+
+
+def test_cli_explicit_sixty_bar_paired_continuity(tmp_path, monkeypatch, capsys):
+    import json
+    from scripts import agent_m1_pilot_audit as pilot
+
+    csv_raw, db_raw = paired_fixture(range(60), target=60)
+    csv_path, db_path = tmp_path/"pilot.csv", tmp_path/"pilot.sqlite"
+    csv_path.write_bytes(csv_raw)
+    db_path.write_bytes(db_raw)
+    monkeypatch.setattr("sys.argv", ["audit", str(csv_path), "--symbols", "BTCUSD",
+                                    "--sqlite", str(db_path), "--expected-server", "TEST-DEMO",
+                                    "--expected-offset", "7200", "--expected-target", "60",
+                                    "--continuity"])
+    assert pilot.main() == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["paired_audit"]["sqlite_rows"] == 60
+    assert db_path.read_bytes() == db_raw and csv_path.read_bytes() == csv_raw
