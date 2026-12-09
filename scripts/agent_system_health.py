@@ -378,6 +378,106 @@ def resource_admission(host, *, observed_at_utc, as_of_utc, task,
     return report
 
 
+
+TRACE_MODEL = "GTX_HOST_RESOURCE_TRACE_V1"
+TRACE_MAX_SAMPLES = 360
+TRACE_MAX_INTERVAL = 60
+
+
+def resource_trace(db, *, samples, interval_seconds, read_host=probe,
+                   wall_ns=time.time_ns, monotonic_ns=time.monotonic_ns,
+                   sleep=time.sleep):
+    """Collect bounded foreground host observations without reading the journal.
+
+    Space sample starts by at least the requested interval, without
+    catch-up bursts. Actual elapsed times are retained; this is not a
+    hard OS deadline, a process-tree measurement or continuous coverage.
+    """
+    import hashlib
+    import math
+
+    if (type(samples) is not int or not 2 <= samples <= TRACE_MAX_SAMPLES
+            or type(interval_seconds) is not int or not 1 <= interval_seconds <= TRACE_MAX_INTERVAL):
+        raise ValueError("invalid resource trace schedule")
+    if not Path(db).resolve().parent.is_dir():
+        raise ValueError("resource trace volume unavailable")
+    interval_ns = interval_seconds * 10**9
+
+    def stamp(reader):
+        value = reader()
+        if type(value) is not int or not 0 <= value <= 2**63-1:
+            raise ValueError("invalid resource trace clock")
+        return value
+
+    def metric(value):
+        if value is None:
+            return None
+        if type(value) is not dict or set(value) != {"total_bytes", "available_bytes", "used_percent"}:
+            raise ValueError("invalid trace capacity counters")
+        if capacity(value["total_bytes"], value["available_bytes"]) != value:
+            raise ValueError("inconsistent trace capacity counters")
+        if value["total_bytes"] > RESOURCE_MAX_BYTES:
+            raise ValueError("trace capacity exceeds bound")
+        return dict(value)
+
+    origin = stamp(monotonic_ns)
+    previous_end, previous_wall, previous_start = origin, None, None
+    rows = []
+    for index in range(samples):
+        started = stamp(monotonic_ns)
+        if started < previous_end:
+            raise ValueError("monotonic resource clock regressed")
+        if previous_start is not None and started-previous_start < interval_ns:
+            sleep((interval_ns-(started-previous_start))/10**9)
+            started = stamp(monotonic_ns)
+            if started < previous_end or started-previous_start < interval_ns:
+                raise ValueError("resource trace sleep or clock inconsistent")
+        before = stamp(wall_ns)
+        if previous_wall is not None and before < previous_wall:
+            raise ValueError("wall resource clock regressed")
+        host = read_host(db)
+        after = stamp(wall_ns)
+        ended = stamp(monotonic_ns)
+        if after < before or ended < started:
+            raise ValueError("resource trace observation clock regressed")
+        cpu = host["cpu_used_percent"]
+        if cpu is not None and (type(cpu) not in (float, int) or
+                                not math.isfinite(cpu) or not 0 <= cpu <= 100):
+            raise ValueError("invalid trace CPU observation")
+        system = host["platform"]
+        if type(system) is not str or not 1 <= len(system) <= 64:
+            raise ValueError("invalid resource trace platform")
+        if rows and system != rows[0]["platform"]:
+            raise ValueError("resource trace platform changed")
+        rows.append({"sequence": index+1, "platform": system,
+                     "start_elapsed_ns": started-origin, "end_elapsed_ns": ended-origin,
+                     "started_utc_ns": before, "ended_utc_ns": after,
+                     "cpu_used_percent": cpu, "memory": metric(host["memory"]),
+                     "volume": metric(host["journal_volume"])})
+        previous_start, previous_end, previous_wall = started, ended, after
+    cpus = [r["cpu_used_percent"] for r in rows if r["cpu_used_percent"] is not None]
+    memories = [r["memory"]["available_bytes"] for r in rows if r["memory"] is not None]
+    disks = [r["volume"]["available_bytes"] for r in rows if r["volume"] is not None]
+    gaps = [b["start_elapsed_ns"]-a["start_elapsed_ns"] for a,b in zip(rows, rows[1:])]
+    report = {"schema": 1, "model": TRACE_MODEL, "status": "RESOURCE_TRACE_REVIEW_REQUIRED",
+              "requested_samples": samples, "interval_seconds": interval_seconds,
+              "samples": rows, "elapsed_ns": rows[-1]["end_elapsed_ns"],
+              "max_start_spacing_ns": max(gaps),
+              "summary": {"cpu_observations": len(cpus), "memory_observations": len(memories),
+                          "disk_observations": len(disks), "max_sampled_cpu_percent": max(cpus, default=None),
+                          "min_sampled_available_memory_bytes": min(memories, default=None),
+                          "min_sampled_available_disk_bytes": min(disks, default=None)},
+              "continuous_coverage_verified": False, "collector_identity_verified": False,
+              "collector_resource_usage_verified": False, "source_authentication_verified": False,
+              "resource_policy_accepted": False, "resource_reservation_verified": False,
+              "acquisition_authorized": False, "training_authorized": False,
+              "new_order_authorized": False}
+    report["report_sha256"] = hashlib.sha256(json.dumps(
+        report, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ensure_ascii=True).encode("utf-8")).hexdigest()
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", required=True, type=Path)
