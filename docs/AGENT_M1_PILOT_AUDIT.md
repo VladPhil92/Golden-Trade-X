@@ -36,3 +36,36 @@ report profile identifier remains unchanged. Both pilot modules are listed
 under the existing operator-only capture capability, without a new runtime
 or planning permission. Regression checks compare the complete registry
 and institutional inventory. This is an offline CSV screen only.
+
+
+## Paired SQLite and CSV review (14.1)
+
+After the independent M1 collector has stopped, preserve the original
+database, CSV, and any SQLite sidecars. On a separately preserved,
+standalone rollback-journal database copy (no pending journal or WAL),
+the optional paired audit is:
+
+    python -m scripts.agent_m1_pilot_audit CAPTURE.csv --symbols BTCUSD --sqlite CAPTURE.sqlite --expected-server SERVER --expected-offset OFFSET_SECONDS
+
+An independently retained account digest can optionally be supplied with
+--expected-account-pin. Do not send credentials or account identifiers
+to the repository. Without that digest, account binding is not independently
+matched. The existing CSV-only invocation remains supported.
+
+The audit loads bounded SQLite bytes into memory (maximum 8 MiB),
+disables trusted schema and writes, checks integrity, exact table
+inventory and column types, collector metadata and prospective start.
+It reconstructs the collector's canonical ordered CSV export from the
+database and requires exact byte equality. The existing M1 validator
+continues to verify timestamp alignment, reception delay, OHLC, unique
+bar keys, volume/spread, target and unobserved grid minutes. No historical
+gap fill, normalization of mismatched exports or database repair.
+Stop and preserve evidence on mismatch. A partially completed but
+consistent capture remains INCOMPLETE; a structurally complete capture
+is not source authentication or training approval.
+
+Ten synthetic regression instances are defined; exact-head CI and review
+are required. This offline preparation reuses the existing registered
+capture capability; no new module, permissions, terminal connection
+or changes to the active collector. Issue #302 and 14.1 acceptance
+remain open.
