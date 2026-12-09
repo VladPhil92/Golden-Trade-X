@@ -122,3 +122,30 @@ Nine synthetic regression instances are defined for overlap, duplicate
 pairs, conflicting spread, empty data and invalid inventory/policy.
 Run exact-head CI and independent review before integration. The active
 M1 collector is unaffected; Issue #302 remains open.
+
+
+## Explicit 60-bar and 300-bar M1 pilot targets (14.1)
+
+The operator may explicitly select a 60-bar or 300-bar campaign. The
+default remains 300 for backwards compatibility. For the independently
+distributed one-hour M1 pilot, use a stopped, preserved pair:
+
+    python -m scripts.agent_m1_pilot_audit CAPTURE.csv --symbols BTCUSD --sqlite CAPTURE.sqlite --expected-server "XMGlobal-MT5 6" --expected-offset 7200 --expected-target 60 --continuity
+
+The target must match the planned count and the SQLite configuration.
+Do not infer it from the number of available rows, a filename, or a
+possibly truncated export. The existing collector may retain filenames
+containing 300 even when its recorded target is 60. The command does not
+modify either original. A complete count may still contain gaps; 60
+observations do not imply exactly one uninterrupted hour.
+
+For inventory_sessions(), each evidence entry may additionally carry
+an explicit expected_target (60 or 300); omission retains the previous
+300 policy. Identical pairs with conflicting expected targets reject.
+Mixed planned lengths may contribute deduplicated minute origins under
+the same independently supplied account/server/offset/symbol policy;
+separate paired audits and witness provenance remain intact. No
+historical imputation or native MTF pooling. Existing row, byte and
+session bounds remain in effect. No source authentication, dataset
+acceptance, training or order authority. Fourteen new synthetic
+regression instances are defined; exact-head CI/review required.
