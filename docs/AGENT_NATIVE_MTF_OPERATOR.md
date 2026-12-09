@@ -33,3 +33,39 @@ review. No automatic resume, deletion or adoption. No actual Windows
 campaign, performance measurement or market certification has been
 executed by this package. Synthetic tests only; CLI integration and
 operator-approved real terminal validation remain required.
+
+
+## Offline terminal campaign audit (14.1 closure support)
+
+Only after the operator confirms that the existing collector and worker
+have exited, preserve all original runtime files and plan/profile/calendar
+bytes and the independently retained plan pin. On a separate preserved
+copy using reviewed code, run:
+
+    python -m scripts.agent_native_mtf_operator --plan PLAN.json --plan-sha256 PIN --profile PROFILE.json --calendar CALENDAR.json audit --runtime DIR
+
+The new audit command reuses runtime recovery, slot reconciliation and
+the existing native evidence ledger under a single cooperative runtime
+lock. It does not connect to MT5, prompt for identity, advance the retained
+clock, alter capture logic, or persist a report inside the runtime.
+Redirect stdout to a NEW file outside the preserved runtime if desired.
+It refuses a nonterminal persisted cutoff, held lock, ambiguous triplet,
+tampered evidence or invalid input; do not clear locks, alter the clock,
+or retry blindly to force a report.
+
+The report separates complete/partial/missing slots and, per frame,
+unique origins, conflicted origins, witnesses, fresh witnesses, rejected
+sweeps and stale-or-unknown sweeps. Witness counts are not distinct
+candles. A terminal campaign with no artifacts is a review-required
+result with zero counts, not a successful capture. A complete artifact
+inventory without conflicting origins receives
+TERMINAL_STRUCTURAL_SCREEN_COMPLETE; partial/missing/conflict receives
+TERMINAL_REVIEW_REQUIRED. Neither status is acceptance. The report
+binds plan/profile/calendar, persisted cutoff and reconciliation/ledger
+digests. It cannot attest process exit, historical availability, source
+authenticity, market completeness, Windows resource performance, or
+independent review. The cooperative lock is transient; no original
+evidence bytes are rewritten. No training, acquisition or order authority.
+Six synthetic cases are defined; CI and independent review are required.
+Real operator evidence and the outstanding criteria in issue #302 are
+still required to close 14.1.
