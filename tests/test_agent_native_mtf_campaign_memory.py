@@ -255,3 +255,109 @@ def test_context_rejects_later_artifacts_and_tampered_pins():
     g["artifacts"] = [(raw + b" ", sha)]
     with pytest.raises(ValueError, match="artifact digest mismatch"):
         memory.project_context([g], cutoff, context_policy())
+
+
+def native_minute_history(count=32, skip=(), flat=False):
+    """Independent synthetic original sweeps, only M1 retained."""
+    e = synthetic()
+    initial = e["capture"]["as_of_utc"]
+    artifacts = []
+    for i in range(count):
+        if i in skip:
+            continue
+        current = copy.deepcopy(e)
+        r = current["capture"]
+        now = initial + i * 60
+        r["as_of_utc"] = now
+        for key in ("clock_check_before", "clock_check_after"):
+            r[key].update(raw_tick_time=now, host_utc=now,
+                          corrected_tick_utc=now, corrected_tick_age_seconds=0)
+        item = r["frames"][0]
+        r["frames"] = [item]
+        r["rejected"] = {name: "NATIVE_CLOSED_BAR_UNAVAILABLE"
+                         for name in tf.FRAMES if name != "M1"}
+        r["status"] = "PARTIAL_OR_STALE_PILOT"
+        o = item["observation"]
+        end = now // 60 * 60
+        o.update(start_utc=end-60, end_utc=end, received_at_utc=now, as_of_utc=now)
+        close = 100. if flat else 100. + i
+        item["bar"].update(raw_start=end-60, open=close, close=close,
+                           high=close if flat else close+1,
+                           low=close if flat else close-1)
+        item["boundary"] = tf.validate_closed_boundary(
+            current["profile_utf8"].encode(), current["profile_sha256"], o)
+        raw, sha, p, c = pack(current)
+        artifacts.append((raw, sha))
+    return [{"profile_sha256": p, "calendar_sha256": c, "artifacts": artifacts}], initial+(count-1)*60
+
+
+def test_native_features_reuse_legacy_arithmetic_with_original_lineage():
+    import math
+
+    groups, cutoff = native_minute_history()
+    report = memory.project_features(groups, cutoff, context_policy())
+    first = report["frames"][0]
+    assert first["status"] == "FULL_WINDOW"
+    assert first["contiguous_bars"] == len(first["history"]) == 32
+    assert first["features"]["momentum5_bps"] == pytest.approx(math.log(131/126)*10000)
+    assert first["features"]["atr_bps"] > 0
+    assert first["features"]["regime"] == "TREND_UP"
+    assert first["features"]["signed_streak"] == 31
+    assert report["momentum_alignment"]["status"] == "INCOMPLETE"
+    assert all(row["status"] == "CONTEXT_UNAVAILABLE" for row in report["frames"][1:])
+    assert report["context_report_sha256"] == memory.project_context(groups, cutoff, context_policy())["report_sha256"]
+    for witness in first["history"]:
+        assert witness["end_utc"] <= witness["available_from_retained_sweep_utc"] <= cutoff
+    assert report["new_order_authorized"] is report["training_authorized"] is False
+    reverse = [dict(groups[0], artifacts=list(reversed(groups[0]["artifacts"])))]
+    assert report == memory.project_features(reverse, cutoff, context_policy())
+
+
+def test_native_features_all_seven_frames_preserve_missing_history():
+    e = synthetic()
+    report = memory.project_features([group(e)], e["capture"]["as_of_utc"], context_policy())
+    assert [r["timeframe"] for r in report["frames"]] == list(tf.FRAMES)
+    for row in report["frames"]:
+        assert row["status"] == "PARTIAL_WINDOW"
+        assert row["contiguous_bars"] == 1
+        assert all(v is None for v in row["features"].values())
+
+
+def test_native_features_do_not_bridge_a_gap():
+    groups, cutoff = native_minute_history(skip=(25,))
+    first = memory.project_features(groups, cutoff, context_policy())["frames"][0]
+    assert first["status"] == "PARTIAL_WINDOW"
+    assert first["history_stop"] == "GAP_OR_OVERLAP"
+    assert first["contiguous_bars"] == 6
+    assert first["features"]["momentum5_bps"] is not None
+    assert first["features"]["momentum10_bps"] is None
+
+
+def test_native_features_do_not_bridge_a_conflict():
+    groups, cutoff = native_minute_history()
+    original = json.loads(groups[0]["artifacts"][25][0])
+    original["capture"]["frames"][0]["bar"]["close"] += .5
+    raw, sha, _, _ = pack(original)
+    groups[0]["artifacts"].append((raw, sha))
+    first = memory.project_features(groups, cutoff, context_policy())["frames"][0]
+    assert first["history_stop"] == "CONFLICT"
+    assert first["contiguous_bars"] == 6
+    assert first["features"]["momentum10_bps"] is None
+
+
+def test_native_features_flat_arithmetic_fails_closed():
+    groups, cutoff = native_minute_history(flat=True)
+    first = memory.project_features(groups, cutoff, context_policy())["frames"][0]
+    assert first["status"] == "ARITHMETIC_UNAVAILABLE"
+    assert all(v is None for v in first["features"].values())
+
+
+def test_native_features_reject_future_and_respect_staleness():
+    groups, cutoff = native_minute_history(count=6)
+    with pytest.raises(ValueError, match="after ledger cutoff"):
+        memory.project_features(groups, cutoff-1, context_policy())
+    first = memory.project_features(groups, cutoff+60, context_policy())["frames"][0]
+    assert first["context_status"] == "STALE_BY_CLOSE_AGE"
+    assert first["status"] == "CONTEXT_UNAVAILABLE"
+    assert first["history"] == []
+    assert all(v is None for v in first["features"].values())
