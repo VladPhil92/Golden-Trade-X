@@ -381,7 +381,9 @@ def main():
         if args.command == "run":
             if not args.acknowledge_read_only:
                 raise ValueError("explicit read-only acknowledgement required")
-            run(args.db, args.login, args.terminal)
+            from scripts.agent_native_mtf_operator import legacy_cli_lease
+            with legacy_cli_lease("legacy-r1-session"):
+                run(args.db, args.login, args.terminal)
         else:
             print(json.dumps(status(args.db), indent=2, allow_nan=False))
     except KeyboardInterrupt:
