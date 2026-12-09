@@ -239,7 +239,7 @@ def audit_campaign(directory, expected_pin, as_of):
         raise ValueError("terminal campaign cutoff required")
     lock = directory / "campaign.lock"
     with lock.open("x", encoding="ascii") as handle:
-        handle.write("offline-audit\\n")
+        handle.write("offline-audit\n")
     try:
         seen = _verify(directory, plan, as_of)
         schedule = _report(plan, seen, as_of)
@@ -264,7 +264,7 @@ def audit_campaign(directory, expected_pin, as_of):
         ledger_pin = None
         if publications is not None:
             raw = (json.dumps(publications, sort_keys=True, separators=(",", ":"),
-                              allow_nan=False, ensure_ascii=True) + "\\n").encode("utf-8")
+                              allow_nan=False, ensure_ascii=True) + "\n").encode("utf-8")
             if len(raw) > ledger.MAX_REPORT_BYTES:
                 raise ValueError("publication ledger byte budget exceeded")
             ledger_pin = _sha(raw)
