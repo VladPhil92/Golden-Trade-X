@@ -75,3 +75,33 @@ in this package. Seven synthetic regression instances cover rollback
 across an empty window, missing/wrong-pin checkpoint, failed persistence,
 checkpoint/receipt inconsistency, read-only audit and legacy compatibility.
 Exact-head CI and independent review remain required. 14.1 remains active.
+
+
+## CMI-02 — Preparatory storage resource screen
+
+On a stopped, preserved schema-2 RSS campaign copy, the operator may
+evaluate a proposed storage policy without contacting providers:
+
+    python -m scripts.agent_official_resource_budget --directory CAMPAIGN --expected-plan-sha256 PIN --as-of CUTOFF --max-retained-bytes CAP --min-free-bytes FLOOR
+
+CAP and FLOOR are explicit byte budgets supplied by the operator, not
+approved defaults. The screen uses the existing campaign verification,
+cooperative lock and retained clock; no changes to original evidence.
+It counts retained logical file bytes and obtains a point-in-time free
+space measurement on the copy's filesystem. Each remaining eligible
+slot is projected at six million bytes (three bounded RSS originals
+and three bounded metadata records), with a temporary clock and lock
+allowance for the free-space calculation. Already elapsed or too-late
+slots are never projected as new opportunities. Distinguish next-slot
+admission from whole-campaign projection.
+
+This is an offline advisory check, not a physical disk reservation,
+filesystem allocation guarantee, scheduler admission gate, CPU/RAM
+limit or provider quota measurement. No deletion, automatic policy
+selection, source activation, live collection, training or orders.
+Ten regression instances cover exact byte accounting, policy boundaries,
+remaining-campaign projection, elapsed slots, invalid policy, lock,
+incomplete evidence and clock rollback. Tests are defined but not yet
+executed. Integrate only after PR #307 and current main checks plus
+independent review; subsequent work must bind a reviewed policy to
+the plan and recheck admission immediately before the actual attempt.

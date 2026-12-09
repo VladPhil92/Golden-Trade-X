@@ -360,15 +360,16 @@
       "modules": [
         "scripts/agent_official_context.py",
         "scripts/agent_official_context_campaign.py",
-        "scripts/agent_official_publication_ledger.py"
+        "scripts/agent_official_publication_ledger.py",
+        "scripts/agent_official_resource_budget.py"
       ],
       "requires": [],
       "packages": [],
       "inputs": [
         "Explicit operator request and approved public source allowlist"
       ],
-      "limitations": "Network retrieval is operator-run, including a finite foreground five-minute campaign; no unattended service, automatic restart, numeric releases or sentiment inference.",
-      "validation": "Source inventory and synthetic contract checks; market validity not established."
+      "limitations": "Network retrieval is operator-run, including a finite foreground five-minute campaign; no unattended service, automatic restart, numeric releases or sentiment inference. Offline storage screen is observational only; no disk reservation, CPU/memory enforcement or acquisition authority.",
+      "validation": "Source inventory and synthetic contract checks, including offline storage screen limits, no backfill, lock exclusion and clock rollback; market validity not established."
     },
     {
       "id": "evidence_gateway",
