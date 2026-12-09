@@ -132,3 +132,30 @@ operator authorization. Seven synthetic regression cases are defined for
 interruption, orphan artifact, tampering, confirmation, unexpected files,
 inventory change and offline CLI routing. No real terminal test or
 acceptance is implied. Issue #302 remains open.
+
+
+## 14.1 — Shared cooperative acquisition lease (preparation)
+
+The native operator and the Windows module CLI run routes of
+agent_capture_session, agent_capture_orchestrator and
+agent_acquisition_runtime share the existing per-user
+LOCALAPPDATA/GoldenTradeX/native-mtf-campaign.lock. Legacy routes acquire
+the same exclusive marker before invoking their top-level runner.
+A legacy marker contains a fixed entrypoint label rather than a native
+plan digest; preserve either form after an abnormal exit. Nested library
+calls and connector subprocesses do not reacquire the marker. Existing
+per-directory locks remain in place. Offline commands do not acquire the
+global marker. Non-Windows legacy behavior is unchanged.
+
+This is cooperative exclusion only, not a system-wide mutex, a process
+identity check, an OS resource quota or a guarantee that no external
+collector exists. Direct library calls, older checkouts, independently
+distributed M1 collectors, direct connector commands and other Windows
+users are outside its scope. Use the supported python -m entrypoints
+from a reviewed checkout. Do not remove a retained marker without
+independent process-exit and evidence review. Eight synthetic regression
+instances cover mutual exclusion, interrupted exit, route validation
+and CLI rejection before launch. Actual Windows concurrency and
+recovery acceptance remain pending. No change to the active collector,
+training, live orders or automatic restart. This preparation must be
+reviewed and integrated after PR #315; Issue #302 remains open.
