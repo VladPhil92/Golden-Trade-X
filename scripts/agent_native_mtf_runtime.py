@@ -121,6 +121,31 @@ def exists(path):
     return path.exists() or path.is_symlink()
 
 
+def verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes):
+    """Verify a complete original triplet without granting recovery authority."""
+    attempt, artifact, receipt = paths(root, i)
+    a, r = load(attempt), load(receipt)
+    tf.exact(a, ("schema", "plan_sha256", "slot", "attempted_at_utc"))
+    tf.exact(r, ("schema", "plan_sha256", "slot", "artifact_sha256", "artifact_bytes"))
+    for obj in (a, r):
+        if (type(obj["schema"]) is not int or obj["schema"] != 1
+                or obj["plan_sha256"] != plan_sha
+                or type(obj["slot"]) is not int or obj["slot"] != i):
+            raise ValueError("runtime checkpoint identity mismatch")
+    due = plan["start_utc"]+(i-1)*campaign.CADENCE
+    attempted = tf.integer(a["attempted_at_utc"], due, due+campaign.CADENCE-1)
+    raw = read(artifact, evidence.MAX_BYTES)
+    if tf.integer(r["artifact_bytes"], 1, evidence.MAX_BYTES) != len(raw):
+        raise ValueError("runtime checkpoint byte length mismatch")
+    if len(raw) > remaining_bytes:
+        raise ValueError("runtime input byte budget exceeded")
+    s = evidence.verify(raw, r["artifact_sha256"], plan["profile_sha256"], plan["calendar_sha256"])
+    if (not last <= attempted <= s["capture_started_at_utc"] <= s["capture_as_of_utc"] < due+campaign.CADENCE
+            or s["capture_as_of_utc"] > now or s["server_offset_seconds"] != plan["server_offset_seconds"]):
+        raise ValueError("runtime checkpoint chronology mismatch")
+    return (i, raw, r["artifact_sha256"]), s["capture_as_of_utc"]
+
+
 def recover(root, plan, plan_sha, now):
     """Recheck every retained receipt and its original artifact before new reads."""
     if not evidence.exact_bytes(load(root/"manifest.json"), manifest(plan_sha)):
@@ -138,28 +163,10 @@ def recover(root, plan, plan_sha, now):
             continue
         if not all(present):
             raise ValueError("ambiguous interrupted slot; operator inspection required")
-        a, r = load(attempt), load(receipt)
-        tf.exact(a, ("schema", "plan_sha256", "slot", "attempted_at_utc"))
-        tf.exact(r, ("schema", "plan_sha256", "slot", "artifact_sha256", "artifact_bytes"))
-        for obj in (a, r):
-            if (type(obj["schema"]) is not int or obj["schema"] != 1
-                    or obj["plan_sha256"] != plan_sha
-                    or type(obj["slot"]) is not int or obj["slot"] != i):
-                raise ValueError("runtime checkpoint identity mismatch")
-        due = plan["start_utc"]+(i-1)*campaign.CADENCE
-        attempted = tf.integer(a["attempted_at_utc"], due, due+campaign.CADENCE-1)
-        raw = read(artifact, evidence.MAX_BYTES)
-        if tf.integer(r["artifact_bytes"], 1, evidence.MAX_BYTES) != len(raw):
-            raise ValueError("runtime checkpoint byte length mismatch")
-        total += len(raw)
-        if total > campaign.MAX_INPUT_BYTES:
-            raise ValueError("runtime input byte budget exceeded")
-        s = evidence.verify(raw, r["artifact_sha256"], plan["profile_sha256"], plan["calendar_sha256"])
-        if (not last <= attempted <= s["capture_started_at_utc"] <= s["capture_as_of_utc"] < due+campaign.CADENCE
-                or s["capture_as_of_utc"] > now or s["server_offset_seconds"] != plan["server_offset_seconds"]):
-            raise ValueError("runtime checkpoint chronology mismatch")
-        last = s["capture_as_of_utc"]
-        entries.append((i, raw, r["artifact_sha256"]))
+        entry, last = verify_triplet(root, plan, plan_sha, i, now, last,
+                                     campaign.MAX_INPUT_BYTES-total)
+        total += len(entry[1])
+        entries.append(entry)
     if any(p.name not in allowed for p in root.iterdir()):
         raise ValueError("unexpected runtime file; operator inspection required")
     if now < last or high_water < last:

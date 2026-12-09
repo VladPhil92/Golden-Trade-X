@@ -112,6 +112,91 @@ def audit_terminal(root, plan_raw, plan_sha, profile_raw, calendar_raw, plan):
         return audit
 
 
+
+def inspect_interruption(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
+                         confirm_stopped_copy=False):
+    """Inspect a preserved, stopped copy; never make an interrupted runtime runnable."""
+    from scripts import agent_native_mtf_evidence as evidence
+    from scripts import agent_native_mtf_ledger as ledger
+
+    if confirm_stopped_copy is not True:
+        raise ValueError("explicit stopped-copy confirmation required")
+    plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    root = runtime.directory(root)
+    limits = {"manifest.json": runtime.MAX_RECORD_BYTES,
+              "clock.json": runtime.MAX_RECORD_BYTES,
+              ".runtime.lock": runtime.MAX_RECORD_BYTES}
+    for i in range(1, plan["slot_count"]+1):
+        a, b, c = runtime.paths(root, i)
+        limits.update({a.name: runtime.MAX_RECORD_BYTES, b.name: evidence.MAX_BYTES,
+                       c.name: runtime.MAX_RECORD_BYTES})
+
+    def inventory():
+        rows = {}
+        total = 0
+        for path in sorted(root.iterdir()):
+            if path.name not in limits:
+                raise ValueError("unexpected retained runtime entry; preserve for review")
+            raw = runtime.read(path, limits[path.name])
+            total += len(raw)
+            if total > campaign.MAX_INPUT_BYTES + (2*plan["slot_count"]+3)*runtime.MAX_RECORD_BYTES:
+                raise ValueError("recovery inventory byte budget exceeded")
+            rows[path.name] = {"bytes": len(raw), "sha256": tf.digest(raw)}
+        return rows
+
+    before = inventory()
+    if not evidence.exact_bytes(runtime.load(root/"manifest.json"), runtime.manifest(plan_sha)):
+        raise ValueError("runtime plan pin mismatch")
+    cutoff = runtime.clock_high_water(root, plan_sha, plan["declared_at_utc"])
+    entries, interrupted, absent = [], [], []
+    total, last = 0, plan["declared_at_utc"]
+    for i in range(1, plan["slot_count"]+1):
+        names = [p.name for p in runtime.paths(root, i)]
+        present = [name for name in names if name in before]
+        if not present:
+            absent.append(i)
+        elif len(present) != 3:
+            # Presence and exact bytes only; never adopt an orphan artifact.
+            interrupted.append({"slot": i, "present": present,
+                                "missing": [n for n in names if n not in before]})
+        else:
+            entry, last = runtime.verify_triplet(root, plan, plan_sha, i, cutoff, last,
+                                                 campaign.MAX_INPUT_BYTES-total)
+            entries.append(entry)
+            total += len(entry[1])
+    reconciliation = campaign.reconcile(plan_raw, plan_sha, profile_raw, calendar_raw,
+                                        entries, cutoff)
+    counts = {name: {"unique_origins": 0, "conflicted_origins": 0, "witnesses": 0}
+              for name in tf.FRAMES}
+    ledger_pin = None
+    if entries:
+        result = ledger.consolidate([(raw, sha) for _, raw, sha in entries],
+                                    plan["profile_sha256"], plan["calendar_sha256"], cutoff)
+        counts = result["frame_counts"]
+        ledger_pin = result["report_sha256"]
+    if inventory() != before:
+        raise ValueError("retained inventory changed during inspection")
+    report = {
+        "schema": 1, "model": "GTX_NATIVE_MTF_INTERRUPTION_INSPECTION_V1",
+        "status": "INTERRUPTION_REVIEW_REQUIRED",
+        "plan_sha256": plan_sha, "profile_sha256": plan["profile_sha256"],
+        "calendar_sha256": plan["calendar_sha256"], "as_of_utc": cutoff,
+        "inventory": before, "retained_lock_present": ".runtime.lock" in before,
+        "verified_triplets": len(entries), "verified_artifact_bytes": total,
+        "interrupted_slots": interrupted, "absent_slots": absent,
+        "reconciliation": reconciliation, "frame_counts": counts,
+        "ledger_report_sha256": ledger_pin,
+        "operator_process_exit_verified": False, "original_runtime_repaired": False,
+        "resume_authorized": False, "independent_acceptance_verified": False,
+        "historical_artifact_availability_verified": False,
+        "source_authentication_verified": False, "market_completeness_verified": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
 def lease_directory():
     raw = os.environ.get("LOCALAPPDATA")
     if not raw or not Path(raw).is_absolute() or not Path(raw).is_dir():
@@ -159,6 +244,9 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
         return status(args.runtime, plan_raw, args.plan_sha256, pr, cr, p)
     if args.command == "audit":
         return audit_terminal(args.runtime, plan_raw, args.plan_sha256, pr, cr, p)
+    if args.command == "inspect-interruption":
+        return inspect_interruption(args.runtime, plan_raw, args.plan_sha256, pr, cr,
+                                    confirm_stopped_copy=args.confirm_stopped_copy)
     if args.command != "run":
         raise ValueError("unknown operator action")
     if not is_windows() or not args.confirm_dedicated_demo:
@@ -197,9 +285,11 @@ def parser():
     p.add_argument("--calendar", type=Path, required=True)
     commands = p.add_subparsers(dest="command", required=True)
     commands.add_parser("preflight")
-    for name in ("init", "status", "audit", "run"):
+    for name in ("init", "status", "audit", "inspect-interruption", "run"):
         sub = commands.add_parser(name)
         sub.add_argument("--runtime", type=Path, required=True)
+        if name == "inspect-interruption":
+            sub.add_argument("--confirm-stopped-copy", action="store_true", required=True)
         if name == "run":
             sub.add_argument("--terminal", type=Path, required=True)
             sub.add_argument("--clock-reference", required=True)
