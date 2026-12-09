@@ -6,7 +6,7 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 
 | Carpeta | Archivos | Función |
 |---|---:|---|
-| [.github](../.github/README.md) | 22 | CI, seguridad y gobernanza |
+| [.github](../.github/GOVERNANCE.md) | 22 | CI, seguridad y gobernanza |
 | [MQL5](../MQL5/README.md) | 46 | EA, includes, pruebas |
 | [config](../config/README.md) | 42 | Políticas, contratos y presets |
 | [dashboard](../dashboard/README.md) | 30 | Interfaces y preparación offline |
