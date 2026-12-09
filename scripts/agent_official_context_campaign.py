@@ -110,6 +110,8 @@ def _verify(directory, plan, now):
         attempted, completed = epoch(attempt["attempted_at"]), epoch(receipt["completed_at"])
         if not start <= attempted <= completed < start + PERIOD or completed > now:
             raise ValueError("slot chronology or clock regression")
+        if attempted > start + PERIOD - MAX_RUNTIME or completed - attempted > MAX_RUNTIME:
+            raise ValueError("retained capture exceeded observation window or start budget")
         snapshot = child / "snapshot"
         if snapshot.is_symlink() or not snapshot.is_dir():
             raise ValueError("invalid snapshot directory")
