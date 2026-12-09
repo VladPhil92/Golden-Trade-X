@@ -160,3 +160,32 @@ Windows route selection; it does not use MT5. Actual Windows concurrency and
 recovery acceptance remain pending. No change to the active collector,
 training, live orders or automatic restart. The branch incorporates the validated PR #315 base. Exact-head CI and
 independent review are required before merge; Issue #302 remains open.
+
+
+## 14.1 — Windows cooperative exclusion verification
+
+The existing required CI Windows Python job now runs the nine shared
+lease regressions from #316 plus four Windows-only cases. These exercise
+the real Windows route selection, exclusive marker creation under an
+isolated temporary LOCALAPPDATA, actual child-process contention in both
+directions for all three supported legacy routes, successful acquisition
+after normal release, and preservation of a fixture marker after an
+abrupt child exit. The tests never use the operator's real marker,
+MetaTrader terminal, credentials or market data. Linux skips the four
+platform-specific cases; the Windows job must execute them.
+
+Run from a clean, reviewed Windows checkout with the project dependencies:
+
+    python -m pytest tests/test_agent_native_mtf_operator.py -v --tb=short -k "legacy_and_native_share_windows_marker or legacy_marker_retained_on_abnormal_exit or legacy_non_windows_unchanged_and_unknown_route_rejected or legacy_run_cli_checks_lease_before_runner or shared_marker_blocks_an_actual_child_process or windows_native_lease"
+
+Retain the exact commit, runner OS, test output and exit code. This
+extends the existing required gate rather than adding a separate
+workflow or loosening any requirement. Four new Windows cases are
+defined; no Windows execution is claimed before exact-head CI.
+A passing hosted Windows test demonstrates cooperative filesystem
+exclusion in that test environment, not exclusive ownership of the
+operator's actual terminal, real sustained Windows/MT5 resources,
+power-loss recovery, or acceptance of the interrupted native campaign.
+Those obligations and the final independent verdict remain open in
+Issue #302. No collector is launched and no training or order authority
+is granted.
