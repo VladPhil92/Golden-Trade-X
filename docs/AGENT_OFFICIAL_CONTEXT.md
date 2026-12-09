@@ -51,9 +51,11 @@ then checks the deadline again. No failed/partial artifact is adopted
 as a successful observation; no retry, deletion or silent repair.
 The caller must preserve incomplete evidence for inspection.
 
-Eleven synthetic regression instances are defined, using simulated
-subprocess outcomes; they do not demonstrate real process termination
-or provider availability. This is independent preparation on a
+Thirteen regression instances are defined: eleven simulated subprocess
+cases and two offline tests launching an actual Python child. The latter
+exercise direct-child timeout/confirmed exit and canonical fixture snapshot
+verification. CI must still execute these tests; they do not demonstrate
+real provider availability or a hard deadline for process creation. This is independent preparation on a
 separate branch, not wired to the campaign scheduler or enabled by
 default. Integrate only after PR #306 and main checks; then test real
 process timeout, slot budget and failure propagation using offline
