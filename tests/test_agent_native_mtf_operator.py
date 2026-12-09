@@ -422,3 +422,28 @@ def test_legacy_run_cli_checks_lease_before_runner(tmp_path, monkeypatch, route)
             module.main()
         assert exc.value.code == 2
         assert (tmp_path/"native-mtf-campaign.lock").read_text().strip() == "b"*64
+
+
+def test_shared_marker_blocks_an_actual_child_process(tmp_path):
+    """Cross-process exclusive creation, offline on the CI filesystem."""
+    import subprocess
+    import sys
+
+    code = (
+        "from pathlib import Path; import sys; "
+        "from scripts import agent_native_mtf_operator as op; "
+        "op.is_windows = lambda: True; "
+        "op.lease_directory = lambda: Path(sys.argv[1]); "
+        "exec('try:\\n with op.legacy_cli_lease(\"legacy-r1-session\"):\\n  pass\\n"
+        "except FileExistsError:\\n sys.exit(23)')"
+    )
+    marker = tmp_path/"native-mtf-campaign.lock"
+    with operator.operator_lease(tmp_path, "a"*64):
+        child = subprocess.run([sys.executable, "-c", code, str(tmp_path)],
+                               capture_output=True, timeout=30, check=False)
+        assert child.returncode == 23, child.stderr
+        assert marker.read_text().strip() == "a"*64
+    child = subprocess.run([sys.executable, "-c", code, str(tmp_path)],
+                           capture_output=True, timeout=30, check=False)
+    assert child.returncode == 0, child.stderr
+    assert not marker.exists()
