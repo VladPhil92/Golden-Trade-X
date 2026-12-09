@@ -235,3 +235,123 @@ def test_terminal_audit_conflicting_complete_sweeps_require_review(tmp_path):
     assert not result["independent_acceptance_verified"]
     assert not result["new_order_authorized"]
     assert before == inventory(root)
+
+
+def inspect_fixture(args, confirmed=True):
+    root, raw, sha, pr, cr, _, _ = args
+    return operator.inspect_interruption(root, raw, sha, pr, cr,
+                                         confirm_stopped_copy=confirmed)
+
+
+def test_interruption_inspection_preserves_gap_lock_and_attempt(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+    from scripts import agent_native_mtf_runtime as runtime
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    runtime.advance_clock(root, sha, start+120)
+    attempt, _, _ = runtime.paths(root, 3)
+    runtime.put(attempt, {"schema": 1, "plan_sha256": sha, "slot": 3,
+                          "attempted_at_utc": start+120})
+    (root/".runtime.lock").write_text("retained crash marker")
+    before = inventory(root)
+    result = inspect_fixture(args)
+    assert result["verified_triplets"] == 1
+    assert result["absent_slots"] == [2]
+    assert result["interrupted_slots"][0]["slot"] == 3
+    assert result["retained_lock_present"]
+    assert result["reconciliation"]["counts"]["MISSING_EVIDENCE"] == 1
+    assert result["reconciliation"]["counts"]["OPEN_WINDOW"] == 1
+    assert result["as_of_utc"] == start+120
+    assert not result["resume_authorized"] and not result["training_authorized"]
+    assert result == inspect_fixture(args)
+    assert before == inventory(root)
+
+
+def test_interruption_inspection_orphan_artifact_not_adopted(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    (root/"slot-001.receipt.json").unlink()
+    before = inventory(root)
+    result = inspect_fixture(args)
+    assert result["verified_triplets"] == 0
+    assert result["ledger_report_sha256"] is None
+    assert result["interrupted_slots"][0]["missing"] == ["slot-001.receipt.json"]
+    assert not result["resume_authorized"]
+    assert before == inventory(root)
+
+
+def test_interruption_inspection_rejects_tampered_complete_triplet(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    path = root/"slot-001.artifact.json"
+    path.write_bytes(path.read_bytes()+b" ")
+    before = inventory(root)
+    with pytest.raises(ValueError, match="byte length mismatch"):
+        inspect_fixture(args)
+    assert before == inventory(root)
+
+
+def test_interruption_inspection_requires_explicit_copy_confirmation(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    before = inventory(args[0])
+    with pytest.raises(ValueError, match="stopped-copy confirmation"):
+        inspect_fixture(args, confirmed=False)
+    assert before == inventory(args[0])
+
+
+def test_interruption_inspection_unexpected_file_fails_closed(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    (args[0]/"unknown.tmp").write_bytes(b"interrupted")
+    before = inventory(args[0])
+    with pytest.raises(ValueError, match="unexpected retained runtime entry"):
+        inspect_fixture(args)
+    assert before == inventory(args[0])
+
+
+def test_interruption_inspection_detects_inventory_change(tmp_path, monkeypatch):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    original = operator.campaign.reconcile
+
+    def changed(*a):
+        result = original(*a)
+        (args[0]/".runtime.lock").write_text("changed during inspection")
+        return result
+
+    monkeypatch.setattr(operator.campaign, "reconcile", changed)
+    with pytest.raises(ValueError, match="inventory changed"):
+        inspect_fixture(args)
+    assert (args[0]/".runtime.lock").read_text() == "changed during inspection"
+
+
+def test_interruption_inspection_cli_no_prompt(tmp_path):
+    p, args = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    operator.execute(operator.parser().parse_args(args+["init", "--runtime", str(root)]),
+                     clock=lambda: p["start_utc"]-1)
+
+    def forbidden(_):
+        pytest.fail("must not prompt")
+
+    result = operator.execute(operator.parser().parse_args(args+[
+        "inspect-interruption", "--runtime", str(root), "--confirm-stopped-copy"]),
+        prompt=forbidden)
+    assert result["verified_triplets"] == 0
+    assert not result["resume_authorized"]
+    assert result["status"] == "INTERRUPTION_REVIEW_REQUIRED"
