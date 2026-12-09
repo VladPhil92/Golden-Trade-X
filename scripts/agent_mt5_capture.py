@@ -91,6 +91,11 @@ def check_clock(mt5, offset, reference, clock):
             "corrected_tick_utc": raw-offset, "corrected_tick_age_seconds": age}
 
 
+def health_digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
+                                     allow_nan=False, ensure_ascii=True).encode("utf-8")).hexdigest()
+
+
 def connection_health(mt5, *, expected_server, expected_login, offset,
                       reference="BTCUSD", clock=time.time):
     """One explicit read-only observation of an already attached terminal.
@@ -153,6 +158,8 @@ def connection_health(mt5, *, expected_server, expected_login, offset,
         age = None
     result = {
         "schema": 1, "model": "GTX_MT5_CONNECTION_HEALTH_V1", "status": status,
+        "policy_sha256": health_digest({"server": expected_server, "login": expected_login,
+                                        "offset": offset, "reference": reference}),
         "started_at_utc": start, "last_observed_utc": last,
         "clock_reference": reference, "declared_offset_seconds": offset,
         "reference_observed_at_utc": quote_at,
@@ -165,9 +172,7 @@ def connection_health(mt5, *, expected_server, expected_login, offset,
         "automatic_reconnect_authorized": False, "acquisition_authorized": False,
         "training_authorized": False, "new_order_authorized": False,
     }
-    result["report_sha256"] = hashlib.sha256(
-        json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False,
-                   ensure_ascii=True).encode("utf-8")).hexdigest()
+    result["report_sha256"] = health_digest(result)
     return result
 
 
