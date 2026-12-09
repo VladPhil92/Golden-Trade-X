@@ -42,3 +42,35 @@ CI and independent review before integration. No local terminal access,
 new capture, scheduler activation, clock advancement, backfill, automatic
 reconnection, trading or training. The current M1 capture is unaffected.
 Issue #302 remains open; 14.1 remains the active phase.
+
+
+## Cumulative recovery checkpoints
+
+The offline checkpoint API now serializes the complete bounded sequence
+of health observations, the reconstructed advisory state, and the prior
+checkpoint SHA-256. A caller starts a new diagnostic history explicitly
+with initial_checkpoint(); this is not a way to reset a prior history.
+Keep the exact serialized bytes and digest in independent operator
+custody. verify_checkpoint() validates the supplied original byte digest,
+rejects duplicate JSON keys and reconstructs the state from the complete
+inventory. extend_checkpoint() requires the prior pinned bytes, preserves
+the entire report prefix and policy, rejects a regressed cutoff or new
+observation predating the previous cutoff, and retains serious blocks.
+
+publish_extension() reuses exclusive research-artifact publication:
+a new file, bounded to 512 KiB, is fsynced before publication; no prior
+checkpoint is replaced. The caller must independently retain the latest
+digest; the API does not detect forks, rollback to an older valid pin,
+arbitrary filesystem changes or missing observations outside the supplied
+history. The link to the previous checkpoint is not a signature or proof
+of external provenance. At 128 reports, extension fails closed; no
+automatic rotation or discard. No background service, restart of a live
+collector, IPC calls, reactivation, change to the clock, or clearing
+of a previous block. No power-loss durability guarantee. Nine additional
+synthetic regression instances cover continuity, incorrect pins, modified
+state, replay/chronology, capacity and failed publication. CI and review
+are required; no live Windows validation is claimed.
+
+The integration branch includes the updated PR #310 base and the merged
+#309 interruption inspector. PR #311 remains dependent on successful
+integration of #310 and validation against current main.
