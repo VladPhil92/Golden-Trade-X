@@ -242,3 +242,37 @@ def test_terminal_rss_audit_rejects_early_cutoff_lock_and_tampering(tmp_path):
     with pytest.raises(ValueError, match="bytes/hash"):
         audit_campaign(folder, pin, START+300)
     assert not lock.exists()
+
+
+@pytest.mark.parametrize("attempt_offset,completion_offset", [(0, 121), (181, 181)])
+def test_terminal_rss_audit_rechecks_retained_capture_budget(
+        tmp_path, attempt_offset, completion_offset):
+    import hashlib
+    import json
+
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+    slot = folder / "slot-0000"
+    slot.mkdir()
+    clock.now = START + attempt_offset
+    attempt = {"slot": 0, "attempted_at": clock.now}
+    attempt_raw = json.dumps(attempt).encode("utf-8")
+    (slot / "attempt.json").write_bytes(attempt_raw)
+    fixture_capture(slot / "snapshot", clock=clock)
+    manifest_raw = (slot / "snapshot" / "manifest.json").read_bytes()
+    receipt = {
+        "slot": 0,
+        "attempt_sha256": hashlib.sha256(attempt_raw).hexdigest(),
+        "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
+        "completed_at": START + completion_offset,
+    }
+    (slot / "receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+    before = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    with pytest.raises(ValueError, match="retained capture exceeded observation window"):
+        audit_campaign(folder, pin, START + 300)
+    clock.now = START + 300
+    with pytest.raises(ValueError, match="retained capture exceeded observation window"):
+        step(folder, pin, clock=clock, capture=lambda *a, **k: pytest.fail("unexpected read"))
+    assert before == {p.relative_to(folder): p.read_bytes()
+                      for p in folder.rglob("*") if p.is_file()}
