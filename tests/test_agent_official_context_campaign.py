@@ -135,3 +135,110 @@ def test_provider_failure_is_retained_not_absence(tmp_path):
 def test_invalid_plan(tmp_path, start, slots):
     with pytest.raises(ValueError):
         initialize(tmp_path / "bad", start, slots, clock=Clock(START-60))
+
+
+def test_terminal_rss_audit_reproducible_and_binds_ledger(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+    from scripts.agent_official_publication_ledger import publish_ledger
+
+    folder, pin, clock = campaign(tmp_path)
+    run_foreground(folder, pin, clock=clock, sleep=clock.sleep, capture=fixture_capture)
+    cutoff = START+900
+    before = {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    result = audit_campaign(folder, pin, cutoff)
+    assert result["status"] == "TERMINAL_STRUCTURAL_SCREEN_COMPLETE"
+    assert result["observed_slots"] == 3 and result["missed_slots"] == 0
+    assert all(v["CAPTURED"] == 3 for v in result["source_counts"].values())
+    inputs = [(folder / f"slot-{i:04d}" / "snapshot", row["evidence"]["manifest_sha256"])
+              for i, row in enumerate(result["schedule"]["slots"])]
+    receipt = publish_ledger(inputs, cutoff, tmp_path/"ledger.json")
+    assert receipt["report_sha256"] == result["publication_ledger_sha256"]
+    assert result == audit_campaign(folder, pin, cutoff)
+    assert not result["network_requests_performed"]
+    assert not result["independent_acceptance_verified"]
+    assert not result["new_order_authorized"]
+    assert before == {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def test_terminal_rss_audit_missing_slots_and_provider_failure(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, clock = campaign(tmp_path)
+    clock.now = START+300
+
+    def unavailable(folder, *, clock):
+        def fail(_sid):
+            raise OSError("offline")
+        return capture_snapshot(folder, fetch=fail, clock=clock)
+
+    step(folder, pin, clock=clock, capture=unavailable)
+    result = audit_campaign(folder, pin, START+900)
+    assert result["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert result["observed_slots"] == 1 and result["missed_slots"] == 2
+    assert result["unique_publications"] == 0
+    assert all(v["UNAVAILABLE"] == 1 and v["MISSED_SLOT"] == 2
+               for v in result["source_counts"].values())
+    assert not result["absence_of_news_verified"]
+
+
+def test_terminal_rss_audit_empty_campaign(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, _ = campaign(tmp_path)
+    result = audit_campaign(folder, pin, START+900)
+    assert result["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert result["publication_ledger_sha256"] is None
+    assert result["observed_slots"] == 0 and result["missed_slots"] == 3
+    assert result["unique_publications"] == 0
+
+
+def test_terminal_rss_audit_empty_feed_is_not_outage(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+
+    def empty(folder, *, clock):
+        return capture_snapshot(folder, fetch=lambda _: b"<rss><channel/></rss>", clock=clock)
+
+    run_foreground(folder, pin, clock=clock, sleep=clock.sleep, capture=empty)
+    result = audit_campaign(folder, pin, START+300)
+    assert result["status"] == "TERMINAL_STRUCTURAL_SCREEN_COMPLETE"
+    assert all(v["NO_ITEMS"] == 1 and v["UNAVAILABLE"] == 0
+               for v in result["source_counts"].values())
+    assert not result["absence_of_news_verified"]
+
+
+def test_terminal_rss_audit_partial_parse_requires_review(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+
+    def partial(folder, *, clock):
+        return capture_snapshot(folder, fetch=lambda _: b"<rss><channel><item/></channel></rss>",
+                                clock=clock)
+
+    run_foreground(folder, pin, clock=clock, sleep=clock.sleep, capture=partial)
+    result = audit_campaign(folder, pin, START+300)
+    assert result["status"] == "TERMINAL_REVIEW_REQUIRED"
+    assert all(v["PARTIAL_PARSE"] == 1 and v["rejected_items"] == 1
+               for v in result["source_counts"].values())
+
+
+def test_terminal_rss_audit_rejects_early_cutoff_lock_and_tampering(tmp_path):
+    from scripts.agent_official_context_campaign import audit_campaign
+
+    folder, pin, clock = campaign(tmp_path, slots=1)
+    with pytest.raises(ValueError, match="terminal"):
+        audit_campaign(folder, pin, START)
+    lock = folder/"campaign.lock"
+    lock.write_text("occupied")
+    with pytest.raises(FileExistsError):
+        audit_campaign(folder, pin, START+300)
+    assert lock.read_text() == "occupied"
+    lock.unlink()
+    run_foreground(folder, pin, clock=clock, sleep=clock.sleep, capture=fixture_capture)
+    raw = folder/"slot-0000"/"snapshot"/"FED_MONETARY.rss"
+    raw.write_bytes(raw.read_bytes()+b" ")
+    with pytest.raises(ValueError, match="bytes/hash"):
+        audit_campaign(folder, pin, START+300)
+    assert not lock.exists()
