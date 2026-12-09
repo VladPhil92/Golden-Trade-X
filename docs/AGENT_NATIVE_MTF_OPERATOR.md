@@ -66,6 +66,8 @@ digests. It cannot attest process exit, historical availability, source
 authenticity, market completeness, Windows resource performance, or
 independent review. The cooperative lock is transient; no original
 evidence bytes are rewritten. No training, acquisition or order authority.
-Six synthetic cases are defined; CI and independent review are required.
+Eight synthetic cases are defined, including a partial sweep and conflicting
+payloads for one origin despite a complete slot inventory. CI and
+independent review are required.
 Real operator evidence and the outstanding criteria in issue #302 are
 still required to close 14.1.
