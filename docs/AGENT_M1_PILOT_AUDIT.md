@@ -69,3 +69,25 @@ are required. This offline preparation reuses the existing registered
 capture capability; no new module, permissions, terminal connection
 or changes to the active collector. Issue #302 and 14.1 acceptance
 remain open.
+
+
+## Continuity and observation quality (14.1)
+
+Add --continuity to the paired SQLite/CSV invocation. The report is
+computed only after successful exact export comparison and includes
+contiguous observed runs, longest run, half-open internal gap intervals
+[start_utc, end_utc), counts of unobserved grid minutes, flat OHLC,
+zero tick volume, zero real volume and receipt-delay min/max/sum/count.
+Empty input has no runs or measured delays. No extrapolation outside
+the observed interval. A 300-row campaign can have gaps; zero real
+volume is common in broker quotes and neither flat OHLC nor zero tick
+volume alone proves fabricated evidence. Preserve the indicators for
+review rather than deleting rows. The original paired audit is embedded
+and the report is digest-bound. No data consolidation across profiles,
+imputation, training labels, dataset acceptance or acquisition authority.
+
+Six synthetic regression instances cover exact boundaries, empty and
+complete-but-gapped evidence, export mismatch, flat/zero tick indicators
+and the paired CLI requirement. Tests are defined, not locally executed.
+Use only a stopped preserved copy with independently retained metadata.
+The active collector is not changed. Issue #302 remains open.

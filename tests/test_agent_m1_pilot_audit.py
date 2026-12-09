@@ -170,3 +170,83 @@ def test_paired_m1_rejects_inconsistent_evidence(mode):
         db_raw = b"x"+db_raw[1:]
     with pytest.raises(ValueError):
         pair(csv_raw, db_raw, **kw)
+
+
+def continuity(csv_raw, db_raw, **kw):
+    from scripts.agent_m1_pilot_audit import audit_continuity
+
+    options = dict(symbols=("BTCUSD",), expected_server="TEST-DEMO",
+                   expected_offset=7200)
+    options.update(kw)
+    return audit_continuity(csv_raw, db_raw, **options)
+
+
+def test_continuity_reports_exact_gap_boundaries_and_runs():
+    csv_raw, db_raw = paired_fixture((0, 1, 4, 5, 6))
+    result = continuity(csv_raw, db_raw)
+    coverage = result["symbols"]["BTCUSD"]
+    assert coverage["observed_bars"] == 5
+    assert coverage["longest_contiguous_run_bars"] == 3
+    assert [r["bars"] for r in coverage["contiguous_runs"]] == [2, 3]
+    assert coverage["internal_gaps"] == [{
+        "start_utc": 1800000120, "end_utc": 1800000240,
+        "unobserved_grid_minutes": 2}]
+    assert coverage["receipt_delay_seconds"] == {"min": 5, "max": 5, "sum": 25, "count": 5}
+    assert coverage["zero_real_volume_bars"] == 5
+    assert coverage["zero_tick_volume_bars"] == 0
+    assert not result["dataset_accepted"] and not result["training_authorized"]
+    assert result == continuity(csv_raw, db_raw)
+
+
+def test_continuity_empty_capture_does_not_invent_coverage():
+    csv_raw, db_raw = paired_fixture(())
+    result = continuity(csv_raw, db_raw)
+    coverage = result["symbols"]["BTCUSD"]
+    assert coverage["contiguous_runs"] == []
+    assert coverage["internal_gaps"] == []
+    assert coverage["longest_contiguous_run_bars"] == 0
+    assert coverage["receipt_delay_seconds"] == {"min": None, "max": None, "sum": 0, "count": 0}
+    assert result["paired_audit"]["status"] == "INCOMPLETE"
+
+
+def test_continuity_complete_campaign_can_still_have_gaps():
+    csv_raw, db_raw = paired_fixture([*range(150), *range(152, 302)])
+    result = continuity(csv_raw, db_raw)
+    assert result["paired_audit"]["status"] == "STRUCTURALLY_COMPLETE"
+    assert result["symbols"]["BTCUSD"]["unobserved_grid_minutes"] == 2
+    assert result["symbols"]["BTCUSD"]["longest_contiguous_run_bars"] == 150
+    assert not result["market_completeness_verified"]
+
+
+def test_continuity_refuses_unmatched_export():
+    csv_raw, db_raw = paired_fixture()
+    with pytest.raises(ValueError, match="export mismatch"):
+        continuity(csv_raw.replace(b"102.0", b"101.0"), db_raw)
+
+
+def test_continuity_flat_and_zero_tick_are_indicators_not_rejection():
+    import sqlite3
+    from contextlib import closing
+
+    _, db_raw = paired_fixture((0,))
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(db_raw)
+        db.execute("UPDATE bars SET open=100, high=100, low=100, close=100, tick_volume=0")
+        db.commit()
+        csv_raw = raw(db.execute("SELECT "+",".join(FIELDS)+" FROM bars").fetchall())
+        changed = db.serialize()
+    result = continuity(csv_raw, changed)
+    assert result["symbols"]["BTCUSD"]["flat_ohlc_bars"] == 1
+    assert result["symbols"]["BTCUSD"]["zero_tick_volume_bars"] == 1
+    assert not result["source_authentication_verified"]
+
+
+def test_continuity_cli_requires_sqlite(tmp_path, monkeypatch):
+    from scripts import agent_m1_pilot_audit as pilot
+
+    path = tmp_path/"capture.csv"
+    path.write_bytes(paired_fixture()[0])
+    monkeypatch.setattr("sys.argv", ["audit", str(path), "--symbols", "BTCUSD", "--continuity"])
+    with pytest.raises(SystemExit) as exc:
+        pilot.main()
+    assert exc.value.code == 2

@@ -178,6 +178,71 @@ def audit_pair(csv_raw, database_raw, *, symbols, expected_server,
                 acquisition_authorized=False, new_order_authorized=False)
 
 
+
+def audit_continuity(csv_raw, database_raw, *, symbols, expected_server,
+                     expected_offset, expected_account_pin=None):
+    """Describe contiguous observed M1 runs after exact paired verification.
+
+    No implied market coverage, imputation, labels, training or data merge.
+    A flat price or zero tick volume is a review indicator, not proof of
+    a fabricated observation.
+    """
+    from scripts import agent_timeframe_registry as tf
+
+    paired = audit_pair(csv_raw, database_raw, symbols=symbols,
+                        expected_server=expected_server,
+                        expected_offset=expected_offset,
+                        expected_account_pin=expected_account_pin)
+    grouped = {symbol: [] for symbol in symbols}
+    for row in csv.DictReader(io.StringIO(csv_raw.decode("utf-8"), newline=""), strict=True):
+        grouped[row["symbol"]].append(row)
+    duration = nominal_seconds("M1")
+    coverage = {}
+    for symbol, rows in sorted(grouped.items()):
+        rows.sort(key=lambda row: row["open_utc"])
+        runs, gaps, delays = [], [], []
+        zero_tick_volume = flat_ohlc = zero_real_volume = 0
+        previous = None
+        for row in rows:
+            opened = utc_seconds(row["open_utc"])
+            closed = utc_seconds(row["close_utc"])
+            received = utc_seconds(row["received_utc"])
+            delays.append(received-closed)
+            zero_tick_volume += int(int(row["tick_volume"]) == 0)
+            zero_real_volume += int(int(row["real_volume"]) == 0)
+            flat_ohlc += int(len({float(row[key]) for key in FIELDS[5:9]}) == 1)
+            if previous is None or opened != previous + duration:
+                if previous is not None:
+                    gaps.append({"start_utc": previous+duration, "end_utc": opened,
+                                 "unobserved_grid_minutes": (opened-previous)//duration-1})
+                runs.append({"first_open_utc": opened, "last_close_utc": closed, "bars": 1})
+            else:
+                runs[-1]["last_close_utc"] = closed
+                runs[-1]["bars"] += 1
+            previous = opened
+        missing = sum(gap["unobserved_grid_minutes"] for gap in gaps)
+        if missing != paired["symbols"][symbol]["unobserved_grid_minutes_between_bars"]:
+            raise ValueError("continuity reconciliation mismatch")
+        coverage[symbol] = {
+            "observed_bars": len(rows), "contiguous_runs": runs,
+            "longest_contiguous_run_bars": max((run["bars"] for run in runs), default=0),
+            "internal_gaps": gaps, "unobserved_grid_minutes": missing,
+            "zero_tick_volume_bars": zero_tick_volume, "zero_real_volume_bars": zero_real_volume,
+            "flat_ohlc_bars": flat_ohlc,
+            "receipt_delay_seconds": {"min": min(delays, default=None),
+                                      "max": max(delays, default=None),
+                                      "sum": sum(delays), "count": len(delays)},
+        }
+    report = {"schema": 1, "model": "GTX_M1_EVIDENCE_CONTINUITY_V1",
+              "paired_audit": paired, "symbols": coverage,
+              "market_completeness_verified": False,
+              "source_authentication_verified": False, "historical_availability_verified": False,
+              "dataset_accepted": False, "training_authorized": False,
+              "new_order_authorized": False}
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("csv", type=Path)
@@ -186,16 +251,20 @@ def main():
     p.add_argument("--expected-server")
     p.add_argument("--expected-offset", type=int)
     p.add_argument("--expected-account-pin")
+    p.add_argument("--continuity", action="store_true", help="Describe contiguous runs in paired evidence")
     args = p.parse_args()
     try:
         with args.csv.open("rb") as stream:
             raw = stream.read(MAX_BYTES+1)
+        if args.continuity and args.sqlite is None:
+            raise ValueError("continuity requires paired SQLite evidence")
         if args.sqlite is not None:
             if args.expected_server is None or args.expected_offset is None:
                 raise ValueError("paired audit requires explicit server and offset")
             with args.sqlite.open("rb") as stream:
                 database = stream.read(MAX_SQLITE_BYTES+1)
-            report = audit_pair(raw, database, symbols=tuple(args.symbols),
+            action = audit_continuity if args.continuity else audit_pair
+            report = action(raw, database, symbols=tuple(args.symbols),
                                 expected_server=args.expected_server, expected_offset=args.expected_offset,
                                 expected_account_pin=args.expected_account_pin)
         else:
@@ -203,7 +272,8 @@ def main():
     except (OSError, ValueError, OverflowError, csv.Error, sqlite3.Error) as exc:
         p.exit(2, f"Rejected: {exc}\n")
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 0 if report["status"] == "STRUCTURALLY_COMPLETE" else 1
+    status = report["paired_audit"]["status"] if args.continuity else report["status"]
+    return 0 if status == "STRUCTURALLY_COMPLETE" else 1
 
 
 if __name__ == "__main__":
