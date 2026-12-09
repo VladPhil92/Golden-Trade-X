@@ -189,3 +189,68 @@ power-loss recovery, or acceptance of the interrupted native campaign.
 Those obligations and the final independent verdict remain open in
 Issue #302. No collector is launched and no training or order authority
 is granted.
+
+## 14.1 — Operational validation handoff
+
+Reference main 0c703e29: #320 integrated, all four post-merge workflows
+successful. This is an operator checklist, not a launch script or a
+change of acceptance policy. The independent 300/60 M1 pilots do not
+establish native seven-frame runtime acceptance.
+
+1. **Preserve and inventory.** Confirm that all previous collectors and
+   workers have stopped. Retain previous runtimes, logs, lock markers,
+   profile/calendar/plan originals and independently retained pins.
+   Record checkout revision and whether it is clean. Do not pull into a
+   running or evidence-bearing checkout, delete a marker, or expose
+   account numbers, passwords or full process command lines. If the
+   previous native runtime is interrupted, use the existing
+   inspect-interruption command on a separate stopped copy; do not
+   substitute an M1 pilot report or silently resume.
+2. **Measure baseline on reviewed code.** Before any new acquisition,
+   collect a bounded idle-host trace on the intended runtime volume.
+   From the verified repository root, the following PowerShell example
+   uses a new local directory outside the checkout and does not connect
+   to MT5:
+
+       $out = Join-Path $HOME ("GTX-14-1-Baseline-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+       New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+       python -m scripts.agent_system_health --db (Join-Path $out "volume-anchor.sqlite") --trace-samples 12 --trace-interval-seconds 5 --output (Join-Path $out "resource-baseline.json")
+       if ($LASTEXITCODE -ne 0) { throw "Baseline failed; preserve diagnostics." }
+       Get-FileHash (Join-Path $out "resource-baseline.json") -Algorithm SHA256
+
+   Twelve samples at five-second start spacing are a proposed short
+   baseline, not sustained resource acceptance or a hard duration
+   guarantee. Use a different existing parent volume if the intended
+   runtime is not on HOME. Record exact revision, workload, volume and
+   retained report pin. Missing observations or resource anomalies
+   require review. Preregister workload-specific CPU ceiling, RAM/disk
+   reserves, expected task budgets and sampling policy before evaluating
+   resource admission. No default thresholds or automatic approval.
+3. **Prepare separately authorized prospective session.** Review the
+   exact seven-frame profile, calendar coverage, independent pins,
+   fixed offset and dedicated DEMO terminal. Use the existing
+   agent_native_mtf_campaign authoring CLI, followed by offline
+   preflight, then init with a new runtime only when authorized.
+   A proposed first smoke window is 60 minute slots; this is not an
+   approved acceptance sample size. A sweep is not seven distinct
+   new candles. No calendar or identity may be fabricated.
+4. **Sustained test and audit.** Only after the operator approves the
+   reviewed prerequisites, run the native collector in read-only DEMO
+   mode with external Python trading disabled. Use a separately
+   preregistered host trace on the same volume as observational evidence
+   (not a second market collector), with resource and interruption
+   handling reviewed beforehand. Do not intentionally interrupt this
+   campaign. Preserve terminal output, trace, revision, originals and
+   pins after confirmed exit; audit a stopped preserved copy. Separate
+   retained slots, missing slots, frame origins, witnesses and conflicts.
+   Report resource trace limitations: sampled host data cannot prove
+   collector-specific usage, continuous coverage or exact resource peaks.
+5. **Acceptance.** Independently review sustained Windows/MT5 evidence,
+   continuity across independent sessions, recovery, exclusion and all
+   original 14.1 criteria under issue #302. A successful baseline or
+   smoke window is not a closure decision. If any item is missing,
+   retain 14.1 and report the blocker. No training, orders, capital
+   authorization, auto-recovery or dependent 14.2 work is enabled.
+
+No changes to runtime, permissions, captures, or acceptance thresholds
+are introduced by this documentation package.
