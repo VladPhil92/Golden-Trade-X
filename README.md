@@ -1,4 +1,125 @@
-# Golden Trade X
+# Golden Trade X (GTX)
+
+**Inteligencia financiera, análisis de mercado, protección del capital y trading sistemático.**
+
+Desarrollado por **CTG One Technology S.A.S.**
+
+> GTX es un proyecto experimental en desarrollo. La observación de mercado, la investigación cuantitativa y la infraestructura de ejecución tienen distintos niveles de madurez. La operación DEMO transaccional integral y el uso de capital real todavía no están autorizados ni validados.
+
+## ¿Qué es Golden Trade X?
+
+Golden Trade X es una plataforma de software para investigar, analizar y, una vez superadas las pruebas y autorizaciones correspondientes, ejecutar estrategias financieras a través de MetaTrader 5 (MT5).
+
+Su propósito es evolucionar de un asesor experto con reglas de trading hacia un sistema de inteligencia financiera supervisable: un software que observa el mercado, compara alternativas, evalúa el riesgo, puede abstenerse de operar y registra evidencia de sus decisiones para mejorar de forma controlada.
+
+GTX busca proteger el capital y mantener una disciplina operativa antes de perseguir rentabilidad. No garantiza ganancias, no elimina el riesgo de pérdida y no es todavía un producto comercial listo para operar.
+
+## ¿Qué puede hacer y qué se está construyendo?
+
+| Funcionalidad | ¿Qué significa para el usuario? | Estado |
+|---|---|---|
+| Análisis técnico | Examinar tendencias, impulso, volatilidad, estructura y costes del mercado. | Componentes EA implementados; eficacia económica pendiente de validación. |
+| Análisis multitemporal | Comparar velas de 1, 5, 15 y 30 minutos, 1 y 4 horas y 1 día. | Piloto de captura de siete temporalidades; M15 sigue siendo la referencia de investigación. |
+| Inteligencia de decisiones | Evaluar candidatos, incertidumbre, escenarios y razones para operar o esperar. | Módulos de investigación e integración experimental; aceptación prospectiva pendiente. |
+| Análisis fundamental | Incorporar eventos económicos y noticias pertinentes al contexto financiero. | Filtros y contratos existentes; integración continua de noticias propuesta, no certificada. |
+| Gestión de riesgo | Controlar tamaño de posiciones, exposición, pérdidas, margen y límites de operación. | Controles EA existentes; guardián independiente integrado pendiente. |
+| Aprendizaje y memoria | Conservar observaciones y resultados, comparar modelos y evaluar mejoras sin cambiar automáticamente una estrategia autorizada. | Herramientas de investigación implementadas; ciclo operativo continuo pendiente. |
+| Conexión a MetaTrader 5 | Consultar cotizaciones y datos de cuenta, y controlar una futura ejecución autorizada. | EA e infraestructura de captura existentes; conexión integral desde el dashboard pendiente. |
+| Seguimiento financiero en tiempo real | Ver balance, equity, posiciones, ganancias, pérdidas, costes y estado de conexión. | Contabilidad y sincronización de producción pendientes. |
+| Trading automatizado | Enviar, modificar y cerrar órdenes con controles de riesgo y confirmación del bróker. | Motor EA existente; operación DEMO integral no acreditada y real bloqueada. |
+| Dashboard de escritorio | Administrar y supervisar GTX desde una interfaz gráfica en Windows. | Command Center en desarrollo; no es todavía una aplicación de producción aceptada. |
+
+El universo piloto es GOLD/XAU y BTCUSD, con símbolos exactos dependientes del bróker y validación independiente de cada activo. La ruta inicial de validación se centra en XM; no se afirma compatibilidad operativa con todos los brókeres.
+
+## ¿En qué se diferencia de un bot de trading convencional?
+
+Un bot convencional puede seguir reglas predefinidas de entrada y salida. GTX incorpora ese enfoque en su EA, pero su arquitectura objetivo amplía las capacidades con investigación cuantitativa, comparación de modelos, evaluación de incertidumbre, trazabilidad, preservación de capital y supervisión humana.
+
+La diferencia está en el diseño y en las capacidades que se están validando, no en una superioridad de rentabilidad demostrada. El aprendizaje se realiza mediante evaluación controlada: las nuevas estrategias no adquieren permiso de operar por sí solas.
+
+## ¿Cómo funciona GTX con MetaTrader 5?
+
+```mermaid
+flowchart TD
+    B[Bróker y mercado] <-->|Cotizaciones y confirmaciones| M[MetaTrader 5]
+    M -->|Datos de mercado y cuenta| A[Adquisición y análisis GTX]
+    A --> D[Evaluación de oportunidades]
+    D --> R[Controles de riesgo y permisos]
+    R -->|Solo si está autorizado| E[Motor de ejecución EA / gateway]
+    E --> M
+    A --> H[Registro y memoria]
+    D --> H
+    M --> H
+    H --> U[Command Center y supervisión]
+    U -->|Control y permisos del usuario| R
+```
+
+El diagrama representa la arquitectura objetivo, no una certificación de integración completa.
+
+MetaTrader 5 proporciona acceso al mercado y a la cuenta del bróker. GTX analiza la información recibida y está diseñado para consolidar decisiones, registros, controles y supervisión. El Expert Advisor (EA) es el componente instalado dentro de MT5; Python proporciona herramientas de análisis, datos e investigación externas.
+
+Se contempla que el usuario pueda conectar la cuenta desde el Command Center, observar información sin conceder permisos de trading, iniciar una sesión de análisis o captura y, cuando se cumplan los requisitos de validación, autorizar una sesión DEMO. La recepción de datos y la ejecución de órdenes son permisos independientes. La sincronización de cuenta, reconexión y contabilidad deben acreditarse antes de dar por terminada la integración.
+
+## Command Center: experiencia de usuario
+
+El Command Center es la interfaz de escritorio prevista para utilizar GTX sin depender de comandos de consola en el flujo habitual. Su diseño contempla:
+
+- Visión general: balance, equity, exposición y estado del sistema.
+- Cuentas y bróker: conexión con MT5 y modo de funcionamiento.
+- Inteligencia de mercado: precios, gráficos, temporalidades y contexto.
+- Centro de decisiones: oportunidades, justificación, incertidumbre y abstenciones.
+- Operaciones y cartera: órdenes, posiciones, historial y distribución de capital.
+- Gestión de riesgo y rendimiento: pérdidas, límites, costes y resultados.
+- Memoria, aprendizaje e investigación: datos, experimentos y resultados de validación.
+- Salud del sistema y administración: conectividad, diagnósticos y permisos.
+
+Estas son capacidades objetivo de la interfaz; su integración con datos reales y controles de operación sigue en desarrollo. El prototipo no acredita que el software ya pueda operar automáticamente.
+
+## ¿Cómo se utilizará?
+
+| Modo | Propósito |
+|---|---|
+| Observación | Consultar y registrar información del mercado y de la cuenta sin enviar órdenes. |
+| Investigación / Shadow | Evaluar hipótesis y registrar decisiones simuladas sin afectar el capital. |
+| DEMO supervisada | Probar la ejecución con dinero virtual, tras superar los controles de entrada y obtener autorización. |
+| REAL | Posible etapa futura, sujeta a evaluación independiente y autorización explícita. Actualmente bloqueada. |
+
+La experiencia final prevista es instalar GTX en Windows, conectar MT5, seleccionar una cuenta, escoger el modo permitido y supervisar la sesión desde el dashboard. El instalador definitivo y este flujo integral están pendientes de aceptación.
+
+Para desarrolladores y pruebas controladas ya existe el procedimiento de instalación manual del EA descrito en la referencia técnica inferior. Instalar archivos no concede permiso para activar trading ni iniciar capturas adicionales.
+
+## ¿Cómo avanza el desarrollo?
+
+La primera generación tiene un horizonte definido en **GTX 15.10**. El trabajo se organiza en una secuencia de investigación, integración, pruebas y revisión de lanzamiento.
+
+| Etapa | Objetivo en lenguaje sencillo |
+|---|---|
+| GTX 8–10 | Investigar estrategias, validar datos y comparar métodos de predicción. |
+| GTX 11–13 | Consolidar evidencia, evaluar adaptación y estudiar protección de cartera y capital. |
+| GTX 14.1–14.3 | Integrar la adquisición continua de datos y el motor de análisis y decisiones. |
+| GTX 14.4–14.10 | Integrar riesgo, ejecución, reconciliación, recuperación, contabilidad y prueba DEMO supervisada. |
+| GTX 15.1–15.10 | Auditar el conjunto, completar la interfaz, preparar instalación y revisar el candidato de lanzamiento. |
+
+Al corte técnico del 8 de diciembre de 2026, la ruta crítica sigue en 14.1–14.3; el guardián de riesgo independiente está en diseño y el dashboard en preparación. No existe todavía una campaña oficial completa que demuestre rentabilidad estable ni una autorización para operar con capital real.
+
+Consulta la [matriz de progreso](docs/GTX_COMPONENT_PROGRESS.md) para los hitos verificables y el [Plan Maestro](docs/GTX_MASTER_ROADMAP.md) para las dependencias, criterios de aceptación y límites de alcance. Los hitos no equivalen a un porcentaje de preparación comercial.
+
+## Documentación y recursos
+
+- [Plan Maestro de Desarrollo](docs/GTX_MASTER_ROADMAP.md): hoja de ruta y criterios de aceptación.
+- [Estado de implementación](docs/GTX_IMPLEMENTATION_STATUS.md): situación técnica de los componentes.
+- [Inteligencia financiera continua](docs/GTX_CONTINUOUS_MARKET_INTELLIGENCE.md): propuesta de observación, noticias y aprendizaje.
+- [Mapa del repositorio](docs/REPOSITORY_MAP.md) e [índice documental](docs/README.md): navegación para desarrolladores.
+- [Licencia MIT](LICENSE).
+
+---
+
+## Referencia técnica y trazabilidad de ingeniería
+
+La siguiente sección conserva el detalle de ingeniería y los cortes históricos para desarrolladores, investigadores y auditores. Para evaluar preparación operativa prevalecen los criterios del Plan Maestro y el estado verificable del corte correspondiente.
+
+<details>
+<summary>Consultar estado técnico, arquitectura, pruebas, instalación manual e historial de desarrollo</summary>
 
 ## Estado actual — 8 diciembre 2026
 
@@ -452,3 +573,5 @@ MIT © 2026 CTG One Technology S.A.S.
 ## Requisito transversal — inteligencia financiera continua (8 diciembre 2026)
 
 La solicitud del propietario se formaliza en [Continuous Market Intelligence & Learning](docs/GTX_CONTINUOUS_MARKET_INTELLIGENCE.md): adquisición durante sesiones reales de observación, sesiones de investigación/entrenamiento programadas, fuentes MT5 e Internet aprobadas, procesamiento de noticias, análisis técnico/fundamental y fusión causal. Se asigna a 14.1–14.3, 14.7 y 15.2–15.7 según dependencias existentes. Es una especificación propuesta de ingeniería, no una capacidad operativa ya certificada ni una autorización de servicio, gastos, entrenamiento automático, promoción o trading. Se preservan gates, horizonte 15.10 y captura activa.
+
+</details>
