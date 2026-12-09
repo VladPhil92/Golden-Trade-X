@@ -87,3 +87,86 @@ def test_pilot_uses_canonical_registry_and_is_operator_only():
         assert [k for k, v in caps.items() if module in v["modules"]] == ["capture"]
     assert caps["capture"]["mode"] == "operator_only"
     assert "capture" not in allowed
+
+
+def paired_fixture(indices=(0, 2), *, start=1799999999, server="TEST-DEMO",
+                   offset=7200):
+    import sqlite3
+    import json
+    from contextlib import closing
+
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        db.execute("""CREATE TABLE bars (
+            symbol TEXT NOT NULL, timeframe TEXT NOT NULL, open_utc TEXT NOT NULL,
+            close_utc TEXT NOT NULL, received_utc TEXT NOT NULL, open REAL NOT NULL,
+            high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL,
+            tick_volume INTEGER NOT NULL, spread_points INTEGER NOT NULL,
+            real_volume INTEGER NOT NULL, broker_server TEXT NOT NULL,
+            PRIMARY KEY(symbol, timeframe, open_utc))""")
+        cfg = dict(symbols=["BTCUSD"], server=server, account_pin="a"*64,
+                   offset_seconds=offset, target=300, mode="prospective_m1_v1")
+        db.executemany("INSERT INTO meta VALUES (?,?)",
+                       [("config", json.dumps(cfg)), ("start", str(start))])
+        rows = [row(i, "BTCUSD") for i in indices]
+        db.executemany("INSERT INTO bars VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        db.commit()
+        return raw(db.execute("SELECT "+",".join(FIELDS)+
+                              " FROM bars ORDER BY open_utc,symbol").fetchall()), db.serialize()
+
+
+def pair(csv_raw, db_raw, **kw):
+    from scripts.agent_m1_pilot_audit import audit_pair
+
+    options = dict(symbols=("BTCUSD",), expected_server="TEST-DEMO", expected_offset=7200)
+    options.update(kw)
+    return audit_pair(csv_raw, db_raw, **options)
+
+
+def test_paired_m1_exact_export_and_gap():
+    import hashlib
+
+    csv_raw, db_raw = paired_fixture()
+    result = pair(csv_raw, db_raw, expected_account_pin="a"*64)
+    assert result["sqlite_csv_exact_match"]
+    assert result["sqlite_rows"] == 2
+    assert result["symbols"]["BTCUSD"]["unobserved_grid_minutes_between_bars"] == 1
+    assert result["sqlite_sha256"] == hashlib.sha256(db_raw).hexdigest()
+    assert result["independent_account_pin_matched"]
+    assert result["source_authenticity"] == "UNVERIFIED"
+    assert not result["training_authorized"]
+    assert not result["new_order_authorized"]
+
+
+def test_paired_m1_complete_without_independent_pin():
+    csv_raw, db_raw = paired_fixture(range(300))
+    result = pair(csv_raw, db_raw)
+    assert result["status"] == "STRUCTURALLY_COMPLETE"
+    assert result["sqlite_rows"] == 300
+    assert not result["independent_account_pin_matched"]
+
+
+def test_paired_m1_empty_is_incomplete():
+    csv_raw, db_raw = paired_fixture(())
+    result = pair(csv_raw, db_raw)
+    assert result["sqlite_rows"] == 0 and result["status"] == "INCOMPLETE"
+
+
+@pytest.mark.parametrize("mode", ["csv", "server", "offset", "pin", "start", "wal", "header"])
+def test_paired_m1_rejects_inconsistent_evidence(mode):
+    csv_raw, db_raw = paired_fixture(start=1800000060 if mode == "start" else 1799999999)
+    kw = {}
+    if mode == "csv":
+        csv_raw = csv_raw.replace(b"102.0", b"101.0")
+    elif mode == "server":
+        kw["expected_server"] = "OTHER"
+    elif mode == "offset":
+        kw["expected_offset"] = 0
+    elif mode == "pin":
+        kw["expected_account_pin"] = "b"*64
+    elif mode == "wal":
+        db_raw = db_raw[:18] + bytes((2, 2)) + db_raw[20:]
+    elif mode == "header":
+        db_raw = b"x"+db_raw[1:]
+    with pytest.raises(ValueError):
+        pair(csv_raw, db_raw, **kw)
