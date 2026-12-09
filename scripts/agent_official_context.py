@@ -9,6 +9,8 @@ import argparse
 import hashlib
 import json
 import time
+import subprocess
+import sys
 from datetime import datetime
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
@@ -149,6 +151,58 @@ def capture_snapshot(folder, fetch=fetch_feed, clock=time.time):
     manifest = {"schema": 1, "model": MODEL, "started_at": start, "completed_at": end,
                 "sources": records, "new_order_authorized": False}
     save_json(folder / "manifest.json", manifest)
+    return manifest
+
+
+
+def capture_snapshot_isolated(folder, *, deadline_utc, timeout_seconds=90, clock=time.time):
+    """Explicit one-shot RSS subprocess; parent validates all retained originals.
+
+    No retry, schedule activation or cleanup of incomplete evidence. The
+    caller must own the destination parent and retain any failure for review.
+    """
+    from scripts import agent_official_publication_ledger as ledger
+
+    deadline = epoch(deadline_utc)
+    if type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 120:
+        raise ValueError("invalid isolated RSS timeout")
+    target = Path(folder)
+    if target.exists() or target.is_symlink():
+        raise FileExistsError("RSS snapshot destination already exists")
+    parent = target.parent.resolve(strict=True)
+    if not parent.is_dir():
+        raise ValueError("RSS snapshot parent must be a directory")
+    target = parent / target.name
+    before = epoch(int(clock()))
+    budget = min(timeout_seconds, deadline-before-1)
+    if budget < 1:
+        raise ValueError("insufficient isolated RSS deadline budget")
+    command = [sys.executable, "-m", "scripts.agent_official_context",
+               "capture", "--output-dir", str(target)]
+    try:
+        result = subprocess.run(command, cwd=Path(__file__).resolve().parents[1],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=budget,
+                                check=False, shell=False)
+    except subprocess.TimeoutExpired:
+        raise ValueError("isolated RSS timeout; preserve attempt for review") from None
+    except OSError:
+        raise ValueError("isolated RSS launch failed; preserve attempt for review") from None
+    after = epoch(int(clock()))
+    if not before <= after < deadline:
+        raise ValueError("isolated RSS clock or deadline rejected")
+    if result.returncode != 0:
+        raise ValueError("isolated RSS worker failed; preserve attempt for review")
+    if target.is_symlink() or not target.is_dir():
+        raise ValueError("isolated RSS output missing or invalid")
+    raw = ledger._regular(target / "manifest.json")
+    manifest = strict_json(raw.decode("utf-8"))
+    if not before <= epoch(manifest["started_at"]) <= epoch(manifest["completed_at"]) <= after:
+        raise ValueError("isolated RSS snapshot chronology rejected")
+    ledger._snapshot(target, digest(raw), after)
+    final = epoch(int(clock()))
+    if not after <= final < deadline:
+        raise ValueError("isolated RSS verification deadline rejected")
     return manifest
 
 
