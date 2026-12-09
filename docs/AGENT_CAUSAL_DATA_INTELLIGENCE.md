@@ -193,3 +193,48 @@ sweeps, age recomputation, D1 threshold, malformed policy and pin/cutoff
 rejection. These tests are defined, not locally executed in this change;
 review exact-head CI and independent acceptance. Actual Windows
 campaign evidence remains a separate prerequisite for acceptance.
+
+
+## Native seven-frame descriptive features (preparatory 14.2-D)
+
+`scripts.agent_native_mtf_campaign_memory.project_features(groups,
+as_of_utc, max_close_age_seconds)` rebuilds original pinned memory once
+and projects its context with the same internal function used by
+project_context. It reuses the existing 10.4 frame_values and 9.4
+descriptive arithmetic; the legacy three-frame dataset/schema and
+preprocessing are not modified.
+
+For each AVAILABLE frame, take up to the newest 32 contiguous retained
+unique bars, ending at the exact context origin. A conflict, gap or
+overlap terminates the backward window; no older values are substituted.
+D1 uses actual retained boundaries, not a fixed 86400-second grid.
+Session gaps are conservatively treated as discontinuities even if
+declared; a future calendar-aware feature contract may distinguish
+session adjacency after separate review. The 32-bar cap bounds the
+signed streak and other feature lookback; it is not a claim of optimal
+parameters. Availability is the retained sweep cutoff, not an
+independently authenticated historical archive time.
+
+Each frame exposes 14 existing numeric and three categorical descriptive
+fields, for 119 potential fields across the seven frames, with explicit
+nulls when unavailable. No new prediction or calibrated probability.
+Statuses: CONTEXT_UNAVAILABLE, PARTIAL_WINDOW, FULL_WINDOW,
+ARITHMETIC_UNAVAILABLE. FULL_WINDOW means 32 contiguous retained bars,
+not that all numerical fields are defined or statistically useful.
+Arithmetic domain/variability failures withhold the entire frame;
+no NaN, imputation or hidden fallback. The report contains the exact
+memory/context/freshness policy hashes and ordered origin/payload pins
+and availability per window. Ten-bar momentum alignment reuses the
+existing descriptive function; horizons differ and alignment is not
+correlation, an independent vote or an execution signal.
+
+Six synthetic regression tests cover seven-frame insufficient history,
+legacy arithmetic and deterministic replay, gap, conflict, degenerate
+arithmetic, future evidence and stale context. Tests are defined;
+actual CI and independent review are required. This isolated task
+does not establish feature sufficiency for every frame, labels, a
+training dataset, model fitting, cross-horizon return correlation,
+fundamental/news fusion, market authenticity or G1/G2 acceptance.
+No capture/MT5 changes, training or order authorization. Next:
+causal label witnesses and chronological cohort, subject to
+integration and evidence gates.
