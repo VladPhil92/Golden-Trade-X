@@ -27,6 +27,9 @@ def fixture(defect=None):
         bars[0] = bars[0][:4]+(t.replace("12:00:00","12:00:46"),)+bars[0][5:]
     elif defect == "ohlc":
         bars[0] = bars[0][:6]+(8.,)+bars[0][7:]
+    elif defect in ("zero_price", "negative_price"):
+        price = 0.0 if defect == "zero_price" else -1.0
+        bars[0] = bars[0][:5] + (price,)*4 + bars[0][9:]
     elif defect == "authority":
         meta["training_authorized"] = True
     elif defect == "orphan":
@@ -73,7 +76,8 @@ def test_offline_dual_pilot_roundtrip():
     assert result == a.audit(raw,pins)
 
 
-@pytest.mark.parametrize("defect",["duplicate","receipt","ohlc","authority","orphan","status","csv"])
+@pytest.mark.parametrize("defect",["duplicate","receipt","ohlc","authority","orphan","status","csv",
+                                   "zero_price","negative_price"])
 def test_reject_rehashed_invalid_evidence(defect):
     with pytest.raises(ValueError):
         a.audit(*fixture(defect))
