@@ -313,3 +313,96 @@ def test_resource_trace_cli_never_reads_journal(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         health.main()
     assert exc.value.code == 2 and output.read_bytes() == retained
+
+
+def retained_trace(report):
+    import hashlib
+    payload = {k: v for k, v in report.items() if k != "report_sha256"}
+    report["report_sha256"] = hashlib.sha256(json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ensure_ascii=True).encode("utf-8")).hexdigest()
+    raw = json.dumps(report, indent=2).encode("utf-8")
+    return raw, hashlib.sha256(raw).hexdigest()
+
+
+def test_offline_trace_verification_roundtrip(tmp_path):
+    anchor, options, _ = trace_fixture(tmp_path)
+    report = health.resource_trace(anchor, **options)
+    raw, pin = retained_trace(report)
+    result = health.verify_resource_trace(raw, pin)
+    assert result["summary"] == report["summary"]
+    assert result["all_metrics_observed"]
+    assert result["mean_sampled_cpu_percent"] == 10
+    assert result["mean_sampled_available_memory_bytes"] == 70
+    assert result["source_sha256"] == pin
+    assert not any(result[k] for k in health.TRACE_AUTHORITY_FLAGS)
+    assert result == health.verify_resource_trace(raw, pin)
+
+
+@pytest.mark.parametrize("defect", ["summary", "authority", "spacing", "clock",
+                                   "sequence", "capacity", "missing_row", "platform"])
+def test_trace_verifier_rejects_rehashed_invalid_reports(tmp_path, defect):
+    anchor, options, _ = trace_fixture(tmp_path)
+    report = health.resource_trace(anchor, **options)
+    rows = report["samples"]
+    if defect == "summary":
+        report["summary"]["cpu_observations"] = 2
+    elif defect == "authority":
+        report["acquisition_authorized"] = True
+    elif defect == "spacing":
+        rows[1]["start_elapsed_ns"] -= 1
+    elif defect == "clock":
+        rows[1]["started_utc_ns"] = rows[0]["started_utc_ns"]
+    elif defect == "sequence":
+        rows[1]["sequence"] = True
+    elif defect == "capacity":
+        rows[1]["memory"]["used_percent"] = 0
+    elif defect == "missing_row":
+        rows.pop()
+    elif defect == "platform":
+        rows[1]["platform"] = "other"
+    with pytest.raises(ValueError):
+        health.verify_resource_trace(*retained_trace(report))
+
+
+def test_trace_verifier_missing_metrics_remain_unknown(tmp_path):
+    missing = host()
+    missing.update(cpu_used_percent=None, memory=None, journal_volume=None)
+    anchor, options, _ = trace_fixture(tmp_path, hosts=[missing]*3)
+    result = health.verify_resource_trace(*retained_trace(health.resource_trace(anchor, **options)))
+    assert not result["all_metrics_observed"]
+    assert result["mean_sampled_cpu_percent"] is None
+    assert result["mean_sampled_available_memory_bytes"] is None
+
+
+def test_trace_verifier_byte_pin_and_internal_digest(tmp_path):
+    import hashlib
+    anchor, options, _ = trace_fixture(tmp_path)
+    raw, pin = retained_trace(health.resource_trace(anchor, **options))
+    with pytest.raises(ValueError, match="external digest"):
+        health.verify_resource_trace(raw+b" ", pin)
+    altered = json.loads(raw)
+    altered["report_sha256"] = "0"*64
+    bad = json.dumps(altered).encode()
+    with pytest.raises(ValueError, match="internal digest"):
+        health.verify_resource_trace(bad, hashlib.sha256(bad).hexdigest())
+
+
+def test_trace_verifier_rejects_duplicate_keys(tmp_path):
+    import hashlib
+    raw = b'{"schema":1,"schema":1}'
+    with pytest.raises(ValueError, match="duplicate"):
+        health.verify_resource_trace(raw, hashlib.sha256(raw).hexdigest())
+
+
+def test_trace_verify_cli_is_offline_and_preserves_input(tmp_path, monkeypatch, capsys):
+    anchor, options, _ = trace_fixture(tmp_path)
+    raw, pin = retained_trace(health.resource_trace(anchor, **options))
+    path = tmp_path/"trace.json"
+    path.write_bytes(raw)
+    monkeypatch.setattr(health, "probe", lambda *_: pytest.fail("unexpected host probe"))
+    monkeypatch.setattr(health, "inspect_journal", lambda *_: pytest.fail("unexpected journal read"))
+    monkeypatch.setattr("sys.argv", ["health", "--verify-trace", str(path), "--trace-sha256", pin])
+    health.main()
+    assert json.loads(capsys.readouterr().out)["source_sha256"] == pin
+    assert path.read_bytes() == raw

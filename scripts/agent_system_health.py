@@ -478,15 +478,168 @@ def resource_trace(db, *, samples, interval_seconds, read_host=probe,
     return report
 
 
+
+TRACE_VERIFY_MAX_BYTES = 1024 * 1024
+TRACE_AUTHORITY_FLAGS = (
+    "continuous_coverage_verified", "collector_identity_verified",
+    "collector_resource_usage_verified", "source_authentication_verified",
+    "resource_policy_accepted", "resource_reservation_verified",
+    "acquisition_authorized", "training_authorized", "new_order_authorized",
+)
+
+
+def verify_resource_trace(raw, expected_sha256):
+    """Verify retained host observations offline, not their source or authority."""
+    import hashlib
+    import math
+
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                          allow_nan=False, ensure_ascii=True).encode("utf-8")
+
+    def exact(value, keys):
+        if type(value) is not dict or set(value) != set(keys):
+            raise ValueError("unexpected trace fields")
+
+    def integer(value, lower=0, upper=RESOURCE_MAX_BYTES):
+        if type(value) is not int or not lower <= value <= upper:
+            raise ValueError("invalid trace integer")
+        return value
+
+    def pin(value):
+        if (type(value) is not str or len(value) != 64
+                or any(c not in "0123456789abcdef" for c in value)):
+            raise ValueError("invalid trace SHA-256")
+        return value
+
+    def strict_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate trace key")
+            result[key] = value
+        return result
+
+    def reject_constant(_):
+        raise ValueError("nonfinite trace JSON")
+
+    def metric(value):
+        if value is None:
+            return None
+        exact(value, ("total_bytes", "available_bytes", "used_percent"))
+        total = integer(value["total_bytes"], 1)
+        free = integer(value["available_bytes"], 0, total)
+        used = value["used_percent"]
+        if (type(used) not in (int, float) or not math.isfinite(used)
+                or used != capacity(total, free)["used_percent"]):
+            raise ValueError("inconsistent trace capacity")
+        return free
+
+    if type(raw) is not bytes or not 0 < len(raw) <= TRACE_VERIFY_MAX_BYTES:
+        raise ValueError("trace byte budget exceeded")
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != pin(expected_sha256):
+        raise ValueError("trace external digest mismatch")
+    try:
+        report = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_object,
+                            parse_constant=reject_constant)
+        exact(report, ("schema", "model", "status", "requested_samples",
+                       "interval_seconds", "samples", "elapsed_ns",
+                       "max_start_spacing_ns", "summary", "report_sha256",
+                       *TRACE_AUTHORITY_FLAGS))
+        internal = pin(report["report_sha256"])
+        payload = {k: v for k, v in report.items() if k != "report_sha256"}
+        if hashlib.sha256(encode(payload)).hexdigest() != internal:
+            raise ValueError("trace internal digest mismatch")
+        if (integer(report["schema"], 1, 1) != 1 or report["model"] != TRACE_MODEL
+                or report["status"] != "RESOURCE_TRACE_REVIEW_REQUIRED"
+                or any(report[k] is not False for k in TRACE_AUTHORITY_FLAGS)):
+            raise ValueError("invalid trace identity or authority")
+        count = integer(report["requested_samples"], 2, TRACE_MAX_SAMPLES)
+        interval = integer(report["interval_seconds"], 1, TRACE_MAX_INTERVAL)
+        rows = report["samples"]
+        if type(rows) is not list or len(rows) != count:
+            raise ValueError("trace sample count mismatch")
+        cpus, memories, disks, gaps = [], [], [], []
+        last_start = last_end = last_wall = None
+        system = None
+        for i, row in enumerate(rows, 1):
+            exact(row, ("sequence", "platform", "start_elapsed_ns", "end_elapsed_ns",
+                        "started_utc_ns", "ended_utc_ns", "cpu_used_percent",
+                        "memory", "volume"))
+            integer(row["sequence"], i, i)
+            platform_name = row["platform"]
+            if (type(platform_name) is not str or not 1 <= len(platform_name) <= 64
+                    or (system is not None and platform_name != system)):
+                raise ValueError("trace platform mismatch")
+            system = platform_name
+            start = integer(row["start_elapsed_ns"])
+            end = integer(row["end_elapsed_ns"], start)
+            before = integer(row["started_utc_ns"])
+            after = integer(row["ended_utc_ns"], before)
+            if last_start is not None:
+                if (start < last_end or before < last_wall
+                        or start-last_start < interval*10**9):
+                    raise ValueError("trace chronology or spacing mismatch")
+                gaps.append(start-last_start)
+            last_start, last_end, last_wall = start, end, after
+            cpu = row["cpu_used_percent"]
+            if cpu is not None:
+                if type(cpu) not in (int, float) or not math.isfinite(cpu) or not 0 <= cpu <= 100:
+                    raise ValueError("invalid trace CPU observation")
+                cpus.append(cpu)
+            memory, disk = metric(row["memory"]), metric(row["volume"])
+            if memory is not None:
+                memories.append(memory)
+            if disk is not None:
+                disks.append(disk)
+        summary = {"cpu_observations": len(cpus), "memory_observations": len(memories),
+                   "disk_observations": len(disks), "max_sampled_cpu_percent": max(cpus, default=None),
+                   "min_sampled_available_memory_bytes": min(memories, default=None),
+                   "min_sampled_available_disk_bytes": min(disks, default=None)}
+        if (integer(report["elapsed_ns"]) != last_end
+                or integer(report["max_start_spacing_ns"]) != max(gaps)
+                or encode(report["summary"]) != encode(summary)):
+            raise ValueError("trace derived summary mismatch")
+    except (UnicodeError, TypeError, OverflowError, RecursionError) as exc:
+        raise ValueError("malformed resource trace") from exc
+    result = {"schema": 1, "model": "GTX_HOST_RESOURCE_TRACE_VERIFICATION_V1",
+              "status": "STRUCTURAL_REVIEW_REQUIRED", "source_sha256": digest,
+              "source_report_sha256": internal, "platform": system,
+              "requested_samples": count, "interval_seconds": interval,
+              "elapsed_ns": last_end, "max_start_spacing_ns": max(gaps),
+              "summary": summary,
+              "all_metrics_observed": len(cpus) == len(memories) == len(disks) == count,
+              "mean_sampled_cpu_percent": round(sum(cpus)/len(cpus), 2) if cpus else None,
+              "mean_sampled_available_memory_bytes": round(sum(memories)/len(memories)) if memories else None,
+              **dict.fromkeys(TRACE_AUTHORITY_FLAGS, False)}
+    result["report_sha256"] = hashlib.sha256(encode(result)).hexdigest()
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", required=True, type=Path)
+    parser.add_argument("--db", type=Path)
+    parser.add_argument("--verify-trace", type=Path)
+    parser.add_argument("--trace-sha256")
     parser.add_argument("--pid", type=int)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--trace-samples", type=int)
     parser.add_argument("--trace-interval-seconds", type=int)
     args = parser.parse_args()
     try:
+        if args.verify_trace is not None or args.trace_sha256 is not None:
+            if (args.verify_trace is None or args.trace_sha256 is None
+                    or any(v is not None for v in (args.db, args.pid, args.output,
+                                                    args.trace_samples, args.trace_interval_seconds))):
+                raise ValueError("trace verification requires input and retained SHA-256 only")
+            with args.verify_trace.open("rb") as stream:
+                raw = stream.read(TRACE_VERIFY_MAX_BYTES+1)
+            result = verify_resource_trace(raw, args.trace_sha256)
+            print(json.dumps(result, indent=2, allow_nan=False))
+            return
+        if args.db is None:
+            raise ValueError("--db required for host observation")
         if args.trace_samples is not None or args.trace_interval_seconds is not None:
             if (args.trace_samples is None or args.trace_interval_seconds is None
                     or args.pid is not None or args.output is None
