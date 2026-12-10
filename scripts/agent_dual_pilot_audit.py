@@ -125,7 +125,7 @@ def audit(raw, pins):
             raise ValueError("unexpected bar series")
         a, b, t = map(timestamp, (start, close, receipt))
         if (b not in due or b-a != FRAMES[f] or not b <= t < b+45
-                or any(type(x) not in (int, float) or not math.isfinite(x)
+                or any(type(x) not in (int, float) or not math.isfinite(x) or x <= 0
                        for x in (o,h,low,c))
                 or not low <= min(o,c) <= max(o,c) <= h
                 or any(type(x) is not int or x < 0 for x in (volume,spread,real))):
