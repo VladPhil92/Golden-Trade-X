@@ -25,8 +25,11 @@ step, not an independent performance or financial report.
 
 A cooperative per-user lease in LOCALAPPDATA/GoldenTradeX protects operator
 CLI runs even across separate runtime directories. It is not a global
-OS lock or protection against legacy/direct callers or other Windows users.
-Abnormal exit retains it. Never delete a stale lock blindly: establish
+OS lock or protection against direct callers or other Windows users.
+This describes the original native-only implementation; the later shared
+cooperative lease section below supersedes its legacy-route scope for
+supported Windows module entrypoints. Older checkouts and independently
+distributed collectors remain outside the lease. Abnormal exit retains it. Never delete a stale lock blindly: establish
 that the Python worker/terminal capture is stopped, retain and inspect the
 runtime and original evidence; an incomplete triplet requires separate
 review. No automatic resume, deletion or adoption. No actual Windows
@@ -229,8 +232,26 @@ establish native seven-frame runtime acceptance.
 3. **Prepare separately authorized prospective session.** Review the
    exact seven-frame profile, calendar coverage, independent pins,
    fixed offset and dedicated DEMO terminal. Use the existing
-   agent_native_mtf_campaign authoring CLI, followed by offline
-   preflight, then init with a new runtime only when authorized.
+   agent_native_mtf_campaign authoring CLI. The following command
+   templates are offline, with placeholders to replace only from reviewed
+   original inputs and independently retained pins; do not run them as-is:
+
+       python -m scripts.agent_native_mtf_campaign --profile PROFILE.json --profile-sha256 PROFILE_PIN --calendar CALENDAR.json --calendar-sha256 CALENDAR_PIN --server-offset-seconds OFFSET --start-utc START --slots 60 --output NEW_PLAN.json
+       python -m scripts.agent_native_mtf_operator --plan NEW_PLAN.json --plan-sha256 PLAN_PIN --profile PROFILE.json --calendar CALENDAR.json preflight
+
+   START must be a future UTC Unix timestamp in seconds with remainder 10
+   modulo 60 (HH:MM:10 UTC); OFFSET must be the reviewed fixed server
+   offset in seconds, divisible by 900 and within +/-50400. Do not infer
+   offset from the Windows timezone. The retained profile must use a
+   60-second observation interval, and declared calendar coverage must
+   include the complete planned window and a prior closed daily session.
+   Verify the authoring exit code and retain the returned plan_sha256
+   separately before using it as PLAN_PIN. Compare the preflight result
+   OFFLINE_PLAN_VALID, symbol, seven frames, start/end and slot count
+   against the approved inputs; a mismatch or nonzero exit stops the
+   handoff. Neither authoring nor preflight connects to MT5 or grants
+   acquisition rights. Only after separate authorization may init create
+   a new runtime; no run command is authorized by these templates.
    A proposed first smoke window is 60 minute slots; this is not an
    approved acceptance sample size. A sweep is not seven distinct
    new candles. No calendar or identity may be fabricated.
