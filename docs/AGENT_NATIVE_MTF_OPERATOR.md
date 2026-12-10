@@ -275,3 +275,27 @@ establish native seven-frame runtime acceptance.
 
 No changes to runtime, permissions, captures, or acceptance thresholds
 are introduced by this documentation package.
+
+
+## 14.1 — Offline retained host resource trace verification
+
+Use the existing system-health module to validate a preserved trace
+against its separately retained lowercase SHA-256 byte digest:
+
+    python -m scripts.agent_system_health --verify-trace TRACE.json --trace-sha256 RETAINED_PIN
+
+This is a separate read-only mode (no database, PID, output file or
+sampling options). It bounds input to 1 MiB, checks original and internal
+digests, strict JSON fields, authority flags, sample order, both recorded
+clock sequences, minimum sampling spacing, capacity counters and the
+reconstructed summary. Missing observations stay unknown. The output
+reports the original digest, observed means and extrema, and sample
+completeness; it is not a new host observation or admission decision.
+The retained pin is an operator/reviewer input, not authentication of
+the host or evidence availability time. No thresholds or budgets are
+chosen, no process is stopped, no collector is launched, and no
+training or orders are authorized. A reviewed trace remains sampled
+host evidence, not continuous coverage or collector-specific usage.
+Independent resource policy and native campaign evidence remain
+required under issue #302. Thirteen synthetic regression instances
+are defined; exact-head CI and independent review required.
