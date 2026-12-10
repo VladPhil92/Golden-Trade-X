@@ -299,3 +299,30 @@ host evidence, not continuous coverage or collector-specific usage.
 Independent resource policy and native campaign evidence remain
 required under issue #302. Thirteen synthetic regression instances
 are defined; exact-head CI and independent review required.
+
+
+## 14.1 — Independent dual-asset pilot evidence review
+
+The operator's standalone BTCUSD/GOLD observation pilot is not the
+native seven-frame runtime. Its separate evidence format contains
+metadata.json, market-data.sqlite, bars.csv and observations.csv.
+Only after confirmed collector exit and completed exports, preserve the
+originals and independently retain the four file digests. Do not copy
+an active database or discard unresolved SQLite sidecars.
+
+    python -m scripts.agent_dual_pilot_audit --bundle STOPPED_COPY --metadata-sha256 META_PIN --market-data-sha256 DB_PIN --bars-sha256 BARS_PIN --observations-sha256 OBS_PIN
+
+The offline auditor uses a bounded in-memory SQLite copy and compares
+its rows with the CSV exports. It validates declared identity structure,
+minute-slot geometry, closed-bar timestamps, OHLC, receipt deadlines,
+duplicate origins and recorded-observation correspondence. Counts
+distinguish recorded bars, missing observation slots, and nominal
+grid closes calculated using the declared offset; a nominal grid is
+not a verified broker calendar. No market closure or missing bar is
+inferred as a successful capture. Reports contain no login binding.
+This is structural review only, not source authentication, native
+runtime acceptance, continuous resource evidence, or permission for
+training, collection or orders. Interrupted pilots without final
+exports require separate preservation/review, not fabricated CSVs.
+Eleven synthetic regression instances are defined; exact-head CI and
+independent review are required before integration.
