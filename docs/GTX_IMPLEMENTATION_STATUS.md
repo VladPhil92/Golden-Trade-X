@@ -1,5 +1,20 @@
 # GTX — Estado verificable de implementación
 
+## Estado de referencia — 9 diciembre 2026 (Colombia)
+
+Corte de main [0c703e29](https://github.com/VladPhil92/Golden-Trade-X/commit/0c703e29d3e2f19111e7c2b4e7e75e3f0d17be59). Los cuatro workflows post-merge (CI, Security, Reproducible Validation, MQL5 Windows Verification) finalizaron success. #319 y #320 fusionados; sin PR abiertos al iniciar este paquete. La única fase activa es **14.1**, issue [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302); el resto de secciones son cortes históricos, no cola vigente.
+
+| Evidencia / entregable | Estado |
+|---|---|
+| #312–314, auditoría pareada M1, continuidad e inventario | Integración histórica; no autenticación independiente de fuente |
+| #315–318, admisión y traza de recursos, exclusión cooperativa y pruebas Windows | Integrados; medición sostenida en PC del operador pendiente |
+| [#319](https://github.com/VladPhil92/Golden-Trade-X/pull/319), objetivos explícitos 60/300 | Integrado; cuatro workflows post-merge success |
+| [#320](https://github.com/VladPhil92/Golden-Trade-X/pull/320), preparación prospectiva MTF offline | Integrado; cuatro workflows post-merge success |
+| Piloto M1 300 y piloto M1 60 | Informes independientes registrados en #302: 300 y 60 observaciones, 64,79% y 100% de continuidad interna reportada; no serie única continua ni aceptación del dataset |
+| Campaña nativa MTF, recuperación, recursos y continuidad | Evidencia original y veredicto independiente pendientes |
+
+Próximo paquete: [handoff operativo del operador](AGENT_NATIVE_MTF_OPERATOR.md#141--operational-validation-handoff). Preparar inventario local y preservar evidencia; no iniciar captura nueva hasta revisar perfil/calendario, pins independientes, recurso y autorización específica. No certificar G1–G5 por CI. 14.2–15.10 conservan dependencias y horizonte; no órdenes, entrenamiento, cambios de permisos ni nueva fase.
+
 ## Estado de referencia — 8 diciembre 2026
 
 Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a). Consultar [matriz de componentes y barras](GTX_COMPONENT_PROGRESS.md) y [mapa actualizado](REPOSITORY_MAP.md). #266/#270/#277/#280 integrados en 14.1; #281/#283 abiertos. #273–276/#278 integrados como preparación UI, #282 abierto. Predictivo sintético 100 documentado; economía 100 y G1/G2 no acreditados en esta revisión. Las secciones anteriores/inferiores son históricas cuando indican cortes previos; no se alteran criterios, numeración, dependencias ni permisos. 
