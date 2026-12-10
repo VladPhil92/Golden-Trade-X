@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
-from datetime import datetime, timezone
-import hashlib
+from datetime import datetime
 import io
 import json
 import math
@@ -121,14 +120,14 @@ def audit(raw, pins):
               for s in SYMBOLS for f in FRAMES}
     origins, captured = set(), set()
     delays = []
-    for s, f, start, close, receipt, o, h, l, c, volume, spread, real in bars:
+    for s, f, start, close, receipt, o, h, low, c, volume, spread, real in bars:
         if (s, f) not in counts:
             raise ValueError("unexpected bar series")
         a, b, t = map(timestamp, (start, close, receipt))
         if (b not in due or b-a != FRAMES[f] or not b <= t < b+45
                 or any(type(x) not in (int, float) or not math.isfinite(x)
-                       for x in (o,h,l,c))
-                or not l <= min(o,c) <= max(o,c) <= h
+                       for x in (o,h,low,c))
+                or not low <= min(o,c) <= max(o,c) <= h
                 or any(type(x) is not int or x < 0 for x in (volume,spread,real))):
             raise ValueError("invalid pilot bar")
         key = (s, f, a)
