@@ -368,6 +368,9 @@ contains only fixed fields and allowlisted codes; no traceback, path,
 login, request bytes or unverified plan identifier. It is not a receipt
 or a verified root cause, and retry, acquisition, training and order
 authority remain false. Existing attempt and lease semantics remain
-unchanged. Unclassified failures outside the handled boundary are not
-claimed to be captured. No resource policy change or automatic retry.
+unchanged. Unexpected ordinary exceptions escaping execute() produce
+OPERATOR_UNEXPECTED at the CLI boundary after context unwinding, with
+no traceback or retry. Argument parsing, output serialization/write
+failures, process termination and failures of stderr itself are outside
+this guarantee. No resource policy change or automatic retry.
 Synthetic tests and exact-head independent review are required.
