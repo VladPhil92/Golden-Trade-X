@@ -67,6 +67,7 @@
         "scripts/agent_native_mtf_capture.py",
         "scripts/agent_timeframe_registry.py",
         "scripts/agent_m1_pilot_audit.py",
+        "scripts/agent_dual_pilot_audit.py",
         "scripts/agent_mtf_profile.py"
       ],
       "requires": [],

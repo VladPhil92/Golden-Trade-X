@@ -146,3 +146,21 @@ def test_recovery_state_is_catalogued_but_not_granted_planning():
     assert not result["module_execution_authorized"]
     assert not result["broker_access_authorized"]
     assert not result["new_order_authorized"]
+
+
+def test_dual_pilot_audit_is_catalogued_without_planning_authority():
+    root = registry.ROOT
+    result = registry.report(root, registry.read_config(root / registry.REGISTRY_PATH),
+                             registry.read_config(root / registry.PERMISSIONS_PATH),
+                             ["capture"], python_version=(3, 12), system="Linux",
+                             lookup=lambda _: None)
+    entry = result["inventory"]["capabilities"]["capture"]
+    assert entry["mode"] == "operator_only"
+    assert entry["modules"]["scripts/agent_dual_pilot_audit.py"]["status"] == "PRESENT"
+    assert not result["inventory"]["uncatalogued_modules"]
+    assert "capture" not in result["allowed_planning"]
+    assert result["plan"]["status"] == "PLAN_BLOCKED"
+    assert "PLANNING_DENIED:capture" in result["plan"]["review_flags"]
+    assert not result["module_execution_authorized"]
+    assert not result["broker_access_authorized"]
+    assert not result["new_order_authorized"]
