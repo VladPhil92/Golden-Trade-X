@@ -1,0 +1,54 @@
+name: Native synthetic snapshot benchmark
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-snapshot-benchmark.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-snapshot-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    name: Synthetic snapshot (${{ matrix.slots }} slots)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        slots: [1, 30, 60, 150, 300]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install synthetic test dependency
+        run: python -m pip install pytest==9.1.1
+      - name: Run bounded synthetic benchmark
+        shell: bash
+        env:
+          SLOTS: ${{ matrix.slots }}
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark-evidence
+          python -m tests.test_agent_native_mtf_benchmark --slots "$SLOTS" > benchmark-evidence/report.json
+          git rev-parse HEAD > benchmark-evidence/commit.txt
+          python -m json.tool benchmark-evidence/report.json
+          (cd benchmark-evidence && sha256sum report.json commit.txt > SHA256SUMS)
+      - name: Retain synthetic evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: native-snapshot-${{ matrix.slots }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: benchmark-evidence/
+          if-no-files-found: error
+          retention-days: 30
