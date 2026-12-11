@@ -101,7 +101,9 @@ def _verify(e, artifact_sha, profile_sha, calendar_sha):
     if tf.digest(c_raw) != calendar_sha:
         raise ValueError("calendar bytes mismatch")
     profile = tf.parse_profile(p_raw, profile_sha)
-    calendar.parse_calendar(c_raw, p_raw, profile_sha)
+    # These local objects originate only from this artifact's exact pinned bytes.
+    # Never accept a supplied context or retain it between verification calls.
+    daily_calendar = calendar._parse_calendar_from_profile(c_raw, profile)
     r = e["capture"]
     tf.exact(r, ("schema", "model", "profile_sha256", "calendar_sha256", "source",
                  "server_offset_seconds", "as_of_utc", "clock_check_before", "clock_check_after",
@@ -152,10 +154,11 @@ def _verify(e, artifact_sha, profile_sha, calendar_sha):
         for at in (received, cutoff):
             observed = dict(o, as_of_utc=at)
             if name == "D1":
-                boundary = calendar.verify_daily_boundary(c_raw, p_raw, profile_sha, observed)
+                boundary = calendar._verify_daily_from_context(
+                    daily_calendar, profile, profile_sha, observed)
                 fresh = boundary["stale_relative_to_declared_calendar"] is False
             else:
-                boundary = tf.validate_closed_boundary(p_raw, profile_sha, observed)
+                boundary = tf._validate_boundary_from_profile(profile, profile_sha, observed)
                 fresh = boundary["nominal_stale"] is False
         check_bar(item["bar"], o, offset)
         if (not exact_bytes(item["boundary"], boundary)
