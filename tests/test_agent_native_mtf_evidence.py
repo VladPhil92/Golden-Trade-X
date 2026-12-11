@@ -169,3 +169,68 @@ def test_inventory_operator_only():
             if "scripts/agent_native_mtf_evidence.py" in v["modules"]] == ["capture"]
     assert caps["capture"]["mode"] == "operator_only"
     assert "capture" not in allowed
+
+
+def test_profile_and_calendar_parsed_once_per_artifact():
+    from unittest.mock import patch
+
+    args = pack(synthetic())
+    expected = ev.verify(*args)
+    with patch.object(tf, "parse_profile", wraps=tf.parse_profile) as profiles:
+        with patch.object(cal, "_parse_calendar_from_profile",
+                          wraps=cal._parse_calendar_from_profile) as calendars:
+            with patch.object(tf, "_validate_boundary_from_profile",
+                              wraps=tf._validate_boundary_from_profile) as boundaries:
+                assert ev.verify(*args) == expected
+                assert profiles.call_count == calendars.call_count == 1
+                assert boundaries.call_count == 14
+                assert ev.verify(*args) == expected
+                assert profiles.call_count == calendars.call_count == 2
+                assert boundaries.call_count == 28
+
+
+@pytest.mark.parametrize("change", ["invalid_profile", "invalid_calendar", "calendar_without_d1"])
+def test_repinned_context_revalidated_every_artifact(change):
+    import json
+
+    original = synthetic()
+    assert ev.verify(*pack(original))["structural_screen_passed"]
+    e = copy.deepcopy(original)
+    p = json.loads(e["profile_utf8"])
+    c = json.loads(e["calendar_utf8"])
+    if change == "invalid_profile":
+        p["frames"][0]["phase_seconds"] = 60
+    else:
+        c["sessions"].reverse()
+        if change == "calendar_without_d1":
+            e["capture"]["frames"].pop()
+            e["capture"]["rejected"]["D1"] = "NATIVE_CLOSED_BAR_UNAVAILABLE"
+            e["capture"]["status"] = "PARTIAL_OR_STALE_PILOT"
+    calendar_raw = tf.encoded(c)
+    p["calendar_sha256"] = tf.digest(calendar_raw)
+    profile_raw = tf.encoded(p)
+    e.update(profile_utf8=profile_raw.decode(), profile_sha256=tf.digest(profile_raw),
+             calendar_utf8=calendar_raw.decode(), calendar_sha256=tf.digest(calendar_raw))
+    e["capture"].update(profile_sha256=e["profile_sha256"], calendar_sha256=e["calendar_sha256"])
+    with pytest.raises(ValueError, match="invalid integer|overlapping"):
+        ev.verify(*pack(e))
+
+
+def test_private_context_boundary_matches_pinned_public_wrappers():
+    e = synthetic()
+    profile_raw = e["profile_utf8"].encode()
+    calendar_raw = e["calendar_utf8"].encode()
+    sha = e["profile_sha256"]
+    profile = tf.parse_profile(profile_raw, sha)
+    daily = cal.parse_calendar(calendar_raw, profile_raw, sha)
+    for row in e["capture"]["frames"]:
+        for cutoff in (row["observation"]["received_at_utc"],
+                       row["observation"]["received_at_utc"]+86400):
+            obs = dict(row["observation"], as_of_utc=cutoff)
+            if obs["timeframe"] == "D1":
+                reference = cal.verify_daily_boundary(calendar_raw, profile_raw, sha, obs)
+                actual = cal._verify_daily_from_context(daily, profile, sha, obs)
+            else:
+                reference = tf.validate_closed_boundary(profile_raw, sha, obs)
+                actual = tf._validate_boundary_from_profile(profile, sha, obs)
+            assert tf.encoded(actual) == tf.encoded(reference)
