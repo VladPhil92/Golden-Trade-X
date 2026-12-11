@@ -23,6 +23,11 @@ def reject_constant(_value):
 def parse_calendar(raw, profile_raw, profile_sha256):
     """Bind exact calendar bytes to an existing seven-frame source profile."""
     profile = tf.parse_profile(profile_raw, profile_sha256)
+    return _parse_calendar_from_profile(raw, profile)
+
+
+def _parse_calendar_from_profile(raw, profile):
+    """Private parser; profile must be freshly validated from pinned bytes."""
     if profile["profile"] != "SEVEN_FRAME_RESEARCH":
         raise ValueError("seven-frame profile required")
     if type(raw) is not bytes or not 0 < len(raw) <= MAX_CALENDAR_BYTES:
@@ -66,8 +71,14 @@ def verify_daily_boundary(calendar_raw, profile_raw, profile_sha256, observation
     Staleness is relative to the retained schedule only, not proof of
     an open market or complete history. Outside its coverage it is unknown.
     """
-    calendar = parse_calendar(calendar_raw, profile_raw, profile_sha256)
-    boundary = tf.validate_closed_boundary(profile_raw, profile_sha256, observation)
+    profile = tf.parse_profile(profile_raw, profile_sha256)
+    calendar = _parse_calendar_from_profile(calendar_raw, profile)
+    return _verify_daily_from_context(calendar, profile, profile_sha256, observation)
+
+
+def _verify_daily_from_context(calendar, profile, profile_sha256, observation):
+    """Private evaluator for freshly validated, mutually bound inputs only."""
+    boundary = tf._validate_boundary_from_profile(profile, profile_sha256, observation)
     if boundary["timeframe"] != "D1":
         raise ValueError("daily calendar verification requires D1")
     as_of = boundary["as_of_utc"]
@@ -84,7 +95,7 @@ def verify_daily_boundary(calendar_raw, profile_raw, profile_sha256, observation
     latest_index = bisect_right(ends, as_of)-1
     latest = sessions[latest_index]["end_utc"] if in_coverage else None
     result = dict(boundary, model="GTX_RETAINED_DAILY_CANDLE_MEMBERSHIP_V1",
-                  calendar_sha256=tf.digest(calendar_raw),
+                  calendar_sha256=profile["calendar_sha256"],
                   calendar_declared_at_utc=calendar["declared_at_utc"],
                   calendar_membership_verified=True,
                   calendar_coverage_contains_cutoff=in_coverage,
