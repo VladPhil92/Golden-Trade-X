@@ -158,6 +158,11 @@ def validate_closed_boundary(raw, expected_sha256, observation):
     No inferred closes, receipt timestamps, synthetic filling or trade signal.
     """
     profile = parse_profile(raw, expected_sha256)
+    return _validate_boundary_from_profile(profile, expected_sha256, observation)
+
+
+def _validate_boundary_from_profile(profile, expected_sha256, observation):
+    """Private evaluator; profile must be freshly validated from pinned bytes."""
     exact(observation, ("timeframe", "source", "start_utc", "end_utc",
                         "received_at_utc", "as_of_utc", "calendar_sha256"))
     name = observation["timeframe"]
