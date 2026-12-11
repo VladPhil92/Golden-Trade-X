@@ -429,3 +429,26 @@ regression set checks parity and both paths rejecting altered originals,
 missing receipts, unknown inventory, clock rollback and byte budget
 overflow without changing retained files. Run benchmarks separately from
 normal CI, and avoid concurrent collection or other heavy work.
+
+
+### Per-artifact verified profile and calendar context (14.1)
+
+The evidence verifier validates the exact pinned profile and calendar
+once per artifact, then reuses local parsed inputs only while replaying
+its receipt and cutoff boundaries. Public profile, calendar and
+boundary functions continue validating caller-supplied raw bytes and
+pins; private evaluators are not input or authorization APIs. No
+cross-artifact cache, external parsed context, persisted summary or
+reduced freshness/chronology validation is accepted. A calendar must
+still be valid even when the D1 observation is absent.
+
+For a complete seven-frame artifact the previous source-level counts
+were 18 profile parses and 3 calendar parses; the candidate performs
+one of each and still evaluates all 14 boundaries. These are expected
+call-count reductions, not measured CPU, RAM or Windows/MT5 gains.
+Regression cases assert parse counts, repeated independent verification,
+invalid repinned inputs and byte-identical public/private boundary
+reports at receipt and later cutoffs. The report schema and digest
+contract, limits and authority flags remain unchanged. Full-scale
+benchmark measurements and independent exact-head review remain
+required. No capture, trading or training is enabled.
