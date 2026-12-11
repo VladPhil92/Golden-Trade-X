@@ -330,6 +330,11 @@ def main(argv=None):
         # Redact account/path/worker error details; retain artifacts for inspection.
         print(tf.encoded(worker.failure_record("OPERATOR_REJECTED")).decode("utf-8"), file=sys.stderr)
         return 2
+    except Exception:
+        # Final CLI boundary only: unexpected failures must stop, not expose internals.
+        # execute() has already unwound its lease/context managers; never retry here.
+        print(tf.encoded(worker.failure_record("OPERATOR_UNEXPECTED")).decode("utf-8"), file=sys.stderr)
+        return 2
     print(tf.encoded(result).decode("utf-8"))
     return 0
 
