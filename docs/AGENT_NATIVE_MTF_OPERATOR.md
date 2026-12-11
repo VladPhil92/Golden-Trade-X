@@ -400,3 +400,32 @@ compact vs raw recovery, same-length tampering and aggregate budget
 rejection. Fresh exact-head CI and independent review are required;
 real resource measurements remain pending. No new authority, retry,
 capture policy or file format.
+
+
+### Synthetic native snapshot benchmark (14.1)
+
+Run explicitly from a reviewed checkout with test dependencies installed:
+
+    python -m tests.test_agent_native_mtf_benchmark --slots 30
+
+Without --slots, the bounded scales are 1, 30, 60, 150 and 300.
+Each mode runs in a separate fresh Python subprocess, with a 180-second
+per-child timeout after process creation. The fixture uses the existing
+fake MT5 adapter and real native producer to build temporary triplets;
+no live terminal or operator files are accessed. Fixture construction
+is excluded from measurements. The raw reference invokes the retained
+original-byte recovery and public reconciliation APIs on the same
+checkout; it is not a checkout of the old release. Compact mode uses
+the current in-step verification/projection path. Both measure one
+terminal snapshot, not an entire foreground campaign.
+
+The report requires exact digest/count parity, full synthetic coverage,
+and the expected 2N versus N verification calls. Wall and process CPU
+times are measured without allocation tracing; a separate repeated
+pass records Python tracemalloc peak allocations, not RSS or OS memory.
+OS RSS remains explicitly unknown. No fixed performance threshold,
+resource acceptance or live MT5 timing is asserted. The small pytest
+regression set checks parity and both paths rejecting altered originals,
+missing receipts, unknown inventory, clock rollback and byte budget
+overflow without changing retained files. Run benchmarks separately from
+normal CI, and avoid concurrent collection or other heavy work.
