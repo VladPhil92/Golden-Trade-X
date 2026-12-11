@@ -343,3 +343,78 @@ def test_spawn_timeout_during_native_read_preserves_prior_slot(tmp_path):
         step(root, raw, sha, pr, cr, mt5)
     assert len(mt5.calls) == 7
     assert attempt.is_file()
+
+
+def test_compact_step_exact_report_parity_and_verification_count(tmp_path, monkeypatch):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    original = runtime.evidence.verify
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(runtime.evidence, "verify", counted)
+    args = root, raw, sha, pr, cr, mt5
+    for instant, expected in ((start-1, 0), (start, 1), (start, 1),
+                              (start+60, 2), (start+120, 3), (start+180, 3)):
+        mt5.now = instant
+        calls.clear()
+        outcome = step(*args)
+        assert len(calls) == expected
+        assert len(calls) == len(set(calls))
+        entries = []
+        for index in range(1, 4):
+            _, artifact, receipt = runtime.paths(root, index)
+            if receipt.exists():
+                entries.append((index, artifact.read_bytes(),
+                                runtime.load(receipt)["artifact_sha256"]))
+        reference = campaign.reconcile(raw, sha, pr, cr, entries, instant)
+        assert outcome["reconciliation"] == reference
+        assert tf.encoded(outcome["reconciliation"]) == tf.encoded(reference)
+        assert not outcome["training_authorized"] and not outcome["new_order_authorized"]
+
+
+def test_compact_recovery_does_not_retain_raw_bytes(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    with runtime.locked(root):
+        compact, total = runtime._recover(root, plan, sha, start, compact=True)
+        originals, original_total = runtime.recover(root, plan, sha, start)
+    assert total == original_total == len(originals[0][1])
+    assert type(originals[0][1]) is bytes
+    assert len(compact) == 1 and compact[0][0] == 1
+    assert set(compact[0][1]) == {"artifact_sha256", "capture_status",
+                                  "capture_as_of_utc", "verified_frame_count"}
+    assert compact[0][1]["artifact_sha256"] == originals[0][2]
+
+
+def test_compact_step_rechecks_same_length_tampering(tmp_path):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    _, artifact, receipt = runtime.paths(root, 1)
+    before = artifact.read_bytes()
+    original_receipt = receipt.read_bytes()
+    artifact.write_bytes(b" " + before[1:])
+    mt5.now = start+60
+    with pytest.raises(ValueError):
+        step(root, raw, sha, pr, cr, mt5)
+    assert len(mt5.calls) == 7
+    assert not runtime.paths(root, 2)[0].exists()
+    assert receipt.read_bytes() == original_receipt
+
+
+def test_compact_step_retains_aggregate_byte_budget(tmp_path, monkeypatch):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    _, artifact, _ = runtime.paths(root, 1)
+    monkeypatch.setattr(campaign, "MAX_INPUT_BYTES", artifact.stat().st_size-1)
+    mt5.now = start+60
+    with pytest.raises(ValueError, match="runtime input byte budget"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert len(mt5.calls) == 7
+    assert not runtime.paths(root, 2)[0].exists()
