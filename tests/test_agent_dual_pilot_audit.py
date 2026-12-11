@@ -66,6 +66,8 @@ def test_offline_dual_pilot_roundtrip():
     raw,pins = fixture()
     result = a.audit(raw,pins)
     assert result["bars"] == 1
+    assert result["cross_frame_ohlc"]["status"] == "NO_COMPARABLE_BARS"
+    assert result["cross_frame_ohlc"]["totals"]["matched"] == 0
     assert result["observations"] == 12
     assert result["missing_observations"] == 0
     assert result["series"]["GOLD"]["M1"]["missing_nominal_grid_closes"] == 1
@@ -107,3 +109,62 @@ def test_cli_read_only(tmp_path,capsys):
     a.main(args)
     assert json.loads(capsys.readouterr().out)["bars"] == 1
     assert all((tmp_path/k).read_bytes()==v for k,v in raw.items())
+
+
+def frame_rows(symbol="BTCUSD", *, mismatch=False, missing=None):
+    from datetime import datetime, timedelta, timezone
+
+    start = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+    result = []
+    for index in range(5):
+        if index == missing:
+            continue
+        opened = start + timedelta(minutes=index)
+        closed = opened + timedelta(minutes=1)
+        price = 10. + index
+        result.append((symbol, "M1", opened.isoformat(), closed.isoformat(),
+                       (closed+timedelta(seconds=10)).isoformat(),
+                       price, price+2, price-1, price+1, 4, 1, 0))
+    closed = start + timedelta(minutes=5)
+    result.append((symbol, "M5", start.isoformat(), closed.isoformat(),
+                   (closed+timedelta(seconds=10)).isoformat(),
+                   10., 17. if mismatch else 16., 9., 15., 20, 1, 0))
+    return result, start.timestamp()+60
+
+
+def test_cross_frame_exact_match_order_independent():
+    rows, first = frame_rows()
+    result = a.cross_frame_review(list(reversed(rows)), first)
+    assert result["totals"]["matched"] == 1
+    assert result["totals"]["mismatched"] == 0
+    assert result["series"]["BTCUSD"]["M5"]["matched"] == 1
+    assert result["series"]["GOLD"]["M5"]["matched"] == 0
+    assert result == a.cross_frame_review(rows, first)
+    assert not result["source_authenticated"]
+
+
+def test_cross_frame_mismatch_not_silently_accepted():
+    rows, first = frame_rows(mismatch=True)
+    result = a.cross_frame_review(rows, first)
+    assert result["status"] == "DISCREPANCIES_REQUIRE_REVIEW"
+    assert result["totals"]["mismatched"] == 1
+    assert result["totals"]["matched"] == 0
+
+
+@pytest.mark.parametrize("missing,shift,pre,inside", [(0,60,1,0),(2,0,0,1)])
+def test_cross_frame_missing_minutes_not_reconstructed(missing, shift, pre, inside):
+    rows, first = frame_rows(missing=missing)
+    result = a.cross_frame_review(rows, first+shift)
+    assert result["status"] == "NO_COMPARABLE_BARS"
+    assert result["totals"]["incomplete_m1"] == 1
+    assert result["totals"]["missing_pre_window_minutes"] == pre
+    assert result["totals"]["missing_in_window_minutes"] == inside
+
+
+def test_cross_frame_never_borrows_other_symbol():
+    rows, first = frame_rows()
+    rows = [("GOLD",)+row[1:] if row[1]=="M1" else row for row in rows]
+    result = a.cross_frame_review(rows, first)
+    assert result["totals"]["incomplete_m1"] == 1
+    assert result["totals"]["missing_in_window_minutes"] == 5
+    assert result["totals"]["matched"] == 0
