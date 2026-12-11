@@ -121,8 +121,8 @@ def exists(path):
     return path.exists() or path.is_symlink()
 
 
-def verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes):
-    """Verify a complete original triplet without granting recovery authority."""
+def _verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes):
+    """Return original bytes and the screen from the same verification."""
     attempt, artifact, receipt = paths(root, i)
     a, r = load(attempt), load(receipt)
     tf.exact(a, ("schema", "plan_sha256", "slot", "attempted_at_utc"))
@@ -143,11 +143,22 @@ def verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes):
     if (not last <= attempted <= s["capture_started_at_utc"] <= s["capture_as_of_utc"] < due+campaign.CADENCE
             or s["capture_as_of_utc"] > now or s["server_offset_seconds"] != plan["server_offset_seconds"]):
         raise ValueError("runtime checkpoint chronology mismatch")
-    return (i, raw, r["artifact_sha256"]), s["capture_as_of_utc"]
+    return (i, raw, r["artifact_sha256"]), s
+
+
+def verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes):
+    """Verify a complete original triplet without granting recovery authority."""
+    entry, screen = _verify_triplet(root, plan, plan_sha, i, now, last, remaining_bytes)
+    return entry, screen["capture_as_of_utc"]
 
 
 def recover(root, plan, plan_sha, now):
-    """Recheck every retained receipt and its original artifact before new reads."""
+    """Original-byte recovery API retained for offline audits."""
+    return _recover(root, plan, plan_sha, now, compact=False)
+
+
+def _recover(root, plan, plan_sha, now, *, compact):
+    """Reverify all originals; optionally retain only in-step projections."""
     if not evidence.exact_bytes(load(root/"manifest.json"), manifest(plan_sha)):
         raise ValueError("runtime plan pin mismatch")
     high_water = clock_high_water(root, plan_sha, plan["declared_at_utc"])
@@ -163,10 +174,15 @@ def recover(root, plan, plan_sha, now):
             continue
         if not all(present):
             raise ValueError("ambiguous interrupted slot; operator inspection required")
-        entry, last = verify_triplet(root, plan, plan_sha, i, now, last,
-                                     campaign.MAX_INPUT_BYTES-total)
+        entry, screen = _verify_triplet(root, plan, plan_sha, i, now, last,
+                                        campaign.MAX_INPUT_BYTES-total)
         total += len(entry[1])
-        entries.append(entry)
+        last = screen["capture_as_of_utc"]
+        if compact:
+            entries.append((i, campaign._project_verified_screen(plan, i, screen, now)))
+        else:
+            entries.append(entry)
+        del entry, screen
     if any(p.name not in allowed for p in root.iterdir()):
         raise ValueError("unexpected runtime file; operator inspection required")
     if now < last or high_water < last:
@@ -202,14 +218,14 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         return now
 
     def result(status, entries, now):
-        report = campaign.reconcile(plan_raw, plan_sha, profile_raw, calendar_raw, entries, now)
+        report = campaign._report_from_verified_slots(plan, plan_sha, dict(entries), now)
         return {"schema": 1, "model": MODEL, "status": status,
                 "reconciliation": report, "training_authorized": False,
                 "new_order_authorized": False}
 
     with locked(root):
         now = current()
-        entries, total = recover(root, plan, plan_sha, now)
+        entries, total = _recover(root, plan, plan_sha, now, compact=True)
         high_water = clock_high_water(root, plan_sha, plan["declared_at_utc"])
         if now > high_water:
             advance_clock(root, plan_sha, now)
@@ -250,11 +266,13 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         raw = read(artifact, evidence.MAX_BYTES)
         if len(raw) != r["artifact_bytes"]:
             raise ValueError("producer receipt byte length mismatch")
+        if total+len(raw) > campaign.MAX_INPUT_BYTES:
+            raise ValueError("campaign input byte budget exceeded")
         screen = evidence.verify(raw, r["artifact_sha256"], plan["profile_sha256"], plan["calendar_sha256"])
         now = slot_clock()
         if not attempted <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] <= now:
             raise ValueError("runtime capture outside attempt chronology")
-        entries.append((i, raw, r["artifact_sha256"]))
+        entries.append((i, campaign._project_verified_screen(plan, i, screen, now)))
         output = result("SLOT_RETAINED", entries, now)
         put(receipt, {"schema": 1, "plan_sha256": plan_sha, "slot": i,
                       "artifact_sha256": r["artifact_sha256"], "artifact_bytes": len(raw)})
