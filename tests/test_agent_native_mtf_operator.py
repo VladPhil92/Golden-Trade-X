@@ -519,3 +519,55 @@ with op.legacy_cli_lease("legacy-r1-session"):
         with operator.operator_lease(root, "a"*64):
             pytest.fail("unexpected acquisition after abrupt exit")
     assert marker.read_text().strip() == "legacy-r1-session"
+
+
+@pytest.mark.parametrize("kind,expected,exit_code", [
+    ("typed","PARENT_TIMEOUT",2), ("generic","OPERATOR_REJECTED",2),
+    ("interrupt","OPERATOR_INTERRUPTED",130),
+])
+def test_cli_failure_record_is_bounded_and_redacted(tmp_path, monkeypatch, capsys,
+                                                    kind, expected, exit_code):
+    import json
+
+    _, args = arguments(tmp_path)
+    def fail(_):
+        if kind == "typed":
+            raise operator.worker.DiagnosticError("PARENT_TIMEOUT")
+        if kind == "interrupt":
+            raise KeyboardInterrupt("PRIVATE")
+        raise ValueError("PRIVATE account and path")
+    monkeypatch.setattr(operator, "execute", fail)
+    assert operator.main(args+["preflight"]) == exit_code
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "PRIVATE" not in captured.err and len(captured.err) < 1024
+    record = json.loads(captured.err)
+    assert record["code"] == expected
+    assert record["status"] == "OPERATOR_REVIEW_REQUIRED"
+    assert all(record[k] is False for k in ("root_cause_verified", "retry_authorized",
+                                            "acquisition_authorized", "training_authorized",
+                                            "new_order_authorized"))
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, KeyError, AttributeError])
+def test_unexpected_cli_failure_redacts_and_retains_lease(tmp_path, monkeypatch, capsys, error_type):
+    import json
+
+    _, args = arguments(tmp_path)
+    marker = tmp_path/"native-mtf-campaign.lock"
+    calls = []
+
+    def fail(_):
+        calls.append(1)
+        with operator.operator_lease(tmp_path, "a"*64):
+            raise error_type("PRIVATE account path")
+
+    monkeypatch.setattr(operator, "execute", fail)
+    assert operator.main(args+["preflight"]) == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "PRIVATE" not in captured.err and "Traceback" not in captured.err
+    assert len(captured.err) < 1024
+    assert json.loads(captured.err) == operator.worker.failure_record("OPERATOR_UNEXPECTED")
+    assert calls == [1]
+    assert marker.read_text().strip() == "a"*64

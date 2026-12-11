@@ -219,3 +219,62 @@ def test_foreground_isolated_timeout_stops_campaign_without_retry(tmp_path, monk
         runtime.run_foreground(*args, **options)
     assert launches == [start, start+60]
     assert {p.name: p.read_bytes() for p in root.glob("slot-001.*")} == prior
+
+
+@pytest.mark.parametrize("exit_code,expected", [
+    (20,"WORKER_REQUEST"), (21,"WORKER_DEPENDENCY"), (22,"MT5_INITIALIZATION"),
+    (23,"WORKER_SWEEP"), (24,"MT5_SHUTDOWN"), (25,"WORKER_RECEIPT"),
+    (26,"WORKER_CLOCK"), (130,"WORKER_INTERRUPTED"), (99,"WORKER_UNKNOWN"),
+])
+def test_worker_exit_classification_never_publishes(tmp_path, monkeypatch, exit_code, expected):
+    mt5, pr, sha, cr = terminal_setup()
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    monkeypatch.setattr(connector.subprocess, "run",
+                        lambda *a, **kw: SimpleNamespace(returncode=exit_code))
+    with pytest.raises(connector.DiagnosticError) as caught:
+        collect(tmp_path, mt5, pr, sha, cr, terminal)
+    assert caught.value.code == expected
+    assert not (tmp_path/"capture.json").exists()
+
+
+def test_stage_redacts_exception_and_preserves_existing_classification():
+    with pytest.raises(connector.DiagnosticError) as caught:
+        with connector.stage("WORKER_REQUEST"):
+            with connector.stage("MT5_INITIALIZATION"):
+                raise RuntimeError("PRIVATE login=123 path=C:/secret")
+    assert caught.value.code == "MT5_INITIALIZATION"
+    assert "PRIVATE" not in str(caught.value)
+    assert caught.value.__suppress_context__
+    assert connector.failure_record("PRIVATE")["code"] == "WORKER_UNKNOWN"
+
+
+@pytest.mark.parametrize("failure,expected", [
+    ("initialize","MT5_INITIALIZATION"), ("sweep","WORKER_SWEEP"),
+    ("shutdown","MT5_SHUTDOWN"),
+])
+def test_worker_stage_failure_no_receipt(tmp_path, monkeypatch, failure, expected):
+    mt5, pr, sha, cr = terminal_setup()
+    terminal = tmp_path/"terminal64.exe"
+    terminal.touch()
+    install_worker(monkeypatch, mt5)
+    staging = tmp_path/"staging"
+    staging.mkdir()
+    def fail(*args, **kwargs):
+        raise RuntimeError("PRIVATE")
+    if failure == "initialize":
+        mt5.initialize = fail
+    elif failure == "sweep":
+        monkeypatch.setattr(connector.capture, "capture_to_file", fail)
+    else:
+        mt5.shutdown = fail
+    request = {"schema": 1, "profile_utf8": pr.decode(), "calendar_utf8": cr.decode(),
+               "profile_sha256": sha, "terminal": str(terminal), "server": "synthetic",
+               "login": 123, "offset": 0, "reference": "BTCUSD", "deadline_utc": mt5.now+30}
+    with pytest.raises(connector.DiagnosticError) as caught:
+        connector.worker(staging, request, mt5, clock=lambda: mt5.now, sleep=lambda _: None)
+    assert caught.value.code == expected
+    assert "PRIVATE" not in str(caught.value)
+    assert not (staging/"receipt.json").exists()
+    if failure == "sweep":
+        assert mt5.shutdowns == 1
