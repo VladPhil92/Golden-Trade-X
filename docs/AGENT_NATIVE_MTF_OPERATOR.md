@@ -374,3 +374,29 @@ no traceback or retry. Argument parsing, output serialization/write
 failures, process termination and failures of stderr itself are outside
 this guarantee. No resource policy change or automatic retry.
 Synthetic tests and exact-head independent review are required.
+
+
+### Compact verified reconciliation (14.1)
+
+Within a single locked native runtime step, each retained triplet is
+still reopened and fully verified from its original bytes and receipt.
+The step now retains only a four-field projection of the verified
+screen and reuses it to render the reconciliation report. Each new
+artifact is verified once by the runtime before receipt publication.
+The public original-byte recover(), verify_triplet(), reconcile() and
+offline audit contracts remain available; no persisted summary or
+caller-supplied cache is trusted by the live step. All existing byte
+budgets, identity, chronology, inventory and missing-triplet checks
+remain in force. The report schema and digest are unchanged.
+
+For N consecutive successful slots plus the final elapsed step,
+excluding worker-side verification and independent audits, the modeled
+parent evidence.verify count changes from N*(N+3) to N*(N+3)/2
+(90,900 to 45,450 at N=300). This is a structural call-count estimate,
+not a measured CPU, RSS or Windows/MT5 performance gain. The algorithm
+still revalidates every retained artifact on every step. New regression
+tests compare actual native synthetic-fixture reports and call counts,
+compact vs raw recovery, same-length tampering and aggregate budget
+rejection. Fresh exact-head CI and independent review are required;
+real resource measurements remain pending. No new authority, retry,
+capture policy or file format.

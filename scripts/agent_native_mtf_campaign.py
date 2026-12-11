@@ -63,7 +63,7 @@ def reconcile(plan_raw, plan_sha, profile_raw, calendar_raw, entries, as_of_utc)
     cutoff = tf.integer(as_of_utc, 1, tf.MAX_TIMESTAMP-1)
     if cutoff < plan["declared_at_utc"]:
         raise ValueError("cutoff precedes declared plan")
-    n, start = plan["slot_count"], plan["start_utc"]
+    n = plan["slot_count"]
     if type(entries) is not list or len(entries) > n:
         raise ValueError("invalid slot artifact inventory")
     seen, retained = set(), {}
@@ -81,13 +81,42 @@ def reconcile(plan_raw, plan_sha, profile_raw, calendar_raw, entries, as_of_utc)
         if index in retained or sha in seen:
             raise ValueError("duplicate slot or artifact")
         screen = evidence.verify(raw, sha, plan["profile_sha256"], plan["calendar_sha256"])
-        due = start+(index-1)*CADENCE
-        if not due <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] < due+CADENCE:
-            raise ValueError("capture outside assigned prospective slot")
-        if screen["capture_as_of_utc"] > cutoff or screen["server_offset_seconds"] != plan["server_offset_seconds"]:
+        retained[index] = _project_verified_screen(plan, index, screen, cutoff)
+        seen.add(sha)
+    return _report_from_verified_slots(plan, plan_sha, retained, cutoff)
+
+
+def _project_verified_screen(plan, index, screen, cutoff):
+    """Internal only: project a screen just returned by evidence.verify."""
+    index = tf.integer(index, 1, plan["slot_count"])
+    due = plan["start_utc"]+(index-1)*CADENCE
+    if not due <= screen["capture_started_at_utc"] <= screen["capture_as_of_utc"] < due+CADENCE:
+        raise ValueError("capture outside assigned prospective slot")
+    if screen["capture_as_of_utc"] > cutoff or screen["server_offset_seconds"] != plan["server_offset_seconds"]:
+        raise ValueError("capture cutoff or fixed offset mismatch")
+    return {key: screen[key] for key in ("artifact_sha256", "capture_status",
+                                          "capture_as_of_utc", "verified_frame_count")}
+
+
+def _report_from_verified_slots(plan, plan_sha, retained, cutoff):
+    """Render ephemeral verified projections, never an input/report import API.
+
+    Callers must verify original bytes and enforce their byte budget first.
+    No persisted projection is accepted by reconcile() or the runtime.
+    """
+    cutoff = tf.integer(cutoff, 1, tf.MAX_TIMESTAMP-1)
+    if cutoff < plan["declared_at_utc"]:
+        raise ValueError("cutoff precedes declared plan")
+    n, start = plan["slot_count"], plan["start_utc"]
+    seen = set()
+    for index, screen in retained.items():
+        tf.integer(index, 1, n)
+        sha = screen["artifact_sha256"]
+        if sha in seen:
+            raise ValueError("duplicate slot or artifact")
+        if screen["capture_as_of_utc"] > cutoff:
             raise ValueError("capture cutoff or fixed offset mismatch")
         seen.add(sha)
-        retained[index] = screen
     rows = []
     counts = {"COMPLETE_ARTIFACT": 0, "PARTIAL_ARTIFACT": 0,
               "MISSING_EVIDENCE": 0, "OPEN_WINDOW": 0, "NOT_DUE": 0}
