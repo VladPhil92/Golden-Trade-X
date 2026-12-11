@@ -326,3 +326,25 @@ training, collection or orders. Interrupted pilots without final
 exports require separate preservation/review, not fabricated CSVs.
 Eleven synthetic regression instances are defined; exact-head CI and
 independent review are required before integration.
+
+
+### Cross-timeframe evidence consolidation (14.1)
+
+The stopped-pilot auditor now reports an additive cross_frame_ohlc
+section. For each retained M5/M15/M30/H1/H4 bar it compares the exact
+OHLC against all constituent M1 bars of the same symbol and timestamps,
+using only structurally validated rows. It never creates replacement
+bars. Incomplete coverage is not a match or a price conflict; missing
+minute references before the declared observation window and within it
+are counted separately (references can overlap across higher frames).
+Discrepancies are explicit review findings, not an authorization or a
+claim of source authentication. No comparable bars is an explicit
+unknown, not a successful cross-frame test. The report remains advisory
+and its digest includes the additional section. The CLI and all
+existing permission boundaries are unchanged.
+
+This does not verify D1, resource coverage, broker-calendar authenticity,
+native acquisition continuity, or operational acceptance. Original
+operator bundles remain local; no market rows or account bindings are
+committed as test fixtures. Five additional synthetic regression cases
+cover matching, disagreement, incomplete coverage and symbol isolation.
