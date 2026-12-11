@@ -348,3 +348,26 @@ native acquisition continuity, or operational acceptance. Original
 operator bundles remain local; no market rows or account bindings are
 committed as test fixtures. Five additional synthetic regression cases
 cover matching, disagreement, incomplete coverage and symbol isolation.
+
+
+### Native failure stage diagnostics (14.1)
+
+The isolated worker now uses a fixed exit-code protocol: 20 request,
+21 dependency, 22 MT5 initialization, 23 sweep, 24 shutdown, 25
+receipt, 26 clock, and 130 interruption. Other nonzero exits remain
+unknown. The parent maps these plus launch, timeout, clock, receipt,
+reference and publication failures to ValueError-compatible diagnostics.
+A shutdown failure may supersede a sweep failure; the stage is not a
+verified cause. No worker artifact is adopted after nonzero exit.
+
+The operator emits one JSON failure record on stderr for classified
+failures and existing handled rejections or interruptions. Redirect
+stderr to an operator-chosen external log to retain the record; no new
+file is created automatically inside the runtime inventory. The record
+contains only fixed fields and allowlisted codes; no traceback, path,
+login, request bytes or unverified plan identifier. It is not a receipt
+or a verified root cause, and retry, acquisition, training and order
+authority remain false. Existing attempt and lease semantics remain
+unchanged. Unclassified failures outside the handled boundary are not
+claimed to be captured. No resource policy change or automatic retry.
+Synthetic tests and exact-head independent review are required.
