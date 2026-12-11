@@ -321,11 +321,14 @@ def main(argv=None):
     try:
         result = execute(args)
     except KeyboardInterrupt:
-        print("GTX stopped; inspect retained runtime and operator lease before resuming.", file=sys.stderr)
+        print(tf.encoded(worker.failure_record("OPERATOR_INTERRUPTED")).decode("utf-8"), file=sys.stderr)
         return 130
+    except worker.DiagnosticError as exc:
+        print(tf.encoded(worker.failure_record(exc.code)).decode("utf-8"), file=sys.stderr)
+        return 2
     except (ValueError, OSError, TypeError, OverflowError, RecursionError):
         # Redact account/path/worker error details; retain artifacts for inspection.
-        print("GTX rejected operation; inspect retained inputs and runtime. No automatic retry.", file=sys.stderr)
+        print(tf.encoded(worker.failure_record("OPERATOR_REJECTED")).decode("utf-8"), file=sys.stderr)
         return 2
     print(tf.encoded(result).decode("utf-8"))
     return 0
