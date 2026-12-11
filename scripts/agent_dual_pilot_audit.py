@@ -36,6 +36,51 @@ def timestamp(value):
     return result
 
 
+def cross_frame_review(bars, first_close):
+    """Compare retained higher-frame OHLC with complete same-symbol M1 coverage.
+
+    Called only after structural validation. Do not synthesize missing bars.
+    Missing pre-window and in-window minute counts are reported separately.
+    """
+    minute = {(row[0], int(timestamp(row[2]))): tuple(row[5:9])
+              for row in bars if row[1] == "M1"}
+    series = {s: {f: {"matched": 0, "mismatched": 0, "incomplete_m1": 0,
+                       "missing_pre_window_minutes": 0, "missing_in_window_minutes": 0}
+                  for f in FRAMES if f != "M1"} for s in SYMBOLS}
+    for row in bars:
+        symbol, frame = row[:2]
+        if frame == "M1":
+            continue
+        start, end = (int(timestamp(v)) for v in row[2:4])
+        metrics = series[symbol][frame]
+        children = []
+        missing = False
+        for instant in range(start, end, 60):
+            child = minute.get((symbol, instant))
+            if child is None:
+                missing = True
+                key = ("missing_pre_window_minutes" if instant < first_close-60
+                       else "missing_in_window_minutes")
+                metrics[key] += 1
+            else:
+                children.append(child)
+        if missing:
+            metrics["incomplete_m1"] += 1
+            continue
+        expected = (children[0][0], max(x[1] for x in children),
+                    min(x[2] for x in children), children[-1][3])
+        key = "matched" if expected == tuple(row[5:9]) else "mismatched"
+        metrics[key] += 1
+    totals = {key: sum(row[key] for frames in series.values() for row in frames.values())
+              for key in ("matched", "mismatched", "incomplete_m1",
+                          "missing_pre_window_minutes", "missing_in_window_minutes")}
+    return {"comparison": "EXACT_OHLC_SAME_SYMBOL_M1",
+            "status": ("DISCREPANCIES_REQUIRE_REVIEW" if totals["mismatched"]
+                       else "NO_COMPARABLE_BARS" if not totals["matched"]
+                       else "MATCHED_COMPARABLE_BARS_ONLY"),
+            "totals": totals, "series": series, "source_authenticated": False}
+
+
 def audit(raw, pins):
     """Validate a stopped, exported pilot bundle against independently retained pins."""
     tf.exact(raw, FILES)
@@ -172,6 +217,7 @@ def audit(raw, pins):
               "series": {s: {f: counts[s,f] for f in FRAMES} for s in SYMBOLS},
               "mean_recorded_receipt_delay_seconds": round(sum(delays)/len(delays),3) if delays else None,
               "max_recorded_receipt_delay_seconds": round(max(delays),3) if delays else None,
+              "cross_frame_ohlc": cross_frame_review(bars, first),
               "source_authenticated": False, "broker_calendar_verified": False,
               "resource_acceptance_verified": False, "native_campaign_accepted": False,
               "training_authorized": False, "acquisition_authorized": False,
