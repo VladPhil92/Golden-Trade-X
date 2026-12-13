@@ -1,5 +1,15 @@
 # GTX — Matriz de componentes y avance verificable
 
+## Corte vigente — 12 de diciembre de 2026
+
+Consulte [estado vigente](GTX_IMPLEMENTATION_STATUS.md) y [Plan Maestro](GTX_MASTER_ROADMAP.md). Main 8ecec098; 14.1 es la única fase activa. La tabla siguiente conserva los denominadores históricos; no es un porcentaje de preparación. Correcciones al corte:
+
+- 14.1 conserva 4/5: #321–329 integrados; #330 en revisión independiente, no aceptación Windows/MT5.
+- 14.2 conserva 2/4 como mínimo documentado histórico: #292–293 y #299 integrados, nuevo trabajo dependiente congelado; no se presume cierre de cohorte causal MTF sin auditoría integral.
+- 14.3 pasa a 4/5 **hitos sintéticos/documentales de la fila**: economía 100 previamente documentada en #301 y run 48187045464; no acredita main actual, economía real ni G2. Se sustituye la referencia histórica a economía 100 no acreditada exclusivamente para la ejecución sintética retenida.
+- Gates: 0/5; UI y otras filas no reevaluadas exhaustivamente; no se aumentan por número de PR.
+
+
 Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a), 8 diciembre 2026 (Colombia). Complemento de [Plan Maestro](GTX_MASTER_ROADMAP.md) y [CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md); no renumera, no aprueba fases ni modifica gates.
 
 ## Cómo leer las barras

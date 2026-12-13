@@ -1,5 +1,10 @@
 # GTX — Desglose unificado del trabajo (WBS) y protocolo de ejecución
 
+## Prioridad vigente — 12 de diciembre de 2026
+
+Se sustituye la selección histórica de fase activa de la sección 1 por **14.1 / W02 / #302**, base 8ecec098. No iniciar 14.2-C/E ni nuevos paquetes dependientes. El único PR principal #330 tiene cinco workflows success, cinco escalas success y Codex exact-head sin hallazgos; falta aceptación independiente explícita solicitada. El siguiente trabajo elegible es cierre de revisión, verificación post-merge cuando proceda, documentación de benchmark y handoff de evidencia original bajo #302. No se modifica el esfuerzo estimado sin medición. El ensayo económico sintético 100 ya consta en #301; no repetir por defecto, revisar compatibilidad, retención y aceptación independiente antes de una nueva ejecución. Remitir a [estado vigente](GTX_IMPLEMENTATION_STATUS.md) para el orden y bloqueos. Los criterios, permisos, horizonte y protocolo WBS permanecen intactos.
+
+
 CIV-C01/C05/C06 · fase propietaria 14.1–14.2 / 15.1 · corte de ingeniería [eed4b13](https://github.com/VladPhil92/Golden-Trade-X/commit/eed4b13d9a511270640839677310cf6ee3b6ef98) · 8 diciembre 2026.
 
 Instrumento de programación propuesto por ingeniería tras la instrucción del propietario de continuar la siguiente fase lógica. No es un roadmap nuevo: [Plan Maestro](GTX_MASTER_ROADMAP.md) prevalece, horizonte 15.10 congelado. [CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md) conserva sus criterios y su condición de aprobación; [MTF](GTX_MULTI_TIMEFRAME_CONTRACT.md), [CMI](GTX_CONTINUOUS_MARKET_INTELLIGENCE.md) y [UI](GTX_DASHBOARD_DEVELOPMENT_PLAN.md) son especificaciones subordinadas. Este PR no autoriza órdenes, gastos, cambio de captura, entrenamiento/promoción automática ni relajación de gates. La aprobación de esta WBS no equivale a aceptación técnica/financiera.
