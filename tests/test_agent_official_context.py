@@ -332,3 +332,94 @@ def test_rate_limited_feed_distinct_from_empty_success(tmp_path):
     assert len(report["context"]) == 1
     assert not report["absence_of_news_verified"]
     assert not report["new_order_authorized"]
+
+
+@pytest.mark.parametrize("failure", ["open", "write", "short_write", "close"])
+def test_snapshot_local_storage_failure_is_not_provider_outage(tmp_path, monkeypatch, failure):
+    from contextlib import contextmanager
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    target = tmp_path / "storage-failure"
+    original_open = Path.open
+    calls = []
+
+    def fetch(sid):
+        calls.append(sid)
+        return feed(sid)
+
+    @contextmanager
+    def broken_write(path, *args, **kwargs):
+        if failure == "open":
+            raise OSError("injected open failure")
+        with original_open(path, *args, **kwargs) as stream:
+            def write(raw):
+                if failure == "write":
+                    stream.write(raw[:5])
+                    raise OSError("injected write failure")
+                if failure == "short_write":
+                    return stream.write(raw[:5])
+                return stream.write(raw)
+
+            yield SimpleNamespace(write=write, flush=stream.flush, fileno=stream.fileno)
+        if failure == "close":
+            raise OSError("injected close failure")
+
+    def patched_open(path, *args, **kwargs):
+        if path == target / "BLS_CPI.rss" and args and args[0] == "xb":
+            return broken_write(path, *args, **kwargs)
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", patched_open)
+    with pytest.raises(OSError):
+        capture_snapshot(target, fetch=fetch, clock=lambda: NOW)
+    assert calls == ["FED_MONETARY", "BLS_CPI"]
+    assert (target / "FED_MONETARY.rss").read_bytes() == feed("FED_MONETARY")
+    assert not (target / "manifest.json").exists()
+    assert not (target / "BLS_EMPLOYMENT.rss").exists()
+    with pytest.raises(OSError):
+        load_snapshot(target, NOW)
+
+
+def test_snapshot_flush_failure_aborts_before_manifest(tmp_path, monkeypatch):
+    from scripts import agent_official_context as official
+
+    target = tmp_path / "flush-failure"
+
+    def fail(_fd):
+        raise OSError("injected fsync failure")
+
+    monkeypatch.setattr(official.os, "fsync", fail)
+    with pytest.raises(OSError, match="injected fsync"):
+        capture_snapshot(target, fetch=feed, clock=lambda: NOW)
+    assert (target / "FED_MONETARY.rss").exists()
+    assert not (target / "manifest.json").exists()
+
+
+def test_snapshot_manifest_publication_failure_preserves_raw(tmp_path, monkeypatch):
+    from scripts import agent_official_context as official
+
+    target = tmp_path / "manifest-failure"
+
+    def fail(_destination, _raw, _limit):
+        raise OSError("injected manifest publication failure")
+
+    monkeypatch.setattr(official.publication, "publish_bytes", fail)
+    with pytest.raises(OSError, match="injected manifest"):
+        capture_snapshot(target, fetch=feed, clock=lambda: NOW)
+    assert not (target / "manifest.json").exists()
+    assert all((target / (sid + ".rss")).read_bytes() == feed(sid) for sid in SOURCES)
+
+
+def test_snapshot_persistence_success_replays_with_ledger(tmp_path):
+    from scripts import agent_official_context as official
+    from scripts import agent_official_publication_ledger as ledger
+
+    target = tmp_path / "snapshot"
+    capture_snapshot(target, fetch=feed, clock=lambda: NOW)
+    pin = official.digest((target / "manifest.json").read_bytes())
+    report = ledger.build_ledger([(target, pin)], NOW)
+    assert report["unique_publication_count"] == len(SOURCES)
+    assert report["new_order_authorized"] is False
+    assert load_snapshot(target, NOW)["all_feeds_parsed_without_error"]
+    assert {p.name for p in target.iterdir()} == {"manifest.json", *(sid + ".rss" for sid in SOURCES)}
