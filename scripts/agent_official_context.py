@@ -127,13 +127,22 @@ def capture_snapshot(folder, fetch=fetch_feed, clock=time.time):
     folder = Path(folder)
     folder.mkdir(mode=0o700, parents=False, exist_ok=False)
     start = epoch(int(clock()))
+    last_observed = start
     records = []
     for sid, (url, _) in SOURCES.items():
         try:
             raw = fetch(sid)
-            received = epoch(int(clock()))
-            if received < start:
-                raise ValueError("host clock regressed")
+        except (ValueError, TypeError, OSError, ET.ParseError, OverflowError) as exc:
+            records.append({"source_id": sid, "url": url, "status": "UNAVAILABLE",
+                            "error_type": type(exc).__name__})
+            continue
+        # Clock integrity is a snapshot-wide condition, not a provider error.
+        # Include receipts of malformed feeds in the chronology.
+        received = epoch(int(clock()))
+        if received < last_observed:
+            raise ValueError("host clock regressed; snapshot not finalized")
+        last_observed = received
+        try:
             articles, rejected = parse_feed(raw, sid, received)
             name = sid + ".rss"
             with (folder / name).open("xb") as handle:
@@ -146,7 +155,7 @@ def capture_snapshot(folder, fetch=fetch_feed, clock=time.time):
             records.append({"source_id": sid, "url": url, "status": "UNAVAILABLE",
                             "error_type": type(exc).__name__})
     end = epoch(int(clock()))
-    if end < start or any(r.get("received_at", start) > end for r in records):
+    if end < last_observed:
         raise ValueError("host clock regressed; snapshot not finalized")
     manifest = {"schema": 1, "model": MODEL, "started_at": start, "completed_at": end,
                 "sources": records, "new_order_authorized": False}
