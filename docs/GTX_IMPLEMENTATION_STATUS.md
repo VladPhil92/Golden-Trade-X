@@ -1,5 +1,63 @@
 # GTX — Estado verificable de implementación
 
+## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
+
+Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330. Los cuatro workflows push del commit integrado finalizaron success: [CI 49048728336](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49048728336), Security 49048728340, MQL5 Windows Verification 49048728287 y Reproducible Validation 49048728332. El log de CI registra 2751 pruebas aprobadas, 6 omitidas, 28 advertencias y 85.96% de cobertura configurada. Los tres archivos añadidos por #330 coinciden por SHA de blob con el candidato bc2c0793. Codex exact-head de #330 sin hallazgos; no hay revisión formal registrada y no se presume aceptación independiente retroactiva. Este seguimiento prevalece sobre los cortes históricos inferiores: #330 está integrado, no pendiente de merge. 14.1 / W02 / #302 sigue DEFERRED; se requiere evidencia empírica original Windows/MT5 DEMO read-only y dictamen independiente. #331 es el PR documental existente; cada nuevo head requiere sus propios checks y revisión. No se cambian criterios, gates, permisos ni horizonte 15.10.
+
+### Matriz de cierre W02 / 14.1 — evaluación de ingeniería, no dictamen independiente
+
+| Criterio preexistente del Plan Maestro | Evidencia disponible / alcance | Pendiente para aceptación |
+|---|---|---|
+| Plan retenido, perfil/calendario y procedencia | Auditor y contratos integrados; informe derivado de recuperación anterior disponible al operador | Originales completos, pin retenido antes de captura, checkout y fuente autenticada; no publicar archivos privados |
+| Sesiones consecutivas e independientes, sin solapamiento ni backfill | Pilotos y pantalla estructural previa; no equivalen a una campaña nativa representativa cerrada | Reconciliación de ventanas, huecos, duplicados, disponibilidad y terminalidad a partir de originales |
+| Checkpoint, exclusión cooperativa y recuperación fail-closed | Código y regresiones sintéticas; diagnósticos #325 | Ensayo de recuperación, coordinación legacy y exclusión en Windows autorizado, con veredicto independiente |
+| Recursos y estabilidad sostenida | #322 verifica trazas retenidas; #329/#330 benchmark sintético de snapshot y foreground | Traza Windows vinculada a campaña, cobertura y revisión de política de recursos; no extrapolar tiempos simulados a MT5 |
+| Ensayo DEMO read-only con cierre verificable | Herramienta de auditoría terminal integrada; piloto dual separado #323/#324 | Confirmar collector/worker detenidos, status/audit canónico, originales preservados y revisión independiente |
+| Decisión de fase | Implementación avanzada, aceptación no acreditada | DEFERRED hasta satisfacer cada criterio; no abrir 14.2 dependiente ni autorizar órdenes |
+
+Handoff mínimo: reutilizar evidencia existente primero. No reiniciar capturas por defecto ni regenerar pins. Si los originales no están accesibles o el proceso no ha terminado, preservar y declarar NOT_PROVIDED/INSUFFICIENT según corresponda. No introducir nuevos thresholds. El expediente público solo registra estados agregados y referencias autorizadas; los originales quedan bajo control del operador. No se ejecutó el auditor canónico ni nuevas pruebas en esta intervención.
+
+
+## Corte anterior — 12 de diciembre de 2026 (Colombia)
+
+Base inspeccionada: [8ecec098](https://github.com/VladPhil92/Golden-Trade-X/commit/8ecec0985709c5c83637bc6127e87e0ec922b73d). Las cuatro ejecuciones push de esa base (CI [48872928574](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48872928574), Security 48872927874, Reproducible Validation 48872928081 y MQL5 Windows Verification 48872927766) finalizaron success. Las referencias fechadas anteriores se preservan como historial, no como cola vigente.
+
+**Única fase activa: 14.1 / W02 / [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302).** Implementación avanzada, aceptación operativa diferida. 14.2 y fases dependientes congeladas para nuevo desarrollo dependiente y aceptación. Se conserva el horizonte 15.10, todos los criterios y las autoridades originales.
+
+| Paquete | Estado verificado al corte |
+|---|---|
+| #321–324 | MERGED: handoff, auditoría de recursos retenidos, piloto dual BTCUSD/GOLD y contraste MTF; no certifican fuente, continuidad o recursos de una campaña representativa |
+| #325–326 | MERGED: diagnósticos clasificados sin retry y proyección compacta con validación de originales por paso; 90.900 a 45.450 verificaciones parent modeladas para 300 slots más cierre |
+| #327–329 | MERGED: benchmark de snapshot, contexto perfil/calendario por artefacto y evidencia alojada; no caché confiable entre pasos |
+| [#330](https://github.com/VladPhil92/Golden-Trade-X/pull/330) | IN_REVIEW, head bc2c0793acae552814a53561609096e88b7c0041; cinco workflows exitosos, cinco jobs de escala success, Codex exact-head sin hallazgos; reviews formales vacías, aceptación independiente explícita solicitada y pendiente. No contar como integrado. |
+| 14.2 | #299 MERGED: origen causal congelado; la implementación previa no sustituye aceptación 14.1 ni habilita avance dependiente |
+| 14.3 | Ensayos predictivo y económico sintéticos 100 documentados; el económico [#301](https://github.com/VladPhil92/Golden-Trade-X/issues/301) / [run 48187045464](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48187045464) reporta pantalla estructural previa PASS en eed4b13, no aceptación de G1/G2 ni del main actual. |
+| G1–G5 | 0/5 acreditados en este corte; G1/G2 pendientes de evidencia real y revisión, G3–G5 no autorizados. |
+
+**Orden vinculante de ejecución conforme a criterios existentes (no nueva fase):**
+
+1. Cerrar revisión independiente de #330 sobre su head exacto, comprobar nuevamente base, checks y compatibilidad antes de integrar; verificar post-merge. Si hay hallazgos, corregir el mismo PR.
+2. Registrar evidencia del benchmark de campaña completa y sus límites, sin confundir simulación con desempeño del operador. No introducir un nuevo optimizador sin cuello de botella medido y regresión de integridad.
+3. Consolidar y auditar fuera de línea los originales autorizados de campañas terminadas del operador (incluidos pilotos separados BTCUSD/GOLD cuando disponibles), con pin de plan anterior al inicio, perfil, calendario, checkout, status/audit terminal, recursos y logs; no inferir finalización ni recopilar credenciales. Verificar continuidad y huecos, disponibilidad temporal, exclusión/recuperación y recursos Windows según #302; distinguir muestras M1 únicas de slots repetidos y registrar incertidumbre.
+4. Dictamen independiente por criterio de 14.1: VERIFIED_SCOPE solo con evidencia suficiente; si falta, DEFERRED y correctivo focalizado o ensayo posterior autorizado. Solo tras aceptación documentada se descongela 14.2; después 14.3, riesgo y demás dependencias según las tablas originales.
+
+No cambiar captura, EA, órdenes, entrenamiento, permisos, límites, workflow, secretos ni automatización. No iniciar nuevos ensayos locales o servicios ni ampliar 15.10. Esta actualización es auxiliar documental y no aprueba ningún gate.
+
+### Evidencia cuantitativa de escala (sintética)
+
+[Run 48873215490](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48873215490) de #330, head bc2c0793: cinco jobs y cinco artefactos vigentes observados por API. Los valores siguientes proceden del [registro de ingeniería anterior](https://github.com/VladPhil92/Golden-Trade-X/pull/330#issuecomment-7636008750), que declara verificación de ZIP, manifiesto SHA256SUMS, pin, cobertura y paridad; en este corte se comprobó metadata de Actions y estado de jobs, no se descargaron/reprodujeron los ZIP ni se ejecutaron nuevas pruebas.
+
+| Slots | Wall s | Verificaciones parent | Artifact ID |
+|---:|---:|---:|---:|
+| 1 | 0.008594 | 2 | 16567867707 |
+| 30 | 0.679993 | 495 | 16568261609 |
+| 60 | 1.547185 | 1890 | 16569305839 |
+| 150 | 12.129334 | 11475 | 16569030484 |
+| 300 | 29.823116 | 45450 | 16568805711 |
+
+Reloj simulado, fake MT5 y 7N lecturas simuladas; tiempos no equivalentes a duración real de captura, RSS o latencia de broker. El crecimiento de verificaciones es cuadrático bajo esa secuencia, no defecto crítico probado. Preservar validación original, inventario, límites, lock y no-retry; cualquier nuevo trabajo de rendimiento requiere perfil representativo, paridad y adversariales.
+
+
 ## Estado de referencia — 9 diciembre 2026 (Colombia)
 
 Corte de main [0c703e29](https://github.com/VladPhil92/Golden-Trade-X/commit/0c703e29d3e2f19111e7c2b4e7e75e3f0d17be59). Los cuatro workflows post-merge (CI, Security, Reproducible Validation, MQL5 Windows Verification) finalizaron success. #319 y #320 fusionados; sin PR abiertos al iniciar este paquete. La única fase activa es **14.1**, issue [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302); el resto de secciones son cortes históricos, no cola vigente.

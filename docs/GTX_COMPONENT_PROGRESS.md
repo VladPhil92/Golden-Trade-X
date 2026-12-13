@@ -1,5 +1,20 @@
 # GTX — Matriz de componentes y avance verificable
 
+## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
+
+Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330. Los cuatro workflows push del commit integrado finalizaron success: [CI 49048728336](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49048728336), Security 49048728340, MQL5 Windows Verification 49048728287 y Reproducible Validation 49048728332. El log de CI registra 2751 pruebas aprobadas, 6 omitidas, 28 advertencias y 85.96% de cobertura configurada. Los tres archivos añadidos por #330 coinciden por SHA de blob con el candidato bc2c0793. Codex exact-head de #330 sin hallazgos; no hay revisión formal registrada y no se presume aceptación independiente retroactiva. Este seguimiento prevalece sobre los cortes históricos inferiores: #330 está integrado, no pendiente de merge. 14.1 / W02 / #302 sigue DEFERRED; se requiere evidencia empírica original Windows/MT5 DEMO read-only y dictamen independiente. #331 es el PR documental existente; cada nuevo head requiere sus propios checks y revisión. No se cambian criterios, gates, permisos ni horizonte 15.10.
+
+
+## Corte anterior — 12 de diciembre de 2026
+
+Consulte [estado vigente](GTX_IMPLEMENTATION_STATUS.md) y [Plan Maestro](GTX_MASTER_ROADMAP.md). Main 8ecec098; 14.1 es la única fase activa. La tabla siguiente conserva los denominadores históricos; no es un porcentaje de preparación. Correcciones al corte:
+
+- 14.1 conserva 4/5: #321–329 integrados; #330 en revisión independiente, no aceptación Windows/MT5.
+- 14.2 conserva 2/4 como mínimo documentado histórico: #292–293 y #299 integrados, nuevo trabajo dependiente congelado; no se presume cierre de cohorte causal MTF sin auditoría integral.
+- 14.3 pasa a 4/5 **hitos sintéticos/documentales de la fila**: economía 100 previamente documentada en #301 y run 48187045464; no acredita main actual, economía real ni G2. Se sustituye la referencia histórica a economía 100 no acreditada exclusivamente para la ejecución sintética retenida.
+- Gates: 0/5; UI y otras filas no reevaluadas exhaustivamente; no se aumentan por número de PR.
+
+
 Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537d92aff18a33682e7b92a75c0293a), 8 diciembre 2026 (Colombia). Complemento de [Plan Maestro](GTX_MASTER_ROADMAP.md) y [CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md); no renumera, no aprueba fases ni modifica gates.
 
 ## Cómo leer las barras
