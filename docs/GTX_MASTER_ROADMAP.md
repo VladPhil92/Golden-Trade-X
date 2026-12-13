@@ -2,10 +2,10 @@
 
 ## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
 
-Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330, fusionado por la cuenta propietaria. En este corte se observaron Security y Reproducible Validation success; CI (10/11 jobs success, Python tests + coverage en curso) y MQL5 Windows aún en curso. Codex exact-head de #330 sin hallazgos; la lista de reviews formales estaba vacía y no se presume aceptación independiente explícita. Este seguimiento sustituye únicamente el estado abierto de #330 del corte anterior: no cambia criterios ni acredita operación. #331 es el único PR documental abierto al seleccionar, su CI anterior no se traslada al nuevo head.
+Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330. Los cuatro workflows push del commit integrado finalizaron success: [CI 49048728336](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49048728336), Security 49048728340, MQL5 Windows Verification 49048728287 y Reproducible Validation 49048728332. El log de CI registra 2751 pruebas aprobadas, 6 omitidas, 28 advertencias y 85.96% de cobertura configurada. Los tres archivos añadidos por #330 coinciden por SHA de blob con el candidato bc2c0793. Codex exact-head de #330 sin hallazgos; no hay revisión formal registrada y no se presume aceptación independiente retroactiva. Este seguimiento prevalece sobre los cortes históricos inferiores: #330 está integrado, no pendiente de merge. 14.1 / W02 / #302 sigue DEFERRED; se requiere evidencia empírica original Windows/MT5 DEMO read-only y dictamen independiente. #331 es el PR documental existente; cada nuevo head requiere sus propios checks y revisión. No se cambian criterios, gates, permisos ni horizonte 15.10.
 
 
-## Corte vigente — 12 de diciembre de 2026 (Colombia)
+## Corte anterior — 12 de diciembre de 2026 (Colombia)
 
 Base inspeccionada: [8ecec098](https://github.com/VladPhil92/Golden-Trade-X/commit/8ecec0985709c5c83637bc6127e87e0ec922b73d). Las cuatro ejecuciones push de esa base (CI [48872928574](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48872928574), Security 48872927874, Reproducible Validation 48872928081 y MQL5 Windows Verification 48872927766) finalizaron success. Las referencias fechadas anteriores se preservan como historial, no como cola vigente.
 
