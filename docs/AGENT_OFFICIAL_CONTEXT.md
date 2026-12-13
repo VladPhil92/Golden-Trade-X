@@ -87,3 +87,19 @@ No provider, timeout, cadence, parser, permission or source registry
 change. Seven offline regression instances cover storage failure modes,
 manifest publication failure and successful replay with the existing
 ledger. Real provider and Windows/MT5 resource acceptance remain separate.
+
+
+## CMI-02 — HTTP transport framing
+
+The existing fixed HTTPS sources remain unchanged. The reader rejects
+duplicate or malformed Content-Length, declared empty/oversized bodies,
+unsupported content encodings and ambiguous transfer framing before
+reading. Identity content and ordinary chunked transfer are supported;
+a declared length must match the returned bytes. Reads remain bounded
+to MAX_BYTES+1 with the existing socket timeout. HTTP protocol exceptions
+are classified as source-level failures, not a successfully captured
+empty feed; no retry, URL expansion or automatic activation is added.
+Eighteen offline fixture cases cover valid framing, header rejection,
+body size mismatch and source isolation on an incomplete HTTP read.
+They do not demonstrate live endpoint availability, actual network
+framing coverage, quotas or resource acceptance on Windows/MT5.
