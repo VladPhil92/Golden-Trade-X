@@ -423,3 +423,127 @@ def test_snapshot_persistence_success_replays_with_ledger(tmp_path):
     assert report["new_order_authorized"] is False
     assert load_snapshot(target, NOW)["all_feeds_parsed_without_error"]
     assert {p.name for p in target.iterdir()} == {"manifest.json", *(sid + ".rss" for sid in SOURCES)}
+
+
+class FixtureRSSResponse:
+    def __init__(self, headers=(), raw=b"<rss/>", failure=None):
+        from email.message import Message
+
+        self.headers = Message()
+        for name, value in headers:
+            self.headers[name] = value
+        self.raw = raw
+        self.failure = failure
+        self.status = 200
+        self.reads = []
+        self.closed = False
+
+    def geturl(self):
+        return SOURCES["FED_MONETARY"][0]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        self.closed = True
+
+    def read(self, limit):
+        self.reads.append(limit)
+        if self.failure is not None:
+            raise self.failure
+        return self.raw[:limit]
+
+
+def install_rss_response(monkeypatch, response):
+    from scripts import agent_official_context as official
+    from types import SimpleNamespace
+
+    calls = []
+
+    def open_response(request, timeout):
+        calls.append((request.full_url, timeout))
+        return response
+
+    monkeypatch.setattr(official, "build_opener",
+                        lambda *_args: SimpleNamespace(open=open_response))
+    return calls
+
+
+@pytest.mark.parametrize("headers", [
+    (),
+    (("Content-Length", "6"),),
+    (("Content-Encoding", "identity"),),
+    (("Transfer-Encoding", "chunked"),),
+])
+def test_http_rss_valid_framing(monkeypatch, headers):
+    from scripts import agent_official_context as official
+
+    response = FixtureRSSResponse(headers)
+    calls = install_rss_response(monkeypatch, response)
+    assert official.fetch_feed("FED_MONETARY") == b"<rss/>"
+    assert calls == [(SOURCES["FED_MONETARY"][0], 10)]
+    assert response.reads == [MAX_BYTES+1]
+    assert response.closed
+
+
+@pytest.mark.parametrize("headers", [
+    (("Content-Length", "0"),),
+    (("Content-Length", str(MAX_BYTES+1)),),
+    (("Content-Length", "-1"),),
+    (("Content-Length", "6, 6"),),
+    (("Content-Length", "6"), ("Content-Length", "6")),
+    (("Content-Length", "00000000006"),),
+    (("Content-Encoding", "gzip"),),
+    (("Transfer-Encoding", "gzip, chunked"),),
+    (("Transfer-Encoding", "chunked"), ("Content-Length", "6")),
+])
+def test_http_rss_rejects_headers_before_read(monkeypatch, headers):
+    from scripts import agent_official_context as official
+
+    response = FixtureRSSResponse(headers)
+    calls = install_rss_response(monkeypatch, response)
+    with pytest.raises(ValueError):
+        official.fetch_feed("FED_MONETARY")
+    assert len(calls) == 1
+    assert response.reads == []
+    assert response.closed
+
+
+@pytest.mark.parametrize("raw, headers", [
+    (b"<rss/>", (("Content-Length", "7"),)),
+    (b"<rss/>", (("Content-Length", "5"),)),
+    (b"", ()),
+    (b"x"*(MAX_BYTES+1), ()),
+])
+def test_http_rss_rejects_bad_body_size(monkeypatch, raw, headers):
+    from scripts import agent_official_context as official
+
+    response = FixtureRSSResponse(headers, raw=raw)
+    calls = install_rss_response(monkeypatch, response)
+    with pytest.raises(ValueError):
+        official.fetch_feed("FED_MONETARY")
+    assert len(calls) == 1
+    assert response.reads == [MAX_BYTES+1]
+    assert response.closed
+
+
+def test_http_rss_protocol_error_stays_source_level(tmp_path, monkeypatch):
+    from http.client import IncompleteRead
+    from scripts import agent_official_context as official
+
+    response = FixtureRSSResponse(failure=IncompleteRead(b"partial", 10))
+    calls = install_rss_response(monkeypatch, response)
+
+    def fetch(sid):
+        return official.fetch_feed(sid) if sid == "FED_MONETARY" else feed(sid)
+
+    target = tmp_path / "snapshot"
+    capture_snapshot(target, fetch=fetch, clock=lambda: NOW)
+    report = load_snapshot(target, NOW)
+    statuses = {r["source_id"]: r["status"] for r in report["source_status"]}
+    assert statuses["FED_MONETARY"] == "UNAVAILABLE"
+    assert statuses["BLS_CPI"] == statuses["BLS_EMPLOYMENT"] == "CAPTURED"
+    assert not (target / "FED_MONETARY.rss").exists()
+    assert len(calls) == 1 and response.closed
+    assert not report["absence_of_news_verified"]
+    assert not report["new_order_authorized"]
