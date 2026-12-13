@@ -1,5 +1,23 @@
 # GTX — Estado verificable de implementación
 
+## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
+
+Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330, fusionado por la cuenta propietaria. En este corte se observaron Security y Reproducible Validation success; CI (10/11 jobs success, Python tests + coverage en curso) y MQL5 Windows aún en curso. Codex exact-head de #330 sin hallazgos; la lista de reviews formales estaba vacía y no se presume aceptación independiente explícita. Este seguimiento sustituye únicamente el estado abierto de #330 del corte anterior: no cambia criterios ni acredita operación. #331 es el único PR documental abierto al seleccionar, su CI anterior no se traslada al nuevo head.
+
+### Matriz de cierre W02 / 14.1 — evaluación de ingeniería, no dictamen independiente
+
+| Criterio preexistente del Plan Maestro | Evidencia disponible / alcance | Pendiente para aceptación |
+|---|---|---|
+| Plan retenido, perfil/calendario y procedencia | Auditor y contratos integrados; informe derivado de recuperación anterior disponible al operador | Originales completos, pin retenido antes de captura, checkout y fuente autenticada; no publicar archivos privados |
+| Sesiones consecutivas e independientes, sin solapamiento ni backfill | Pilotos y pantalla estructural previa; no equivalen a una campaña nativa representativa cerrada | Reconciliación de ventanas, huecos, duplicados, disponibilidad y terminalidad a partir de originales |
+| Checkpoint, exclusión cooperativa y recuperación fail-closed | Código y regresiones sintéticas; diagnósticos #325 | Ensayo de recuperación, coordinación legacy y exclusión en Windows autorizado, con veredicto independiente |
+| Recursos y estabilidad sostenida | #322 verifica trazas retenidas; #329/#330 benchmark sintético de snapshot y foreground | Traza Windows vinculada a campaña, cobertura y revisión de política de recursos; no extrapolar tiempos simulados a MT5 |
+| Ensayo DEMO read-only con cierre verificable | Herramienta de auditoría terminal integrada; piloto dual separado #323/#324 | Confirmar collector/worker detenidos, status/audit canónico, originales preservados y revisión independiente |
+| Decisión de fase | Implementación avanzada, aceptación no acreditada | DEFERRED hasta satisfacer cada criterio; no abrir 14.2 dependiente ni autorizar órdenes |
+
+Handoff mínimo: reutilizar evidencia existente primero. No reiniciar capturas por defecto ni regenerar pins. Si los originales no están accesibles o el proceso no ha terminado, preservar y declarar NOT_PROVIDED/INSUFFICIENT según corresponda. No introducir nuevos thresholds. El expediente público solo registra estados agregados y referencias autorizadas; los originales quedan bajo control del operador. No se ejecutó el auditor canónico ni nuevas pruebas en esta intervención.
+
+
 ## Corte vigente — 12 de diciembre de 2026 (Colombia)
 
 Base inspeccionada: [8ecec098](https://github.com/VladPhil92/Golden-Trade-X/commit/8ecec0985709c5c83637bc6127e87e0ec922b73d). Las cuatro ejecuciones push de esa base (CI [48872928574](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48872928574), Security 48872927874, Reproducible Validation 48872928081 y MQL5 Windows Verification 48872927766) finalizaron success. Las referencias fechadas anteriores se preservan como historial, no como cola vigente.

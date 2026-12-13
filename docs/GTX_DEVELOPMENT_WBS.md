@@ -1,5 +1,10 @@
 # GTX — Desglose unificado del trabajo (WBS) y protocolo de ejecución
 
+## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
+
+Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330, fusionado por la cuenta propietaria. En este corte se observaron Security y Reproducible Validation success; CI (10/11 jobs success, Python tests + coverage en curso) y MQL5 Windows aún en curso. Codex exact-head de #330 sin hallazgos; la lista de reviews formales estaba vacía y no se presume aceptación independiente explícita. Este seguimiento sustituye únicamente el estado abierto de #330 del corte anterior: no cambia criterios ni acredita operación. #331 es el único PR documental abierto al seleccionar, su CI anterior no se traslada al nuevo head.
+
+
 ## Prioridad vigente — 12 de diciembre de 2026
 
 Se sustituye la selección histórica de fase activa de la sección 1 por **14.1 / W02 / #302**, base 8ecec098. No iniciar 14.2-C/E ni nuevos paquetes dependientes. El único PR principal #330 tiene cinco workflows success, cinco escalas success y Codex exact-head sin hallazgos; falta aceptación independiente explícita solicitada. El siguiente trabajo elegible es cierre de revisión, verificación post-merge cuando proceda, documentación de benchmark y handoff de evidencia original bajo #302. No se modifica el esfuerzo estimado sin medición. El ensayo económico sintético 100 ya consta en #301; no repetir por defecto, revisar compatibilidad, retención y aceptación independiente antes de una nueva ejecución. Remitir a [estado vigente](GTX_IMPLEMENTATION_STATUS.md) para el orden y bloqueos. Los criterios, permisos, horizonte y protocolo WBS permanecen intactos.
