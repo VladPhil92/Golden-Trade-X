@@ -1,0 +1,232 @@
+{
+  "schema_version": 1,
+  "kind": "curated_fundamental_research_seed",
+  "period_start": "2026-06-13",
+  "period_end": "2026-12-13",
+  "as_of_date": "2026-12-13",
+  "scope": "Illustrative non-exhaustive evidence; not original news archive or empirical validation.",
+  "events": [
+    {
+      "id": "fed-20260916",
+      "event_date": "2026-09-16",
+      "published_date": "2026-09-16",
+      "category": "monetary_policy",
+      "assets": [
+        "XAUUSD",
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "action": "increase",
+        "change_bp": 25,
+        "target_low_pct": 3.75,
+        "target_high_pct": 4
+      },
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20260916a.htm",
+      "hypothesis": "Higher real yields and tighter liquidity can pressure both assets; response conditional.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "fed-20261028",
+      "event_date": "2026-10-28",
+      "published_date": "2026-10-28",
+      "category": "monetary_policy",
+      "assets": [
+        "XAUUSD",
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "action": "hold",
+        "target_low_pct": 3.75,
+        "target_high_pct": 4,
+        "dissent_favoring_hike": 2
+      },
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261028a.htm",
+      "hypothesis": "Separate unchanged policy from forward-rate repricing.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "fed-20261209",
+      "event_date": "2026-12-09",
+      "published_date": "2026-12-09",
+      "category": "monetary_policy",
+      "assets": [
+        "XAUUSD",
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "action": "increase",
+        "change_bp": 25,
+        "target_low_pct": 4,
+        "target_high_pct": 4.25
+      },
+      "source": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+      "hypothesis": "Tighter conditions may pressure risk assets and increase opportunity cost of gold.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "cpi-202611",
+      "event_date": "2026-12-10",
+      "published_date": "2026-12-10",
+      "reference_month": "2026-11",
+      "category": "inflation",
+      "assets": [
+        "XAUUSD",
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "cpi_mom_pct": -0.1,
+        "cpi_yoy_pct": 3.7
+      },
+      "source": "https://www.bls.gov/news.release/archives/cpi_12102026.htm",
+      "hypothesis": "Disinflation month-on-month and elevated annual inflation can give mixed signals; consensus unknown.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "gold-june-correction",
+      "reference_month": "2026-06",
+      "published_date": "2026-07-01",
+      "category": "gold_market_review",
+      "assets": [
+        "XAUUSD"
+      ],
+      "facts": {
+        "summary": "Gold briefly traded below $4,000 late in June after early-year highs."
+      },
+      "source": "https://www.gold.org/goldhub/research/gold-mid-year-outlook-2026",
+      "hypothesis": "Geopolitical demand can be offset by rate expectations and positioning.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "gold-august",
+      "reference_month": "2026-08",
+      "published_date": "2026-09-09",
+      "category": "gold_market_review",
+      "assets": [
+        "XAUUSD"
+      ],
+      "facts": {
+        "summary": "ETF and derivatives activity accompanied a strong gold rebound."
+      },
+      "source": "https://www.gold.org/goldhub/research/gold-market-commentary-august-2026",
+      "hypothesis": "Test flow and positioning features jointly.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "gold-september",
+      "reference_month": "2026-09",
+      "published_date": "2026-10-07",
+      "category": "gold_market_review",
+      "assets": [
+        "XAUUSD"
+      ],
+      "facts": {
+        "summary": "Rising yields and dollar strength coincided with declining gold despite ETF inflows."
+      },
+      "source": "https://www.gold.org/goldhub/research/gold-market-commentary-september-2026",
+      "hypothesis": "ETF flows alone do not determine direction.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "btc-june-etf",
+      "reference_month": "2026-06",
+      "published_date": null,
+      "category": "btc_etf_flows",
+      "assets": [
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "net_flow_usd_approx": -4510000000
+      },
+      "source": "https://www.theblock.co/news/markets/2026-12-01-spot-bitcoin-etfs-report-worst-month-on-record-november-447656",
+      "hypothesis": "Large outflows may coincide with selling pressure; publication timestamp not verified.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "btc-aug-sep-etf",
+      "reference_months": [
+        "2026-08",
+        "2026-09"
+      ],
+      "published_date": null,
+      "category": "btc_etf_flows",
+      "assets": [
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "august_net_flow_usd_approx": 3460000000,
+        "september_net_flow_usd_approx": 2610000000
+      },
+      "source": "https://am.galaxy.com/insights/research/september-2026-market-commentary",
+      "hypothesis": "Test relationship with subsequent returns; not an intramonth signal.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    },
+    {
+      "id": "btc-nov-etf",
+      "reference_month": "2026-11",
+      "published_date": null,
+      "category": "btc_etf_flows",
+      "assets": [
+        "BTCUSD",
+        "BTCUSDT"
+      ],
+      "facts": {
+        "net_flow_usd_approx": -6200000000
+      },
+      "source": "https://am.galaxy.com/insights/research/november-2026-market-commentary",
+      "hypothesis": "Outflows, dollar strength and leveraged liquidation may interact.",
+      "received_at_utc": null,
+      "available_at_utc": null,
+      "evidence_status": "RETROSPECTIVE_RESEARCH_ONLY",
+      "eligible_for_causal_replay": false,
+      "eligible_for_execution": false
+    }
+  ],
+  "restrictions": [
+    "No invented receipt time or consensus.",
+    "Monthly observations are retrospective and not intramonth features.",
+    "No automatic import into production, training, replay, signals, or order paths.",
+    "Do not infer causality or guarantee profitability."
+  ]
+}
