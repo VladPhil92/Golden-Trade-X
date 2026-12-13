@@ -69,3 +69,21 @@ failed attempts, verification overrun and schema-1 rejection. No campaign
 is started here. Exact-head and post-merge checks and review remain
 required before any separately approved real-provider pilot.
 No change to MT5, sources, credentials, quotas, training or orders.
+
+
+## CMI-02 — Local persistence failure isolation
+
+Transport and parser failures remain source-level UNAVAILABLE observations.
+A failure opening, writing, flushing, syncing or closing a retained RSS
+file instead aborts the whole snapshot: preserve the incomplete directory
+and previously written bytes, do not retry or treat it as a finalized
+snapshot. The producer checks write length and syncs each successful
+response before publishing the manifest exclusively through the existing
+local report publication helper. Publication uses a temporary file and
+same-filesystem hard link, with no overwrite; failure is explicit and
+the raw observations remain retained. This is not a power-loss durability
+guarantee or recovery authorization. Use a supported local filesystem.
+No provider, timeout, cadence, parser, permission or source registry
+change. Seven offline regression instances cover storage failure modes,
+manifest publication failure and successful replay with the existing
+ledger. Real provider and Windows/MT5 resource acceptance remain separate.
