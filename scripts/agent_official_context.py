@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import time
 import subprocess
 import sys
@@ -20,10 +21,12 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 try:
     from scripts.agent_memory import strict_json
+    from scripts import agent_report_publication as publication
     from scripts.economic_calendar_contract import canonical_calendar_snapshot, canonical_calendar_sha256
     from scripts.agent_perception import build_world, parse_context, MAX_CONTEXT, MAX_CONTEXT_AGE
 except ModuleNotFoundError:
     from agent_memory import strict_json
+    import agent_report_publication as publication
     from economic_calendar_contract import canonical_calendar_snapshot, canonical_calendar_sha256
     from agent_perception import build_world, parse_context, MAX_CONTEXT, MAX_CONTEXT_AGE
 
@@ -144,22 +147,30 @@ def capture_snapshot(folder, fetch=fetch_feed, clock=time.time):
         last_observed = received
         try:
             articles, rejected = parse_feed(raw, sid, received)
-            name = sid + ".rss"
-            with (folder / name).open("xb") as handle:
-                handle.write(raw)
-            records.append({"source_id": sid, "url": url, "status": "CAPTURED",
-                            "filename": name, "sha256": digest(raw), "bytes": len(raw),
-                            "received_at": received, "parsed_items": len(articles),
-                            "rejected_items": rejected})
         except (ValueError, TypeError, OSError, ET.ParseError, OverflowError) as exc:
             records.append({"source_id": sid, "url": url, "status": "UNAVAILABLE",
                             "error_type": type(exc).__name__})
+            continue
+        # A local persistence failure is not a provider outage. Leave all
+        # retained bytes untouched for review and never finalize this snapshot.
+        name = sid + ".rss"
+        with (folder / name).open("xb") as handle:
+            if handle.write(raw) != len(raw):
+                raise OSError("incomplete RSS response write")
+            handle.flush()
+            os.fsync(handle.fileno())
+        records.append({"source_id": sid, "url": url, "status": "CAPTURED",
+                        "filename": name, "sha256": digest(raw), "bytes": len(raw),
+                        "received_at": received, "parsed_items": len(articles),
+                        "rejected_items": rejected})
     end = epoch(int(clock()))
     if end < last_observed:
         raise ValueError("host clock regressed; snapshot not finalized")
     manifest = {"schema": 1, "model": MODEL, "started_at": start, "completed_at": end,
                 "sources": records, "new_order_authorized": False}
-    save_json(folder / "manifest.json", manifest)
+    manifest_raw = (json.dumps(manifest, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    destination = publication.output_path(folder / "manifest.json", ())
+    publication.publish_bytes(destination, manifest_raw, MAX_BYTES)
     return manifest
 
 
