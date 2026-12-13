@@ -274,3 +274,61 @@ def test_isolated_rss_real_child_offline_snapshot(tmp_path, monkeypatch):
     assert result["new_order_authorized"] is False
     assert result["completed_at"] == NOW
     assert load_snapshot(target, NOW)["all_feeds_parsed_without_error"]
+
+
+@pytest.mark.parametrize("stamps, malformed_first", [
+    ([NOW, NOW+10, NOW+5, NOW+20, NOW+21], False),
+    ([NOW, NOW+10, NOW+5, NOW+20, NOW+21], True),
+    ([NOW, NOW-1, NOW+10, NOW+20, NOW+21], False),
+])
+def test_snapshot_rejects_clock_regression_even_if_clock_recovers(
+        tmp_path, stamps, malformed_first):
+    target = tmp_path/"regressed"
+    ticks = iter(stamps)
+    calls = []
+
+    def fetch(sid):
+        calls.append(sid)
+        if malformed_first and len(calls) == 1:
+            return b"not XML"
+        return feed(sid)
+
+    with pytest.raises(ValueError, match="host clock regressed"):
+        capture_snapshot(target, fetch=fetch, clock=lambda: next(ticks))
+    assert target.is_dir()
+    assert not (target/"manifest.json").exists()
+    assert len(calls) == (1 if stamps[1] < NOW else 2)
+
+
+def test_final_clock_regression_after_malformed_last_feed(tmp_path):
+    target = tmp_path/"regressed"
+    ticks = iter([NOW, NOW+1, NOW+2, NOW+10, NOW+5])
+
+    def fetch(sid):
+        return b"not XML" if sid == "BLS_EMPLOYMENT" else feed(sid)
+
+    with pytest.raises(ValueError, match="host clock regressed"):
+        capture_snapshot(target, fetch=fetch, clock=lambda: next(ticks))
+    assert not (target/"manifest.json").exists()
+    assert (target/"FED_MONETARY.rss").is_file()
+
+
+def test_rate_limited_feed_distinct_from_empty_success(tmp_path):
+    from urllib.error import HTTPError
+
+    target = tmp_path/"partial"
+    ticks = iter([NOW, NOW+1, NOW+2, NOW+3])
+
+    def fetch(sid):
+        if sid == "FED_MONETARY":
+            raise HTTPError(SOURCES[sid][0], 429, "rate limited", {}, None)
+        return rss() if sid == "BLS_CPI" else feed(sid)
+
+    capture_snapshot(target, fetch=fetch, clock=lambda: next(ticks))
+    report = load_snapshot(target, NOW+3)
+    statuses = {r["source_id"]: r["status"] for r in report["source_status"]}
+    assert statuses == {"FED_MONETARY": "UNAVAILABLE", "BLS_CPI": "NO_ITEMS",
+                        "BLS_EMPLOYMENT": "CAPTURED"}
+    assert len(report["context"]) == 1
+    assert not report["absence_of_news_verified"]
+    assert not report["new_order_authorized"]
