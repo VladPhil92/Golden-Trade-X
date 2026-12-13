@@ -71,3 +71,97 @@ def present_module(state: ShellState):
         ],
     }
     return report
+
+
+# Local explanatory copy only. The existing catalog and navigation remain
+# authoritative for the view IDs; this mapping never describes live state.
+_GUIDANCE = MappingProxyType({
+    View.OVERVIEW: (
+        "Comprende el estado general del sistema y sus resultados conciliados.",
+        "Understand overall system status and reconciled results.",
+        "Un balance o rendimiento no disponible no equivale a cero.",
+        "An unavailable balance or return is not zero."),
+    View.ACCOUNTS: (
+        "Consulta la identidad verificada de la cuenta y del bróker.",
+        "Review verified account and broker identity.",
+        "Esta preparación no detecta MT5 ni solicita credenciales.",
+        "This preparation does not detect MT5 or request credentials."),
+    View.MARKET: (
+        "Compara las siete temporalidades y, cuando se integre, el contexto económico.",
+        "Compare seven timeframes and, once integrated, economic context.",
+        "Los datos sintéticos no son cotizaciones ni señales de mercado.",
+        "Synthetic data is not a market quote or signal."),
+    View.DECISIONS: (
+        "Examina los motivos, la incertidumbre y la evidencia de cada decisión.",
+        "Examine decision rationale, uncertainty and evidence.",
+        "Una hipótesis o abstención no es una orden ni un permiso de ejecución.",
+        "A hypothesis or abstention is not an order or execution permission."),
+    View.OPERATIONS: (
+        "Distingue posiciones, órdenes y ejecuciones confirmadas.",
+        "Distinguish confirmed positions, orders and fills.",
+        "Un resultado desconocido no confirma que una orden haya fallado.",
+        "An unknown result does not confirm an order failed."),
+    View.RISK: (
+        "Consulta exposición, límites y bloqueos del guardián independiente.",
+        "Review exposure, limits and independent guardian locks.",
+        "La interfaz no puede modificar límites ni levantar bloqueos.",
+        "The interface cannot modify limits or clear locks."),
+    View.PORTFOLIO: (
+        "Examina la exposición agregada y la dependencia entre activos.",
+        "Review aggregate exposure and dependence between assets.",
+        "La correlación no garantiza protección ni diversificación.",
+        "Correlation does not guarantee protection or diversification."),
+    View.PERFORMANCE: (
+        "Consulta resultados netos, costes y flujos conciliados.",
+        "Review reconciled net results, costs and cash flows.",
+        "Un resultado de simulación no representa rendimiento de una cuenta.",
+        "A simulation result is not account performance."),
+    View.MEMORY: (
+        "Consulta cobertura, calidad y procedencia de la evidencia.",
+        "Review evidence coverage, quality and provenance.",
+        "Una huella digital no demuestra por sí sola la autenticidad del origen.",
+        "A digest alone does not establish source authenticity."),
+    View.LEARNING: (
+        "Consulta experimentos, particiones y modelos evaluados.",
+        "Review experiments, splits and evaluated models.",
+        "Evaluar un modelo no autoriza su promoción ni su uso operativo.",
+        "Evaluating a model does not authorize promotion or operational use."),
+    View.SYSTEM: (
+        "Consulta recursos, incidentes y continuidad del sistema.",
+        "Review system resources, incidents and continuity.",
+        "Sin evidencia actual, la salud del sistema es desconocida.",
+        "Without current evidence, system health is unknown."),
+    View.ADMINISTRATION: (
+        "Comprende las preferencias y el alcance de las autorizaciones.",
+        "Understand preferences and the scope of authorizations.",
+        "Cerrar una ventana no equivale a detener el motor.",
+        "Closing a window is not equivalent to stopping the engine."),
+})
+
+
+def present_operator_guidance(state: ShellState):
+    """Return bilingual, disconnected help copy for the current local view.
+
+    This function does not modify the existing presentation contract. It does
+    not load evidence, infer availability, recommend trades, expose commands or
+    execute any action. Even the built-in fixture leaves all guidance offline.
+    """
+    module = present_module(state)["module"]
+    es = state.language is Language.ES
+    copy = _GUIDANCE[state.view]
+    return {
+        "schema_version": 1,
+        "view": module["id"],
+        "language": state.language.value,
+        "scope": "OFFLINE_GUIDANCE_ONLY",
+        "integration_status": module["integration_status"],
+        "roadmap_dependency": module["roadmap_dependency"],
+        "purpose": copy[0 if es else 1],
+        "limitation": copy[2 if es else 3],
+        "notice": ("Ayuda preparatoria; no describe el estado actual de GTX."
+                   if es else "Preparatory help; not the current state of GTX."),
+        "connection": "UNKNOWN",
+        "new_order_authorized": False,
+        "risk_changes_authorized": False,
+        "model_promotion_authorized": False,
+    }
