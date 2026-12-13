@@ -6,6 +6,10 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 
 Puntos de entrada: [Plan Maestro](GTX_MASTER_ROADMAP.md), [estado verificable](GTX_IMPLEMENTATION_STATUS.md), [mapa de repositorio](REPOSITORY_MAP.md), [arquitectura](ARCHITECTURE.md), [constitución GTX-FIO](AGENT_MASTER_SPECIFICATION.md), [índice de capacidades](CAPABILITY_INDEX.md), [campaña oficial](L4_OFFICIAL_OOS_CAMPAIGN.md), [ensayo de escala](AGENT_SIGNED_CAMPAIGN_SCALE.md) y [auditorías](audits/). Los documentos históricos conservan su alcance original; los estados vigentes se contrastan con el commit y los checks exactos.
 
+## Investigación externa (propuestas, no aceptación)
+
+- [Ingeniería inversa de Day-Trader-Skill](audits/DAY_TRADER_SKILL_REVERSE_ENGINEERING.md): mecanismos observados, comparación con GTX, brechas para revisión 14.1 y candidatos diferidos al resto de fases. No altera gates ni activa ejecución.
+
 ## Documentos existentes al corte
 - [ADAPTIVE_MULTI_ASSET_ANALYSIS_V33.md](ADAPTIVE_MULTI_ASSET_ANALYSIS_V33.md)
 - [AGENT_ACQUISITION_RUNTIME.md](AGENT_ACQUISITION_RUNTIME.md)
