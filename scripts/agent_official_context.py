@@ -15,6 +15,7 @@ import sys
 from datetime import datetime
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
+from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -61,12 +62,34 @@ def fetch_feed(source_id):
     request = Request(url, headers={"User-Agent": "GoldenTradeX-Research/1.0",
                                     "Accept": "application/rss+xml, application/xml, text/xml",
                                     "Accept-Encoding": "identity"})
-    with build_opener(NoRedirect()).open(request, timeout=10) as response:
-        if response.status != 200 or response.geturl() != url:
-            raise ValueError("unexpected RSS response")
-        raw = response.read(MAX_BYTES + 1)
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=10) as response:
+            if response.status != 200 or response.geturl() != url:
+                raise ValueError("unexpected RSS response")
+            lengths = response.headers.get_all("Content-Length", [])
+            encodings = response.headers.get_all("Content-Encoding", [])
+            transfers = response.headers.get_all("Transfer-Encoding", [])
+            if encodings and [v.strip().lower() for v in encodings] != ["identity"]:
+                raise ValueError("unsupported RSS content encoding")
+            if transfers and ([v.strip().lower() for v in transfers] != ["chunked"]
+                              or lengths):
+                raise ValueError("ambiguous or unsupported RSS transfer framing")
+            expected = None
+            if lengths:
+                value = lengths[0].strip()
+                if (len(lengths) != 1 or not value.isascii() or not value.isdecimal()
+                        or len(value) > 10):
+                    raise ValueError("invalid RSS content length")
+                expected = int(value)
+                if not 0 < expected <= MAX_BYTES:
+                    raise ValueError("empty or oversized RSS response")
+            raw = response.read(MAX_BYTES + 1)
+    except HTTPException as exc:
+        raise ValueError("RSS HTTP protocol failure") from exc
     if not raw or len(raw) > MAX_BYTES:
         raise ValueError("empty or oversized RSS response")
+    if expected is not None and len(raw) != expected:
+        raise ValueError("RSS content length mismatch")
     return raw
 
 
