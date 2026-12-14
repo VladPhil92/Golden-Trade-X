@@ -204,3 +204,26 @@ does not establish causal price effects, asset relevance, calibrated
 sentiment, source authenticity, news completeness or predictive value.
 No network retrieval, training, scheduler, trade, or change to permissions
 or gates. This is isolated offline preparation, not 14.2/14.3 acceptance.
+
+
+## Explicit session memory review (offline)
+
+The operator may request a read-only semantic experience report at one
+retained journal checkpoint and the matching session_closed decision
+cutoff. The request contains schema:1, checkpoint (seq and event_hash),
+decision_at_utc, server, symbol, offset_seconds and max_rows (1–100).
+The journal verifies its entire local chain; only the pinned prefix
+enters the existing semantic evaluator. The selection is restricted to
+the exact source/symbol/offset. The report counts all matching statuses,
+resolved hits and misses, and returns at most the requested number of
+recent observations. Pending and conflicting outcomes are not scored.
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --event session-event.json --memory-review memory-query.json --output memory-review.json
+
+The new output binds the query, route, semantic report and checkpoint.
+It is not a new journal entry, an independently authenticated session
+boundary, a learned model, an actual trade or a measure of net P&L. The
+semantic evaluator's M15 directional hypotheses are not the integrated
+scenario engine's full predictive contract. Prefix limits and output
+row limits do not bound the legacy full-chain verification's RAM/CPU.
+No automatic dispatch, training, model promotion or risk/authority change.

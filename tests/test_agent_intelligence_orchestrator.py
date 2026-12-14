@@ -526,3 +526,80 @@ def test_aligned_context_cli(journal, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         orch.main()
     assert exc.value.code == 2 and output.read_bytes() == before
+
+
+def memory_query(journal, at, *, symbol="BTCUSD", limit=100):
+    last = journal.history()[-1]
+    return orch.encoded({"schema": 1, "checkpoint": {"seq": last["seq"], "event_hash": last["event_hash"]},
+                         "decision_at_utc": at, "server": "TEST-DEMO", "symbol": symbol,
+                         "offset_seconds": 0, "max_rows": limit})
+
+
+def test_session_memory_pinned_prefix_and_no_future_outcomes(journal):
+    raw = memory_query(journal, NOW)
+    event = batch_event("session_closed", NOW)
+    first = orch.review_session_memory(journal.path, event, raw)
+    assert first["status_counts"] == {"PENDING": 1}
+    assert first["descriptive_accuracy"] is None
+    archive(journal, "later", payload(NOW+1800))
+    before = journal.history()
+    assert orch.review_session_memory(journal.path, event, raw) == first
+    resolved = orch.review_session_memory(journal.path, batch_event("session_closed", NOW+1800),
+                                          memory_query(journal, NOW+1800, limit=1))
+    assert resolved["resolved_hits"] == 1 and resolved["resolved_misses"] == 0
+    assert resolved["returned_observations"] == 1
+    assert resolved["omitted_observations"] == 1
+    assert resolved["actual_account_pnl"] is None
+    assert all(resolved[key] is False for key in orch.AUTHORITY)
+    assert not resolved["training_authorized"]
+    assert journal.history() == before
+    digest = resolved.pop("memory_sha256")
+    assert digest == orch.sha(orch.encoded(resolved))
+
+
+def test_session_memory_conflict_excluded_and_symbol_isolated(journal):
+    archive(journal, "b", payload(NOW+1800))
+    archive(journal, "c", payload(NOW+2700, change_target=True))
+    event = batch_event("session_closed", NOW+2700)
+    result = orch.review_session_memory(journal.path, event, memory_query(journal, NOW+2700))
+    assert result["status_counts"]["CONFLICTING_OUTCOME"] == 1
+    assert result["resolved_hits"] == 0
+    assert result["resolved_misses"] == 0
+    empty = orch.review_session_memory(journal.path, event, memory_query(journal, NOW+2700, symbol="XAUUSD"))
+    assert empty["matching_observations"] == 0
+    assert empty["descriptive_accuracy"] is None
+
+
+def test_session_memory_rejects_future_or_wrong_checkpoint(journal):
+    archive(journal, "later", payload(NOW+1800))
+    event = batch_event("session_closed", NOW)
+    query = json.loads(memory_query(journal, NOW))
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_session_memory(journal.path, event, orch.encoded(query))
+    query["checkpoint"]["event_hash"] = "0"*64
+    with pytest.raises(ValueError, match="checkpoint"):
+        orch.review_session_memory(journal.path, event, orch.encoded(query))
+
+
+@pytest.mark.parametrize("change", [{"max_rows": True}, {"max_rows": 101},
+    {"offset_seconds": 1}, {"decision_at_utc": NOW+1}, {"symbol": "../bad"},
+    {"training_authorized": True}])
+def test_session_memory_invalid_query(journal, change):
+    query = json.loads(memory_query(journal, NOW))
+    query.update(change)
+    with pytest.raises(ValueError):
+        orch.review_session_memory(journal.path, batch_event("session_closed"), orch.encoded(query))
+
+
+def test_session_memory_cli_exclusive(journal, tmp_path, monkeypatch):
+    event, query, output = [tmp_path/name for name in ("memory-event.json", "query.json", "memory.json")]
+    event.write_bytes(batch_event("session_closed"))
+    query.write_bytes(memory_query(journal, NOW))
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--db", str(journal.path),
+                        "--event", str(event), "--memory-review", str(query), "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_MEMORY_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before

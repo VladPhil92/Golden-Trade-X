@@ -570,6 +570,93 @@ def review_market_context(db, request_raw, market_event_raw, news_event_raw, sna
     return result
 
 
+MAX_MEMORY_REQUEST_BYTES = 4096
+MAX_MEMORY_ROWS = 100
+
+
+def review_session_memory(db, event_raw, memory_raw):
+    """Read-only retrieval of directional evidence, not model learning."""
+    route = route_event(event_raw)
+    if route["event_type"] != "session_closed":
+        raise ValueError("memory review requires session_closed event")
+    if type(memory_raw) is not bytes or not 0 < len(memory_raw) <= MAX_MEMORY_REQUEST_BYTES:
+        raise ValueError("invalid memory request size")
+    query = contracts.parse(memory_raw)
+    fields = {"schema", "checkpoint", "decision_at_utc", "server", "symbol",
+              "offset_seconds", "max_rows"}
+    if (type(query) is not dict or set(query) != fields
+            or type(query["schema"]) is not int or query["schema"] != 1):
+        raise ValueError("invalid memory request contract")
+    cp = query["checkpoint"]
+    if (type(cp) is not dict or set(cp) != {"seq", "event_hash"}
+            or type(cp["seq"]) is not int or not 1 <= cp["seq"] <= gateway.MAX_PREFIX_EVENTS
+            or type(cp["event_hash"]) is not str or not gateway.HASH.fullmatch(cp["event_hash"])):
+        raise ValueError("invalid memory checkpoint")
+    cutoff = query["decision_at_utc"]
+    if type(cutoff) is not int or cutoff != route["decision_at_utc"]:
+        raise ValueError("memory cutoff mismatch")
+    server, symbol, offset, limit = (query[k] for k in
+                                    ("server", "symbol", "offset_seconds", "max_rows"))
+    if (type(server) is not str or not 0 < len(server) <= 128 or server != server.strip()
+            or type(symbol) is not str or not gateway.SYMBOL.fullmatch(symbol)
+            or type(offset) is not int or abs(offset) > 50400 or offset % 900
+            or type(limit) is not int or not 1 <= limit <= MAX_MEMORY_ROWS):
+        raise ValueError("invalid memory selection")
+
+    from scripts.agent_memory import Journal
+    from scripts.agent_command_center import PinnedHistory
+    from scripts.agent_semantic_memory import evidence_report
+
+    # Journal.history verifies the full local chain; only the pinned prefix
+    # is passed to the semantic evaluator. No later outcomes are admitted.
+    events = Journal(db).history((cp["seq"], cp["event_hash"]))[:cp["seq"]]
+    if events[-1]["event_time"] > cutoff:
+        raise ValueError("memory checkpoint unavailable at cutoff")
+    report = evidence_report(PinnedHistory(events))
+    if (report["journal_checkpoint"] != cp
+            or report["scope"] != "OFFLINE_DIRECTIONAL_EVIDENCE_ONLY"
+            or any(report.get(k) is not False for k in (
+                "new_order_authorized", "resource_acquisition_authorized",
+                "source_authentication_verified", "calibration_verified", "profitability_verified"))):
+        raise ValueError("unexpected semantic evidence scope or authority")
+    rows = [row for row in report["outcomes"]
+            if (row["server"], row["symbol"], row["offset"]) == (server, symbol, offset)]
+    counts, hits, misses = {}, 0, 0
+    for row in rows:
+        available = row["outcome_available_at"]
+        if not row["as_of"] <= row["archived_at"] <= cutoff or (
+                available is not None and not row["archived_at"] <= available <= cutoff):
+            raise ValueError("memory outcome unavailable at cutoff")
+        status = row["status"]
+        counts[status] = counts.get(status, 0) + 1
+        if status == "RESOLVED":
+            if type(row["directional_hit"]) is not bool or available is None:
+                raise ValueError("invalid resolved memory outcome")
+            hits += int(row["directional_hit"])
+            misses += int(not row["directional_hit"])
+        elif row["directional_hit"] is not None:
+            raise ValueError("unresolved memory outcome scored")
+    recent = sorted(rows, key=lambda row: (row["as_of"], row["event_hash"]))[-limit:]
+    result = {"schema": 1, "model": "GTX_SESSION_MEMORY_REVIEW_V1",
+              "status": "OFFLINE_MEMORY_REVIEW_ONLY", "route": route,
+              "request_sha256": sha(memory_raw), "journal_checkpoint": cp,
+              "checkpoint_state": report["current_state"], "semantic_sha256": sha(encoded(report)),
+              "scope": {"server": server, "symbol": symbol, "offset_seconds": offset},
+              "matching_observations": len(rows), "status_counts": dict(sorted(counts.items())),
+              "resolved_hits": hits, "resolved_misses": misses,
+              "returned_observations": len(recent), "omitted_observations": len(rows)-len(recent),
+              "recent_observations": recent,
+              "descriptive_accuracy": hits/(hits+misses) if hits+misses else None,
+              "actual_account_pnl": None, "training_authorized": False,
+              "calibration_verified": False, "profitability_verified": False,
+              "source_authentication_verified": False, "scheduler_active": False,
+              "network_requests_performed": False, **dict.fromkeys(AUTHORITY, False)}
+    result["memory_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("memory review exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -589,6 +676,7 @@ def main():
     parser.add_argument("--news-snapshot", nargs=2, action="append", metavar=("DIRECTORY", "MANIFEST_SHA256"))
     parser.add_argument("--publication-id")
     parser.add_argument("--market-event", type=Path)
+    parser.add_argument("--memory-review", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -599,7 +687,16 @@ def main():
             raise ValueError("screen-batch requires event-batch")
         if args.market_event is not None and (args.news_snapshot is None or args.publication_id is None):
             raise ValueError("market-event requires explicit news review inputs")
-        if args.news_snapshot is not None or args.publication_id is not None:
+        if args.memory_review is not None:
+            if (event is None or args.db is None or args.request is not None
+                    or args.news_snapshot is not None or args.publication_id is not None
+                    or args.market_event is not None or args.event_batch is not None
+                    or args.route_only or args.screen_batch or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("memory review requires only event, db, memory-review and output")
+            result = review_session_memory(args.db, event,
+                                           read(args.memory_review, MAX_MEMORY_REQUEST_BYTES))
+        elif args.news_snapshot is not None or args.publication_id is not None:
             if (event is None or args.news_snapshot is None or args.publication_id is None
                     or args.event_batch is not None or args.route_only or args.screen_batch
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
@@ -643,7 +740,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256")))))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256"))))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
