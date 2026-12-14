@@ -138,3 +138,24 @@ reservation, RAM/CPU limit, authenticated event stream or approval. It
 does not execute the research cycle, access a journal, connect to MT5 or
 call any adapter. The existing explicit one-event research entrypoint is
 unchanged. No permission, acceptance criterion or roadmap change.
+
+
+## Selective capability preflight (offline)
+
+The optional --screen-batch switch recomputes the batch plan from original
+event strings, reads the existing catalog and permission policy, and takes
+one fresh inventory snapshot. It screens each planned static route against
+its exact prerequisite order, allowed planning IDs, source and dependency
+readiness, and the evidence gateway/orchestrator. An invalid earlier
+eligible event blocks later eligible events in the same batch. Deferred
+routes are never promoted. The report binds catalog/policy hashes and
+selected source fingerprints, counts selected stage calls and records zero
+actual adapter calls. Unselected capabilities are not dispatched.
+
+    python -m scripts.agent_intelligence_orchestrator --event-batch batch.json --screen-batch --output selection.json
+
+The inventory still scans the registered source catalog. Reuse is limited
+to this single metadata invocation; no claim of lower RAM, CPU or measured
+latency, persistent queue, live resource enforcement or execution authority.
+A subsequent explicit research cycle must independently revalidate its
+inputs, registry and evidence. No permission or gate changes.

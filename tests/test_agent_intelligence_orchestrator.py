@@ -290,3 +290,86 @@ def test_event_batch_cli_exclusive_metadata_report(tmp_path, monkeypatch):
         orch.main()
     assert exc.value.code == 2
     assert output.read_bytes() == before
+
+
+def selection_batch():
+    return orch.encoded({"schema": 1,
+                         "events": [batch_event("bar_closed", NOW-1).decode(),
+                                    batch_event("research_assumptions").decode(),
+                                    batch_event("news_published").decode()],
+                         "max_cycles": 2, "max_stage_calls": 5})
+
+
+def install_selection_inventory(monkeypatch, unavailable=None, missing=False):
+    calls = []
+    def fake(root, catalog_raw, policy_raw, targets=()):
+        calls.append(targets)
+        caps = orch.contracts.registry(catalog_raw)
+        return {"plan": {"status": "INVENTORY_ONLY"},
+                "input_hashes": {"registry": orch.sha(catalog_raw), "permissions": orch.sha(policy_raw)},
+                "inventory": {"uncatalogued_modules": [],
+                              "missing_registered_modules": ["missing.py"] if missing else [],
+                              "capabilities": {key: {"inventory_ready": key != unavailable,
+                                  "modules": {p: {"status": "PRESENT", "sha256": "a"*64}
+                                              for p in cap["modules"]}}
+                                  for key, cap in caps.items()}},
+                **dict.fromkeys(orch.AUTHORITY, False)}
+    monkeypatch.setattr(orch.registry, "report", fake)
+    monkeypatch.setattr(orch, "run_event", lambda *a, **kw: pytest.fail("selection dispatched"))
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("selection dispatched"))
+    return calls
+
+
+def test_selection_one_inventory_and_only_necessary_skills(monkeypatch):
+    calls = install_selection_inventory(monkeypatch)
+    result = orch.screen_event_batch(selection_batch())
+    assert calls == [()]
+    assert result["selected_skill_calls"] == {"perception": 2, "dynamic_world": 1,
+                                              "scenario_intelligence": 1, "cognition": 1}
+    assert result["selected_stage_calls"] == 5
+    assert result["adapter_calls_completed"] == 0
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["resource_limits_enforced"]
+    assert len(result["source_fingerprints"]) == 6
+    digest = result.pop("selection_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+@pytest.mark.parametrize("unavailable,missing", [("dynamic_world", False),
+    ("evidence_gateway", False), ("intelligence_orchestrator", False), (None, True)])
+def test_selection_blocked_prefix_and_deferred_contract(monkeypatch, unavailable, missing):
+    calls = install_selection_inventory(monkeypatch, unavailable, missing)
+    result = orch.screen_event_batch(selection_batch())
+    assert calls == [()]
+    assert result["selected_stage_calls"] == 0
+    assert result["events"][0]["status"] == "BLOCKED_PREFLIGHT"
+    assert "EARLIER_EVENT_BLOCKED" in result["events"][2]["review_flags"]
+    assert result["events"][1]["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    assert result["source_fingerprints"] == {}
+
+
+def test_selection_policy_denial_blocks_before_dispatch(monkeypatch):
+    install_selection_inventory(monkeypatch)
+    original = orch.registry.read_config
+    def denied(path):
+        raw = original(path)
+        if path.name == "permissions.json":
+            policy = json.loads(raw)
+            policy["allowed_planning"].remove("dynamic_world")
+            return orch.encoded(policy)
+        return raw
+    monkeypatch.setattr(orch.registry, "read_config", denied)
+    result = orch.screen_event_batch(selection_batch())
+    assert "PLANNING_DENIED:dynamic_world" in result["events"][0]["review_flags"]
+    assert result["selected_stage_calls"] == 0
+
+
+def test_selection_cli_report(tmp_path, monkeypatch):
+    install_selection_inventory(monkeypatch)
+    batch = tmp_path/"batch.json"
+    batch.write_bytes(selection_batch())
+    output = tmp_path/"selection.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event-batch", str(batch),
+                        "--screen-batch", "--output", str(output)])
+    orch.main()
+    assert json.loads(output.read_bytes())["status"] == "METADATA_SELECTION_ONLY"

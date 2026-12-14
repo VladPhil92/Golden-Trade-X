@@ -388,6 +388,70 @@ def plan_event_batch(batch_raw):
                        max_cycles=batch["max_cycles"], max_stage_calls=batch["max_stage_calls"])
 
 
+def screen_event_batch(batch_raw):
+    """Select eligible static research skills using one fresh inventory per batch."""
+    plan = plan_event_batch(batch_raw)
+    root = registry.ROOT
+    catalog_raw = registry.read_config(root / registry.REGISTRY_PATH)
+    policy_raw = registry.read_config(root / registry.PERMISSIONS_PATH)
+    caps = contracts.registry(catalog_raw)
+    allowed = contracts.permissions(policy_raw, caps)
+    snapshot = registry.report(root, catalog_raw, policy_raw)
+    require_denied(snapshot)
+    if snapshot["plan"]["status"] != "INVENTORY_ONLY":
+        raise ValueError("unexpected batch inventory status")
+    inventory = snapshot["inventory"]
+    global_flags = []
+    if inventory["uncatalogued_modules"]:
+        global_flags.append("UNCATALOGUED_MODULES")
+    if inventory["missing_registered_modules"]:
+        global_flags.append("MISSING_REGISTERED_MODULES")
+    rows, selected, fingerprints = [], {}, {}
+    blocked_prefix = False
+    for row in plan["events"]:
+        route = row["route"]
+        flags = []
+        status = row["status"]
+        skills = []
+        if status == "PLANNED_OFFLINE":
+            order = contracts.topological(caps, route["candidate_skills"])
+            flags.extend(global_flags)
+            if order != route["candidate_skills"]:
+                flags.append("STATIC_ROUTE_MISMATCH")
+            for key in order:
+                if key not in allowed:
+                    flags.append("PLANNING_DENIED:" + key)
+            for key in [*order, "evidence_gateway", "intelligence_orchestrator"]:
+                if not inventory["capabilities"][key]["inventory_ready"]:
+                    flags.append("INVENTORY_NOT_READY:" + key)
+            if blocked_prefix:
+                flags.append("EARLIER_EVENT_BLOCKED")
+            if flags:
+                status = "BLOCKED_PREFLIGHT"
+                blocked_prefix = True
+            else:
+                status = "SELECTED_OFFLINE_METADATA"
+                skills = order
+                for key in skills:
+                    selected[key] = selected.get(key, 0) + 1
+                for key in [*skills, "evidence_gateway", "intelligence_orchestrator"]:
+                    fingerprints[key] = inventory["capabilities"][key]["modules"]
+        rows.append({"event_sha256": route["event_sha256"], "status": status,
+                     "selected_skills": skills, "review_flags": sorted(set(flags))})
+    result = {"schema": 1, "model": "GTX_EVENT_BATCH_SELECTION_V1",
+              "status": "METADATA_SELECTION_ONLY", "batch_plan_sha256": plan["plan_sha256"],
+              "input_hashes": snapshot["input_hashes"], "events": rows,
+              "selected_skill_calls": selected, "selected_stage_calls": sum(selected.values()),
+              "source_fingerprints": fingerprints, "inventory_snapshots": 1,
+              "adapter_calls_completed": 0, "scheduler_active": False,
+              "resource_limits_enforced": False, "event_source_authenticated": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["selection_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("batch selection exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -403,17 +467,21 @@ def main():
     parser.add_argument("--event", type=Path)
     parser.add_argument("--route-only", action="store_true")
     parser.add_argument("--event-batch", type=Path)
+    parser.add_argument("--screen-batch", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.output.suffix.lower() != ".json":
             raise ValueError("new JSON output required")
         event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
+        if args.screen_batch and args.event_batch is None:
+            raise ValueError("screen-batch requires event-batch")
         if args.event_batch is not None:
             if (event is not None or args.route_only or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
                 raise ValueError("event-batch requires only batch and output")
-            result = plan_event_batch(read(args.event_batch, MAX_BATCH_BYTES))
+            batch = read(args.event_batch, MAX_BATCH_BYTES)
+            result = screen_event_batch(batch) if args.screen_batch else plan_event_batch(batch)
         elif args.route_only:
             if (event is None or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
@@ -433,7 +501,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256"))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256")))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
