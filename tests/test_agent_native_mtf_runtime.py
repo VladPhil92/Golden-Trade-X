@@ -418,3 +418,44 @@ def test_compact_step_retains_aggregate_byte_budget(tmp_path, monkeypatch):
         step(root, raw, sha, pr, cr, mt5)
     assert len(mt5.calls) == 7
     assert not runtime.paths(root, 2)[0].exists()
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_recovery_rejects_unexpected_inventory_before_verification(tmp_path, monkeypatch, compact):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    (root/"unexpected.tmp").write_bytes(b"preserve for review")
+    before = {p.name: p.read_bytes() for p in root.iterdir()}
+
+    def reject_verification(*args):
+        pytest.fail("unexpected inventory must block before artifact verification")
+
+    monkeypatch.setattr(runtime, "_verify_triplet", reject_verification)
+    with pytest.raises(ValueError, match="unexpected runtime file"):
+        runtime._recover(root, plan, sha, start, compact=compact)
+    assert {p.name: p.read_bytes() for p in root.iterdir()} == before
+    assert len(mt5.calls) == 7
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_recovery_retains_final_inventory_check(tmp_path, monkeypatch, compact):
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    plan = campaign.parse_plan(raw, sha, pr, cr)
+    before = {p.name: p.read_bytes() for p in root.iterdir()}
+    verify = runtime._verify_triplet
+
+    def inject_unexpected(*args):
+        result = verify(*args)
+        (root/"unexpected.tmp").write_bytes(b"preserve for review")
+        return result
+
+    monkeypatch.setattr(runtime, "_verify_triplet", inject_unexpected)
+    with pytest.raises(ValueError, match="unexpected runtime file"):
+        runtime._recover(root, plan, sha, start, compact=compact)
+    assert {name: (root/name).read_bytes() for name in before} == before
+    assert (root/"unexpected.tmp").read_bytes() == b"preserve for review"
+    assert len(mt5.calls) == 7
