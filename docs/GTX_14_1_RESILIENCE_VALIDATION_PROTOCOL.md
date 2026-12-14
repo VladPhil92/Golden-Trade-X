@@ -1,0 +1,61 @@
+# GTX 14.1 / W02 — Evidencia de campaña y protocolo de resiliencia operativa
+
+Fecha de corte: 2026-12-14 (Colombia). Base de software ejecutado: `573ce4f71dbe24fbd9da944ca92ce94f8c0cd4a8`. Referencia de aceptación: [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302), [Plan Maestro](GTX_MASTER_ROADMAP.md), [operador nativo](AGENT_NATIVE_MTF_OPERATOR.md) y [CIV](GTX_CONSOLIDATION_INTEGRATION_VALIDATION.md). Estado de fase: **DEFERRED**. Este documento es auxiliar de 14.1, no abre 14.7 ni 14.2, no modifica gates ni autoriza ensayos.
+
+## 1. Evidencia de la campaña terminada del 14 de diciembre
+
+BTCUSD, Windows, MT5 DEMO de solo lectura según registros del operador, 2026-12-14 19:31:10–20:31:10 UTC (14:31:10–15:31:10 Colombia), 60 slots de 60 s, siete temporalidades. El operador ejecutó los auditores oficiales sobre copia detenida. En esta intervención se reabrió el ZIP de 199 entradas, CRC correcto, se recalcularon los SHA-256 del plan/perfil/calendario/traza y se verificaron los 60 triples originales contra el informe terminal: coincidencia de bytes y longitud de artefactos, identidad de slot/plan, y cronología intento/captura/límite. No se ejecutó de nuevo el auditor canónico completo en el entorno del revisor. Los archivos originales y las vinculaciones de cuenta permanecen privados.
+
+| Métrica | Resultado retenido |
+|---|---|
+| Estado del auditor terminal | TERMINAL_STRUCTURAL_SCREEN_COMPLETE |
+| Slots completos/parciales/ausentes | 60/0/0; ningún slot pendiente |
+| Intentos/artefactos/recibos cotejados | 60/60/60 |
+| Witnesses por frame | 60 cada uno; 420 en total |
+| Orígenes únicos M1/M5/M15/M30/H1/H4/D1 | 60/13/5/3/2/1/1; total 85 |
+| Conflictos, rechazos, stale/unknown | 0 según auditor |
+| Diferencia capture_as_of_utc − due_utc | 31 slots 0 s y 29 slots 1 s; no es latencia de red ni CPU |
+| Corte terminal retenido | 1 s después del final previsto |
+| Traza host | 249 muestras cada 15 s; 3720,687 s; separación máxima 15,016 s |
+| Cobertura del intervalo por extremos de la traza | inicio −56,382 s; final +64,331 s |
+| CPU host media / máximo observado | 10,54% / 60% |
+| RAM disponible media / mínima | 2,37 / 1,83 GiB |
+| Disco disponible mínimo | 183,29 GiB |
+| Comparación con política registrada para el piloto | CPU <=85%, RAM >=1,5 GiB, disco >=5 GiB: extremos observados dentro de los límites; no aprobación automática |
+
+La cifra 420 no representa velas nuevas; 85 orígenes son específicos de esta campaña. No sumar sin deduplicación con el piloto dual ni con la campaña interrumpida de 300 slots. Esta última sigue separada: 228 completos, 1 parcial, 1 ausencia ya exigible, 1 abierto al interrumpirse, 69 no exigibles; su inspección no prueba recuperación efectiva. La traza actual es muestreo del host, no uso exclusivo de GTX ni medición continua. La fuente de mercado, autenticidad del calendario, disponibilidad histórica original, salida inequívoca de todos los procesos, reserva de recursos y aceptación independiente no quedan certificadas por estos informes. El estado del informe de recursos es STRUCTURAL_REVIEW_REQUIRED.
+
+### Referencias de integridad (sin publicar originales ni datos de cuenta)
+
+- ZIP: `b68e4b25b4e27f3e0c7eed962fc33b85fc3fd64f7623c0f26e639fc589d8c4a3` (coincide con salida del operador).
+- Plan: `6c3ea654021b408a934514d418c627045facc0c1c9218b193c6bedb07a17cb6b` (registrado en conversación antes del inicio; no attestation independiente externa).
+- Perfil: `c38b973cb1b3c3e03770dd241b86626a2d8f6e382cc34b17a04752805748bce3`.
+- Calendario: `e22b5ac845ee2447733e855560086dcf76db6470f5c8c30a9bf9e6be20393b56`.
+- Traza: `d19d23a14408c440ee94184da40100cc96fb355f0e9db83696007aedccb360fd`.
+- Auditor terminal (digest interno declarado): `8d45bb7a0fea9043abbca06bf2f761216dbae6ee92be0f85a3359245d53b70a5`.
+
+El commit de software tiene cuatro workflows push success: CI 49282892550, Security 49282892519, MQL5 Windows Verification 49282892549, Reproducible Validation 49282892427. Esta evidencia no se transfiere a futuros heads.
+
+## 2. Protocolo propuesto — no ejecutar todavía
+
+La secuencia siguiente requiere autorización separada del operador, revisión de código y revisión de prerequisitos antes de cada ejecución. No es script de lanzamiento ni aceptación. Se mantienen las rutas oficiales de adquisición y exclusión cooperante; no crear un colector paralelo de mercado. No usar capital real ni enviar/modificar/cerrar órdenes. No interferir con posiciones, EAs o sesiones activas. Si no hay un terminal DEMO dedicado y aislado, detener la preparación.
+
+| ID / caso | Diseño y evidencia esperada | Criterio de revisión |
+|---|---|---|
+| R0 — Preregistro | Congelar revisión exacta, plan/perfil/calendario y pins independientes retenidos antes de empezar; confirmar identidad DEMO, bloqueo de trading externo Python, reloj externo y offset fresco, volumen, procesos, límites/recursos y ventanas UTC. Definir identificadores separados y presupuesto de cada ensayo. | Sin ambigüedad de identidad, tiempo, permisos ni procesos; no reutilizar calendario expirado. No iniciar si falta un requisito. |
+| R1 — Exclusión cooperante | Primero revisar pruebas sintéticas y contrato de lease de operador y rutas legacy. En entorno Windows aislado y autorizado, comprobar rechazo de un segundo escritor cooperante con marcador real, sin abrir otra conexión de adquisición ni alterar el runtime activo. Usar una prueba aislada del mecanismo de exclusión si no se puede garantizar rechazo previo al acceso de mercado. | Rechazo observable, marcador y dueño preservados, ningún artefacto adicional, sin borrado de locks, sin extrapolar a mutex de sistema o procesos no cooperantes. |
+| R2 — Interrupción controlada | Campaña de ensayo separada, corta y futura, con punto de intervención preregistrado. Solo sobre el colector de prueba, una interrupción del operador o una falla IPC simulada controlada; no cortar internet global ni matar MT5/Windows. Registrar hora, código de salida, diagnóstico, estado de child/parent y marcador; conservar antes/después. | Fallo visible y fail-closed, ningún dato incierto adoptado, no retry automático; probar salida del worker. Si no puede confirmarse parada, conservar y aislar. |
+| R3 — Recuperación verificable | Sobre copia detenida ejecutar inspect-interruption con plan original/pins y confirmación de parada; verificar inventario y tripletas. Verificar restauración en ubicación nueva solo con procedimiento soportado y autorización independiente; si no existe ruta soportada de recuperación, documentar defecto focalizado sin adoptar ni borrar evidencia. | Diferenciar completos, parciales, ausentes y no exigibles; igualdad de originales y consistencia cronológica; ningún backfill, no reanudación silenciosa ni limpieza automática. Una inspección sola no demuestra reinicio. |
+| R4 — Continuidad entre sesiones | Nueva ventana prospectiva independiente, adyacente a otra ventana previamente planificada y autorizada, sin solapamiento de slots. Preservar ambos planes y cadenas, registrar intervalos de descanso o indisponibilidad explícitos, comparar catálogo/ledger y deduplicar por origen con disponibilidad causal. La ventana ya terminada del 14/12 no puede prolongarse retrospectivamente. | Dos sesiones consecutivas con reconciliación explícita, ningún origen conflictivo sin cuarentena, ningún gap encubierto ni recepción inventada. |
+| R5 — Recursos y dictamen | Muestreo host por ventana completa, límites preregistrados, timestamps y evidencias de procesos; si el criterio requiere medición específica del colector, preparar medición separada y revisada. Verificación de pins, comparación con límites, revisión por tercero independiente de todos los criterios del Plan Maestro/CIV. | Declarar VERIFIED_SCOPE solo por criterio probado; insuficiencias = DEFERRED, fallos = revisión/correctivo focalizado. No aprobar gates por agregación de porcentajes. |
+
+Para cada caso, conservar una ficha con alcance, revisión exacta, autorización específica, ambiente, plan y pins, ventana, método, resultado esperado/observado, artefactos, código de salida, límites y decisión. Mantener logs privados; publicar solamente métricas agregadas y hashes no sensibles. Ante error: detener el ensayo conforme al procedimiento, preservar originales y locks, no reintentar ni reiniciar automáticamente. No ejecutar ninguna de estas pruebas con el presente cambio documental.
+
+## 3. Dictamen de alcance y siguiente trabajo
+
+- Estructura de campaña 60 slots y correspondencia de evidencia: VERIFIED_SCOPE (solo alcance estructural del expediente).
+- Recursos observados: dentro de límites registrados para ese piloto; aceptación formal y uso exclusivo del colector pendientes.
+- Recuperación efectiva/reinicio, exclusión operativa, continuidad entre sesiones independientes, autenticación de fuente y dictamen independiente: DEFERRED.
+- Siguiente trabajo elegible: revisión offline de R0–R4, preregistro de un ensayo aislado y decisión explícita del propietario; después, y solo si se autoriza, ejecución. No hay necesidad de repetir sin cambios la campaña de una hora.
+- 14.1 continúa activa y #302 abierta. 14.2 y fases dependientes permanecen congeladas para avance dependiente/aceptación. Horizonte 15.10 intacto. Adquisición nueva, entrenamiento, órdenes, promoción, capital y automatización no autorizados.
+
