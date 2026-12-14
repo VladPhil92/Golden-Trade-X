@@ -130,3 +130,323 @@ def test_exclusive_cli_report(journal, tmp_path, monkeypatch):
         orch.main()
     assert exc.value.code == 2
     assert output.read_bytes() == before
+
+
+def event_data(kind, request=None, supplied=None):
+    return {"schema": 1, "event_type": kind,
+            "decision_at_utc": json.loads(request)["decision_at_utc"] if request else NOW,
+            "request_sha256": orch.sha(request) if request else None,
+            "assumptions_sha256": orch.sha(supplied) if supplied else None}
+
+
+@pytest.mark.parametrize("kind", ["news_published", "volatility_changed", "signal_generated",
+    "exposure_changed", "connection_failed", "session_closed", "order_reconciled"])
+def test_deferred_events_never_dispatch(kind, monkeypatch):
+    raw = orch.encoded(event_data(kind))
+    route = orch.route_event(raw)
+    assert route["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    assert all(route[key] is False for key in orch.AUTHORITY)
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("deferred event dispatched"))
+    with pytest.raises(ValueError, match="deferred"):
+        orch.run_event(None, b"", raw)
+
+
+def test_event_reuses_existing_cognition_cycle(journal):
+    request = req(journal)
+    supplied = orch.encoded(assumption_data())
+    event = orch.encoded(event_data("research_assumptions", request, supplied))
+    before = journal.history()
+    result = orch.run_event(journal.path, request, event, supplied)
+    assert result == orch.run_event(journal.path, request, event, supplied)
+    assert result["cycle"] == orch.run(journal.path, request, supplied)
+    assert result["route"]["candidate_skills"] == ["perception", "cognition"]
+    assert journal.history() == before
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    digest = result.pop("cycle_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_bar_event_selects_only_static_adapters(journal, monkeypatch):
+    request = req(journal)
+    event = orch.encoded(event_data("bar_closed", request))
+    calls = []
+    def fixed(db, raw, **kwargs):
+        calls.append((raw, kwargs))
+        return {"status": "OFFLINE_RESEARCH_CYCLE_COMPLETE",
+                "decision_at_utc": json.loads(raw)["decision_at_utc"],
+                "stages": [{"stage": s} for s in ["perception", "dynamic_world", "scenario_intelligence"]],
+                **dict.fromkeys(orch.AUTHORITY, False)}
+    monkeypatch.setattr(orch, "run", fixed)
+    result = orch.run_event(journal.path, request, event)
+    assert calls == [(request, {"scenarios": True})]
+    assert result["route"]["functional_group"] == "market_intelligence"
+
+
+@pytest.mark.parametrize("change", [
+    {"schema": True}, {"event_type": "shell"}, {"event_type": []},
+    {"decision_at_utc": True}, {"request_sha256": "bad"}, {"new_order_authorized": True},
+])
+def test_event_contract_rejects_invalid_fields(journal, change):
+    data = event_data("bar_closed", req(journal))
+    data.update(change)
+    with pytest.raises(ValueError):
+        orch.route_event(orch.encoded(data))
+
+
+def test_event_rejects_mismatched_pins_and_cutoff_before_dispatch(journal, monkeypatch):
+    request = req(journal)
+    supplied = orch.encoded(assumption_data())
+    data = event_data("research_assumptions", request, supplied)
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("unbound event dispatched"))
+    with pytest.raises(ValueError, match="request pin"):
+        orch.run_event(journal.path, request+b" ", orch.encoded(data), supplied)
+    with pytest.raises(ValueError, match="assumptions pin"):
+        orch.run_event(journal.path, request, orch.encoded(data), supplied+b" ")
+    data["decision_at_utc"] += 1
+    with pytest.raises(ValueError, match="cutoff"):
+        orch.run_event(journal.path, request, orch.encoded(data), supplied)
+
+
+def test_event_route_only_cli(tmp_path, monkeypatch):
+    event = tmp_path/"event.json"
+    event.write_bytes(orch.encoded(event_data("news_published")))
+    output = tmp_path/"route.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event", str(event),
+                        "--route-only", "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2
+    assert output.read_bytes() == before
+
+
+def batch_event(kind, at=NOW, pin="a"*64):
+    return orch.encoded({"schema": 1, "event_type": kind, "decision_at_utc": at,
+                         "request_sha256": pin if kind in ("bar_closed", "research_assumptions") else None,
+                         "assumptions_sha256": "b"*64 if kind == "research_assumptions" else None})
+
+
+def test_event_batch_deterministic_order_duplicate_and_no_dispatch(monkeypatch):
+    bar = batch_event("bar_closed")
+    news = batch_event("news_published")
+    early = batch_event("research_assumptions", NOW-1)
+    failure = batch_event("connection_failed")
+    events = [bar, news, early, failure, bar]
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("batch dispatched"))
+    monkeypatch.setattr(orch, "run_event", lambda *a, **kw: pytest.fail("batch dispatched"))
+    plan = orch.plan_events(events, max_cycles=2, max_stage_calls=5)
+    assert plan == orch.plan_events(list(reversed(events)), max_cycles=2, max_stage_calls=5)
+    assert [r["route"]["event_type"] for r in plan["events"]] == [
+        "research_assumptions", "connection_failed", "news_published", "bar_closed"]
+    assert plan["duplicate_envelopes"] == 1
+    assert plan["events"][-1]["occurrences"] == 2
+    assert plan["counts"] == {"PLANNED_OFFLINE": 2, "DEFERRED_ADAPTER_CONTRACT": 2, "DEFERRED_BUDGET": 0}
+    assert plan["budget"]["planned_stage_calls"] == 5
+    assert plan["adapter_calls_completed"] == 0
+    assert all(plan[key] is False for key in orch.AUTHORITY)
+    digest = plan.pop("plan_sha256")
+    assert digest == orch.sha(orch.encoded(plan))
+
+
+def test_event_batch_budget_does_not_skip_earlier_event():
+    events = [batch_event("bar_closed", NOW-1), batch_event("research_assumptions")]
+    plan = orch.plan_events(events, max_cycles=2, max_stage_calls=2)
+    assert [r["status"] for r in plan["events"]] == ["DEFERRED_BUDGET", "DEFERRED_BUDGET"]
+    assert plan["budget"]["planned_cycles"] == 0
+
+
+def test_event_batch_exact_byte_dedup_not_claimed_event_identity():
+    raw = batch_event("bar_closed")
+    plan = orch.plan_events([raw, raw+b" "], max_cycles=2, max_stage_calls=6)
+    assert plan["unique_envelopes"] == 2
+    assert not plan["event_source_authenticated"]
+
+
+@pytest.mark.parametrize("cycles,stages", [(True, 3), (0, 3), (33, 3), (1, False), (1, 0), (1, 97)])
+def test_event_batch_invalid_budgets(cycles, stages):
+    with pytest.raises(ValueError, match="budget"):
+        orch.plan_events([batch_event("bar_closed")], max_cycles=cycles, max_stage_calls=stages)
+
+
+@pytest.mark.parametrize("events", [[], [b"{}"]*33, [b"x"*4097], [b"{}"], ["not bytes"]])
+def test_event_batch_invalid_members(events):
+    with pytest.raises(ValueError):
+        orch.plan_events(events, max_cycles=1, max_stage_calls=3)
+
+
+def test_event_batch_cli_exclusive_metadata_report(tmp_path, monkeypatch):
+    raw = batch_event("bar_closed")
+    batch = tmp_path/"batch.json"
+    batch.write_bytes(orch.encoded({"schema": 1, "events": [raw.decode()],
+                                   "max_cycles": 1, "max_stage_calls": 3}))
+    output = tmp_path/"batch-report.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event-batch", str(batch), "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "METADATA_BATCH_PLAN_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2
+    assert output.read_bytes() == before
+
+
+def selection_batch():
+    return orch.encoded({"schema": 1,
+                         "events": [batch_event("bar_closed", NOW-1).decode(),
+                                    batch_event("research_assumptions").decode(),
+                                    batch_event("news_published").decode()],
+                         "max_cycles": 2, "max_stage_calls": 5})
+
+
+def install_selection_inventory(monkeypatch, unavailable=None, missing=False):
+    calls = []
+    def fake(root, catalog_raw, policy_raw, targets=()):
+        calls.append(targets)
+        caps = orch.contracts.registry(catalog_raw)
+        return {"plan": {"status": "INVENTORY_ONLY"},
+                "input_hashes": {"registry": orch.sha(catalog_raw), "permissions": orch.sha(policy_raw)},
+                "inventory": {"uncatalogued_modules": [],
+                              "missing_registered_modules": ["missing.py"] if missing else [],
+                              "capabilities": {key: {"inventory_ready": key != unavailable,
+                                  "modules": {p: {"status": "PRESENT", "sha256": "a"*64}
+                                              for p in cap["modules"]}}
+                                  for key, cap in caps.items()}},
+                **dict.fromkeys(orch.AUTHORITY, False)}
+    monkeypatch.setattr(orch.registry, "report", fake)
+    monkeypatch.setattr(orch, "run_event", lambda *a, **kw: pytest.fail("selection dispatched"))
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("selection dispatched"))
+    return calls
+
+
+def test_selection_one_inventory_and_only_necessary_skills(monkeypatch):
+    calls = install_selection_inventory(monkeypatch)
+    result = orch.screen_event_batch(selection_batch())
+    assert calls == [()]
+    assert result["selected_skill_calls"] == {"perception": 2, "dynamic_world": 1,
+                                              "scenario_intelligence": 1, "cognition": 1}
+    assert result["selected_stage_calls"] == 5
+    assert result["adapter_calls_completed"] == 0
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["resource_limits_enforced"]
+    assert len(result["source_fingerprints"]) == 6
+    digest = result.pop("selection_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+@pytest.mark.parametrize("unavailable,missing", [("dynamic_world", False),
+    ("evidence_gateway", False), ("intelligence_orchestrator", False), (None, True)])
+def test_selection_blocked_prefix_and_deferred_contract(monkeypatch, unavailable, missing):
+    calls = install_selection_inventory(monkeypatch, unavailable, missing)
+    result = orch.screen_event_batch(selection_batch())
+    assert calls == [()]
+    assert result["selected_stage_calls"] == 0
+    assert result["events"][0]["status"] == "BLOCKED_PREFLIGHT"
+    assert "EARLIER_EVENT_BLOCKED" in result["events"][2]["review_flags"]
+    assert result["events"][1]["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    assert result["source_fingerprints"] == {}
+
+
+def test_selection_policy_denial_blocks_before_dispatch(monkeypatch):
+    install_selection_inventory(monkeypatch)
+    original = orch.registry.read_config
+    def denied(path):
+        raw = original(path)
+        if path.name == "permissions.json":
+            policy = json.loads(raw)
+            policy["allowed_planning"].remove("dynamic_world")
+            return orch.encoded(policy)
+        return raw
+    monkeypatch.setattr(orch.registry, "read_config", denied)
+    result = orch.screen_event_batch(selection_batch())
+    assert "PLANNING_DENIED:dynamic_world" in result["events"][0]["review_flags"]
+    assert result["selected_stage_calls"] == 0
+
+
+def test_selection_cli_report(tmp_path, monkeypatch):
+    install_selection_inventory(monkeypatch)
+    batch = tmp_path/"batch.json"
+    batch.write_bytes(selection_batch())
+    output = tmp_path/"selection.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event-batch", str(batch),
+                        "--screen-batch", "--output", str(output)])
+    orch.main()
+    assert json.loads(output.read_bytes())["status"] == "METADATA_SELECTION_ONLY"
+
+
+def news_fixture(tmp_path, *, late=False):
+    from tests.test_agent_official_publication_ledger import make_snapshot
+    from scripts import agent_official_publication_ledger as ledger
+    a = make_snapshot(tmp_path, "a", NOW, published=NOW-60)
+    b = make_snapshot(tmp_path, "b", NOW+300, published=NOW-60)
+    report = ledger.build_ledger([a, b], NOW+300)
+    publication = next(row for row in report["publications"] if row["source_id"] == "FED_MONETARY")
+    raw = batch_event("news_published", NOW if late else NOW+300)
+    return raw, [a, b], publication["event_id"]
+
+
+def test_news_review_reuses_pinned_originals_and_repeated_observations(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    before = {p: p.read_bytes() for folder, _ in snapshots for p in folder.iterdir()}
+    result = orch.review_news_event(raw, snapshots, identity)
+    assert result == orch.review_news_event(raw, list(reversed(snapshots)), identity)
+    assert result["status"] == "OFFLINE_PUBLICATION_REVIEW_ONLY"
+    assert result["topic"] == "monetary_policy"
+    assert result["repeat_observations"] == 1
+    assert result["publication"]["first_available_at"] == NOW
+    assert result["observation_age_seconds"] == 300
+    assert result["market_impact"] is None and result["asset_relevance"] is None
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["network_requests_performed"] and not result["training_authorized"]
+    assert {p: p.read_bytes() for p in before} == before
+    digest = result.pop("review_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_news_review_rejects_later_snapshot(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path, late=True)
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_news_event(raw, snapshots, identity)
+
+
+def test_news_review_rejects_tampered_rss(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    rss = snapshots[0][0]/"FED_MONETARY.rss"
+    rss.write_bytes(rss.read_bytes()+b" ")
+    with pytest.raises(ValueError, match="bytes/hash"):
+        orch.review_news_event(raw, snapshots, identity)
+
+
+def test_news_review_requires_observed_identity(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    with pytest.raises(ValueError, match="not uniquely observed"):
+        orch.review_news_event(raw, snapshots, "rss-"+"0"*64)
+    with pytest.raises(ValueError, match="publication identity"):
+        orch.review_news_event(raw, snapshots, "unknown")
+    with pytest.raises(ValueError, match="news_published"):
+        orch.review_news_event(batch_event("bar_closed"), snapshots, identity)
+    with pytest.raises(ValueError, match="snapshot count"):
+        orch.review_news_event(raw, snapshots*3, identity)
+
+
+def test_news_review_cli_exclusive_and_outside_evidence(tmp_path, monkeypatch):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    event = tmp_path/"event.json"
+    event.write_bytes(raw)
+    args = ["orchestrator", "--event", str(event), "--publication-id", identity]
+    for folder, pin in snapshots:
+        args.extend(["--news-snapshot", str(folder), pin])
+    output = tmp_path/"news.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_PUBLICATION_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before
+    inside = snapshots[0][0]/"news.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and not inside.exists()

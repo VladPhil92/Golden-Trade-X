@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from scripts import agent_capability_registry as registry
@@ -212,6 +213,300 @@ def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False, scenarios
     return result
 
 
+MAX_EVENT_BYTES = 4096
+EVENT_MODEL = "GTX_EVENT_ROUTE_V1"
+# Fixed research adapters only. The deferred routes are descriptive
+# candidates for separate evidence contracts, never dispatch targets.
+EVENT_ROUTES = {
+    "bar_closed": ("market_intelligence", ("perception", "dynamic_world", "scenario_intelligence"), True),
+    "research_assumptions": ("strategy_prediction", ("perception", "cognition"), True),
+    "news_published": ("fundamental_intelligence", ("official_context",), False),
+    "volatility_changed": ("market_intelligence", ("advanced_market_regime",), False),
+    "signal_generated": ("risk_guardian", ("capital_preservation",), False),
+    "exposure_changed": ("capital_manager", ("capital",), False),
+    "connection_failed": ("system_supervisor", ("native_mtf_recovery_state", "operations"), False),
+    "session_closed": ("memory_learning", ("memory", "experience_learning"), False),
+    "order_reconciled": ("execution_controller", ("execution_rehearsal",), False),
+}
+
+
+def route_event(event_raw):
+    """Describe one explicit event, without granting or invoking authority."""
+    if type(event_raw) is not bytes or not 0 < len(event_raw) <= MAX_EVENT_BYTES:
+        raise ValueError("event byte budget exceeded")
+    event = contracts.parse(event_raw)
+    fields = {"schema", "event_type", "decision_at_utc", "request_sha256", "assumptions_sha256"}
+    if (type(event) is not dict or set(event) != fields
+            or type(event["schema"]) is not int or event["schema"] != 1):
+        raise ValueError("invalid event contract")
+    kind = event["event_type"]
+    if type(kind) is not str or kind not in EVENT_ROUTES:
+        raise ValueError("unsupported event type")
+    if type(event["decision_at_utc"]) is not int:
+        raise ValueError("invalid event decision timestamp")
+    gateway.timestamp(event["decision_at_utc"])
+    group, skills, supported = EVENT_ROUTES[kind]
+    for field, required in (("request_sha256", supported),
+                            ("assumptions_sha256", kind == "research_assumptions")):
+        value = event[field]
+        if required:
+            if type(value) is not str or not gateway.HASH.fullmatch(value):
+                raise ValueError("invalid event evidence pin")
+        elif value is not None:
+            raise ValueError("unexpected event evidence pin")
+    result = {"schema": 1, "model": EVENT_MODEL,
+              "status": "OFFLINE_ROUTE_AVAILABLE" if supported else "DEFERRED_ADAPTER_CONTRACT",
+              "event_type": kind, "decision_at_utc": event["decision_at_utc"],
+              "event_sha256": sha(event_raw), "request_sha256": event["request_sha256"],
+              "assumptions_sha256": event["assumptions_sha256"], "functional_group": group,
+              "candidate_skills": list(skills), "event_source_authenticated": False,
+              "registry_approval_verified": False, "scheduler_active": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["route_sha256"] = sha(encoded(result))
+    return result
+
+
+def run_event(db, request_raw, event_raw, assumptions_raw=None):
+    """Explicit one-shot historical cycle via the existing reviewed adapters."""
+    route = route_event(event_raw)
+    if route["status"] != "OFFLINE_ROUTE_AVAILABLE":
+        raise ValueError("event adapter contract deferred")
+    if type(request_raw) is not bytes or sha(request_raw) != route["request_sha256"]:
+        raise ValueError("event request pin mismatch")
+    request = gateway.request(request_raw)
+    if request["decision_at_utc"] != route["decision_at_utc"]:
+        raise ValueError("event decision cutoff mismatch")
+    if route["event_type"] == "research_assumptions":
+        if type(assumptions_raw) is not bytes or sha(assumptions_raw) != route["assumptions_sha256"]:
+            raise ValueError("event assumptions pin mismatch")
+        cycle = run(db, request_raw, assumptions_raw)
+    else:
+        if assumptions_raw is not None:
+            raise ValueError("unexpected event assumptions")
+        cycle = run(db, request_raw, scenarios=True)
+    require_denied(cycle)
+    if (cycle["status"] != "OFFLINE_RESEARCH_CYCLE_COMPLETE"
+            or cycle["decision_at_utc"] != route["decision_at_utc"]
+            or [stage["stage"] for stage in cycle["stages"]] != route["candidate_skills"]):
+        raise ValueError("unexpected event cycle result")
+    result = {"schema": 1, "model": "GTX_EVENT_RESEARCH_CYCLE_V1",
+              "status": "OFFLINE_EVENT_CYCLE_COMPLETE", "route": route, "cycle": cycle,
+              "scheduler_active": False, "event_source_authenticated": False,
+              "profitability_verified": False, "live_state_verified": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["cycle_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("event cycle exceeds byte budget")
+    return result
+
+
+MAX_BATCH_EVENTS = 32
+MAX_BATCH_BYTES = 128 * 1024
+MAX_BATCH_STAGE_CALLS = 96
+BATCH_MODEL = "GTX_EVENT_BATCH_PLAN_V1"
+# Diagnostic tie-break only; never a live execution or safety priority.
+EVENT_PRIORITY = {kind: i for i, kind in enumerate((
+    "connection_failed", "signal_generated", "exposure_changed",
+    "order_reconciled", "session_closed", "news_published",
+    "volatility_changed", "bar_closed", "research_assumptions",
+))}
+
+
+def plan_events(event_raws, *, max_cycles, max_stage_calls):
+    """Bounded metadata-only batch; no adapters, persistence or scheduler."""
+    if type(event_raws) not in (list, tuple) or not 1 <= len(event_raws) <= MAX_BATCH_EVENTS:
+        raise ValueError("invalid event batch count")
+    if (type(max_cycles) is not int or not 1 <= max_cycles <= MAX_BATCH_EVENTS
+            or type(max_stage_calls) is not int or not 1 <= max_stage_calls <= MAX_BATCH_STAGE_CALLS):
+        raise ValueError("invalid event batch budget")
+    if any(type(raw) is not bytes or not 0 < len(raw) <= MAX_EVENT_BYTES for raw in event_raws):
+        raise ValueError("invalid event batch member size")
+    if sum(map(len, event_raws)) > MAX_BATCH_BYTES:
+        raise ValueError("event batch byte budget exceeded")
+
+    # Validate every input before planning. Deduplicate identical envelopes
+    # only; a digest is not proof of an underlying event's identity.
+    unique = {}
+    for raw in event_raws:
+        route = route_event(raw)
+        key = route["event_sha256"]
+        if key not in unique:
+            unique[key] = {"route": route, "occurrences": 0}
+        unique[key]["occurrences"] += 1
+
+    ordered = sorted(unique.values(), key=lambda item: (
+        item["route"]["decision_at_utc"],
+        EVENT_PRIORITY[item["route"]["event_type"]],
+        item["route"]["event_sha256"],
+    ))
+    counts = {"PLANNED_OFFLINE": 0, "DEFERRED_ADAPTER_CONTRACT": 0,
+              "DEFERRED_BUDGET": 0}
+    cycles, stages, exhausted = 0, 0, False
+    rows = []
+    for item in ordered:
+        route = item["route"]
+        cost = len(route["candidate_skills"])
+        if route["status"] != "OFFLINE_ROUTE_AVAILABLE":
+            status = "DEFERRED_ADAPTER_CONTRACT"
+        elif exhausted or cycles == max_cycles or stages + cost > max_stage_calls:
+            # Do not skip an earlier eligible event to fit a later one.
+            exhausted = True
+            status = "DEFERRED_BUDGET"
+        else:
+            status = "PLANNED_OFFLINE"
+            cycles += 1
+            stages += cost
+        counts[status] += 1
+        rows.append({"route": route, "occurrences": item["occurrences"],
+                     "priority": EVENT_PRIORITY[route["event_type"]],
+                     "status": status,
+                     "planned_stage_calls": cost if status == "PLANNED_OFFLINE" else 0})
+    result = {"schema": 1, "model": BATCH_MODEL, "status": "METADATA_BATCH_PLAN_ONLY",
+              "input_count": len(event_raws), "unique_envelopes": len(rows),
+              "duplicate_envelopes": len(event_raws) - len(rows), "counts": counts,
+              "budget": {"max_cycles": max_cycles, "max_stage_calls": max_stage_calls,
+                         "planned_cycles": cycles, "planned_stage_calls": stages},
+              "events": rows, "adapter_calls_completed": 0, "scheduler_active": False,
+              "event_source_authenticated": False, "registry_approval_verified": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["plan_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("batch plan exceeds byte budget")
+    return result
+
+
+def plan_event_batch(batch_raw):
+    """Decode a strict batch envelope preserving each original UTF-8 event."""
+    if type(batch_raw) is not bytes or not 0 < len(batch_raw) <= MAX_BATCH_BYTES:
+        raise ValueError("event batch byte budget exceeded")
+    batch = contracts.parse(batch_raw)
+    if (type(batch) is not dict or set(batch) != {"schema", "events", "max_cycles", "max_stage_calls"}
+            or type(batch["schema"]) is not int or batch["schema"] != 1
+            or type(batch["events"]) is not list or not 1 <= len(batch["events"]) <= MAX_BATCH_EVENTS
+            or any(type(event) is not str for event in batch["events"])):
+        raise ValueError("invalid event batch contract")
+    return plan_events([event.encode("utf-8") for event in batch["events"]],
+                       max_cycles=batch["max_cycles"], max_stage_calls=batch["max_stage_calls"])
+
+
+def screen_event_batch(batch_raw):
+    """Select eligible static research skills using one fresh inventory per batch."""
+    plan = plan_event_batch(batch_raw)
+    root = registry.ROOT
+    catalog_raw = registry.read_config(root / registry.REGISTRY_PATH)
+    policy_raw = registry.read_config(root / registry.PERMISSIONS_PATH)
+    caps = contracts.registry(catalog_raw)
+    allowed = contracts.permissions(policy_raw, caps)
+    snapshot = registry.report(root, catalog_raw, policy_raw)
+    require_denied(snapshot)
+    if snapshot["plan"]["status"] != "INVENTORY_ONLY":
+        raise ValueError("unexpected batch inventory status")
+    inventory = snapshot["inventory"]
+    global_flags = []
+    if inventory["uncatalogued_modules"]:
+        global_flags.append("UNCATALOGUED_MODULES")
+    if inventory["missing_registered_modules"]:
+        global_flags.append("MISSING_REGISTERED_MODULES")
+    rows, selected, fingerprints = [], {}, {}
+    blocked_prefix = False
+    for row in plan["events"]:
+        route = row["route"]
+        flags = []
+        status = row["status"]
+        skills = []
+        if status == "PLANNED_OFFLINE":
+            order = contracts.topological(caps, route["candidate_skills"])
+            flags.extend(global_flags)
+            if order != route["candidate_skills"]:
+                flags.append("STATIC_ROUTE_MISMATCH")
+            for key in order:
+                if key not in allowed:
+                    flags.append("PLANNING_DENIED:" + key)
+            for key in [*order, "evidence_gateway", "intelligence_orchestrator"]:
+                if not inventory["capabilities"][key]["inventory_ready"]:
+                    flags.append("INVENTORY_NOT_READY:" + key)
+            if blocked_prefix:
+                flags.append("EARLIER_EVENT_BLOCKED")
+            if flags:
+                status = "BLOCKED_PREFLIGHT"
+                blocked_prefix = True
+            else:
+                status = "SELECTED_OFFLINE_METADATA"
+                skills = order
+                for key in skills:
+                    selected[key] = selected.get(key, 0) + 1
+                for key in [*skills, "evidence_gateway", "intelligence_orchestrator"]:
+                    fingerprints[key] = inventory["capabilities"][key]["modules"]
+        rows.append({"event_sha256": route["event_sha256"], "status": status,
+                     "selected_skills": skills, "review_flags": sorted(set(flags))})
+    result = {"schema": 1, "model": "GTX_EVENT_BATCH_SELECTION_V1",
+              "status": "METADATA_SELECTION_ONLY", "batch_plan_sha256": plan["plan_sha256"],
+              "input_hashes": snapshot["input_hashes"], "events": rows,
+              "selected_skill_calls": selected, "selected_stage_calls": sum(selected.values()),
+              "source_fingerprints": fingerprints, "inventory_snapshots": 1,
+              "adapter_calls_completed": 0, "scheduler_active": False,
+              "resource_limits_enforced": False, "event_source_authenticated": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["selection_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("batch selection exceeds byte budget")
+    return result
+
+
+MAX_NEWS_SNAPSHOTS = 4
+NEWS_TOPICS = {"FED_MONETARY": "monetary_policy", "BLS_CPI": "inflation",
+               "BLS_EMPLOYMENT": "employment"}
+
+
+def review_news_event(event_raw, snapshots, publication_id):
+    """Explicit operator-only review of original retained RSS evidence."""
+    route = route_event(event_raw)
+    if route["event_type"] != "news_published":
+        raise ValueError("news review requires news_published event")
+    if (type(publication_id) is not str or not publication_id.startswith("rss-")
+            or not gateway.HASH.fullmatch(publication_id[4:])):
+        raise ValueError("invalid publication identity")
+    if type(snapshots) not in (list, tuple) or not 1 <= len(snapshots) <= MAX_NEWS_SNAPSHOTS:
+        raise ValueError("invalid news snapshot count")
+
+    # Explicit fixed read-only adapter; not a registry dispatch or network call.
+    from scripts import agent_official_publication_ledger as ledger
+    report = ledger.build_ledger(snapshots, route["decision_at_utc"])
+    for field in ("new_order_authorized", "training_authorized",
+                  "network_requests_performed", "source_authentication_verified",
+                  "sentiment_verified", "news_coverage_complete"):
+        if report.get(field) is not False:
+            raise ValueError("unexpected publication ledger authority or attestation")
+    if report["as_of"] != route["decision_at_utc"]:
+        raise ValueError("publication ledger cutoff mismatch")
+    matches = [row for row in report["publications"] if row["event_id"] == publication_id]
+    if len(matches) != 1:
+        raise ValueError("publication not uniquely observed at cutoff")
+    selected = matches[0]
+    if not selected["published_at"] <= selected["first_available_at"] <= report["as_of"]:
+        raise ValueError("invalid publication chronology")
+    result = {"schema": 1, "model": "GTX_NEWS_EVENT_REVIEW_V1",
+              "status": "OFFLINE_PUBLICATION_REVIEW_ONLY", "route": route,
+              "ledger_sha256": sha(encoded(report)), "publication": selected,
+              "topic": NEWS_TOPICS[selected["source_id"]],
+              "publication_age_seconds": report["as_of"] - selected["published_at"],
+              "observation_age_seconds": report["as_of"] - selected["first_available_at"],
+              "snapshot_pins": [row["manifest_sha256"] for row in report["snapshots"]],
+              "repeat_observations": selected["observation_count"] - 1,
+              "possible_url_variants": [row for row in report["possible_url_variants"]
+                                        if publication_id in row["event_ids"]],
+              "source_status": report["snapshots"],
+              "market_impact": None, "asset_relevance": None, "economic_surprise": None,
+              "technical_fusion_verified": False, "source_authentication_verified": False,
+              "news_coverage_complete": False, "sentiment_verified": False,
+              "training_authorized": False, "network_requests_performed": False,
+              "scheduler_active": False, **dict.fromkeys(AUTHORITY, False)}
+    result["review_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("news review exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -219,24 +514,64 @@ def read(path, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", type=Path, required=True)
-    parser.add_argument("--request", type=Path, required=True)
+    parser.add_argument("--db", type=Path)
+    parser.add_argument("--request", type=Path)
     parser.add_argument("--assumptions", type=Path)
     parser.add_argument("--dynamic-world", action="store_true")
     parser.add_argument("--scenarios", action="store_true")
+    parser.add_argument("--event", type=Path)
+    parser.add_argument("--route-only", action="store_true")
+    parser.add_argument("--event-batch", type=Path)
+    parser.add_argument("--screen-batch", action="store_true")
+    parser.add_argument("--news-snapshot", nargs=2, action="append", metavar=("DIRECTORY", "MANIFEST_SHA256"))
+    parser.add_argument("--publication-id")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.output.suffix.lower() != ".json":
             raise ValueError("new JSON output required")
-        raw = read(args.request, gateway.MAX_REQUEST_BYTES)
-        supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
-        result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world, scenarios=args.scenarios)
+        event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
+        if args.screen_batch and args.event_batch is None:
+            raise ValueError("screen-batch requires event-batch")
+        if args.news_snapshot is not None or args.publication_id is not None:
+            if (event is None or args.news_snapshot is None or args.publication_id is None
+                    or args.event_batch is not None or args.route_only or args.screen_batch
+                    or args.db is not None or args.request is not None or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("news review requires only event, snapshots, publication-id and output")
+            if any(args.output.resolve().is_relative_to(Path(folder).resolve(strict=True))
+                   for folder, _ in args.news_snapshot):
+                raise ValueError("news review output must be outside evidence directories")
+            result = review_news_event(event, args.news_snapshot, args.publication_id)
+        elif args.event_batch is not None:
+            if (event is not None or args.route_only or args.db is not None or args.request is not None
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("event-batch requires only batch and output")
+            batch = read(args.event_batch, MAX_BATCH_BYTES)
+            result = screen_event_batch(batch) if args.screen_batch else plan_event_batch(batch)
+        elif args.route_only:
+            if (event is None or args.db is not None or args.request is not None
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("route-only requires only event and output")
+            result = route_event(event)
+        else:
+            if args.db is None or args.request is None:
+                raise ValueError("research requires db and request")
+            raw = read(args.request, gateway.MAX_REQUEST_BYTES)
+            supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
+            if event is not None:
+                if args.dynamic_world or args.scenarios:
+                    raise ValueError("event route determines research switches")
+                result = run_event(args.db, raw, event, supplied)
+            else:
+                result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world, scenarios=args.scenarios)
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
-        print(json.dumps({"model": MODEL, "status": result["status"],
-                          "cycle_sha256": result["cycle_sha256"], "new_order_authorized": False}))
-    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
+        print(json.dumps({"model": result["model"], "status": result["status"],
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256"))))),
+                          **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
+                          "new_order_authorized": False}))
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
         parser.exit(2, "Research orchestration rejected: " + str(exc) + "\n")
 
 

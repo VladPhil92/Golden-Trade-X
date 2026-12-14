@@ -78,3 +78,106 @@ The next phase, 9.4 Dynamic World Model, should extend the descriptive state
 with explicitly causal, reproducible multi-dimensional features and validity
 diagnostics, without inventing predictive probabilities. Additional replay,
 macro and account adapters require separate evidence contracts.
+
+
+## Explicit event routing — owner-requested offline preparation
+
+The existing orchestrator gains a bounded event envelope, not a second
+orchestrator or autonomous process. Nine fixed routes cover eight functional
+groups. Only bar_closed (perception, dynamic world, unweighted scenarios)
+and research_assumptions (perception and supplied cognition) can invoke
+the existing static historical cycle. The seven remaining event types are
+descriptive deferred routes; no RSS fetch, risk reservation, recovery,
+execution or journal mutation follows from routing.
+
+Example route-only envelope (timestamp illustrative):
+    
+    {"schema":1,"event_type":"news_published","decision_at_utc":1797000000,
+     "request_sha256":null,"assumptions_sha256":null}
+
+    python -m scripts.agent_intelligence_orchestrator --event event.json --route-only --output route.json
+
+For a bar_closed event supply SHA-256 of the original gateway request and
+the identical decision_at_utc; assumptions_sha256 must be null. For
+research_assumptions bind the original assumptions bytes too. Invoke with
+--event event.json --db research-copy.sqlite --request evidence-request.json
+--output event-cycle.json (and --assumptions assumptions.json for cognition).
+The existing registry, evidence gateway and fixed adapters still validate
+the cycle. No arbitrary adapter names, automatic subscription, retries,
+scheduler, network access or order permission. Event labels are operator
+assertions, not authenticated events. Route-only status is not registry
+approval. The envelope binds the original event and existing cycle digest.
+The original non-event CLI remains available.
+
+This isolated offline preparation does not change the Plan Maestro,
+14.1/W02 acceptance, sequential gates, permissions or horizon 15.10.
+Full regression, exact-head checks and independent review remain required.
+
+
+## Bounded event batch planning (offline)
+
+A metadata-only batch accepts 1–32 original event envelopes, each at most
+4 KiB, within a 128 KiB aggregate budget. The operator supplies explicit
+integer budgets of 1–32 candidate cycles and 1–96 candidate adapter calls.
+Every input is validated before planning. Repeated identical bytes collapse
+to one route with an occurrence count; differently encoded envelopes are
+not deduplicated, and no source identity or exactly-once processing is
+claimed. Chronological decision cutoff is primary; a fixed diagnostic
+event-type priority breaks ties, followed by the exact event digest.
+A budget-blocked eligible event blocks all later eligible events, without
+skipping to fill remaining capacity. Deferred contracts remain deferred.
+The report records planned counts, zero actual adapter calls and a digest.
+
+Use a JSON object containing schema: 1, events (array of original event
+JSON strings), max_cycles and max_stage_calls:
+
+    python -m scripts.agent_intelligence_orchestrator --event-batch batch.json --output batch-plan.json
+
+This plan is not a durable queue, scheduler, execution token, resource
+reservation, RAM/CPU limit, authenticated event stream or approval. It
+does not execute the research cycle, access a journal, connect to MT5 or
+call any adapter. The existing explicit one-event research entrypoint is
+unchanged. No permission, acceptance criterion or roadmap change.
+
+
+## Selective capability preflight (offline)
+
+The optional --screen-batch switch recomputes the batch plan from original
+event strings, reads the existing catalog and permission policy, and takes
+one fresh inventory snapshot. It screens each planned static route against
+its exact prerequisite order, allowed planning IDs, source and dependency
+readiness, and the evidence gateway/orchestrator. An invalid earlier
+eligible event blocks later eligible events in the same batch. Deferred
+routes are never promoted. The report binds catalog/policy hashes and
+selected source fingerprints, counts selected stage calls and records zero
+actual adapter calls. Unselected capabilities are not dispatched.
+
+    python -m scripts.agent_intelligence_orchestrator --event-batch batch.json --screen-batch --output selection.json
+
+The inventory still scans the registered source catalog. Reuse is limited
+to this single metadata invocation; no claim of lower RAM, CPU or measured
+latency, persistent queue, live resource enforcement or execution authority.
+A subsequent explicit research cycle must independently revalidate its
+inputs, registry and evidence. No permission or gate changes.
+
+
+## Explicit fundamental publication review (offline)
+
+An operator-only news review calls the existing official publication ledger
+with 1–4 retained snapshot directories and independently retained manifest
+SHA-256 pins. The news_published envelope supplies the decision cutoff and
+the operator supplies an exact rss- publication ID. The ledger reparses
+original RSS bytes, checks complete manifests and rejects snapshots that
+were not complete at the cutoff. Exact repeated observations and potential
+URL variants remain distinct. Source-based topics are monetary policy,
+inflation and employment; this is not article-content or sentiment inference.
+
+    python -m scripts.agent_intelligence_orchestrator --event news-event.json --news-snapshot COPY_DIR MANIFEST_SHA256 --publication-id RSS_ID --output review.json
+
+The review binds the event and recomputed ledger digest, selected publication,
+receipt/availability ages and source status. Output is exclusive and must
+be outside all evidence directories. No network request, model training,
+price impact, asset relevance, surprise, or technical fusion is inferred.
+The event label and local pins do not authenticate a market event. The
+general event batch route remains deferred; only this explicit read-only
+operator command is added. No registry permission, gate or roadmap change.
