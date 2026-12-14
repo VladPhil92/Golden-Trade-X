@@ -165,10 +165,13 @@ def _recover(root, plan, plan_sha, now, *, compact):
     if now < high_water:
         raise ValueError("runtime clock regression against persisted high-water mark")
     allowed = {"manifest.json", ".runtime.lock", "clock.json"}
+    slot_paths = [paths(root, i) for i in range(1, plan["slot_count"]+1)]
+    allowed.update(p.name for triplet in slot_paths for p in triplet)
+    # Fail closed before expensive evidence verification for an invalid inventory.
+    if any(p.name not in allowed for p in root.iterdir()):
+        raise ValueError("unexpected runtime file; operator inspection required")
     entries, total, last = [], 0, plan["declared_at_utc"]
-    for i in range(1, plan["slot_count"]+1):
-        attempt, artifact, receipt = paths(root, i)
-        allowed.update(p.name for p in (attempt, artifact, receipt))
+    for i, (attempt, artifact, receipt) in enumerate(slot_paths, 1):
         present = [exists(p) for p in (attempt, artifact, receipt)]
         if not any(present):
             continue

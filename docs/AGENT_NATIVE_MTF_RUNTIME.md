@@ -98,3 +98,16 @@ subsequent reads. The test removes the lock only inside its temporary
 fixture to verify the separate ambiguous-attempt barrier; this is not an
 operator recovery procedure. Real native IPC cancellation, terminal state
 and Windows behavior remain unverified. No automatic retry is authorized.
+
+
+## Fail-fast unexpected runtime inventory
+
+Recovery now checks the allowed directory entry names before verifying
+retained artifacts and again after verification. An unexpected entry
+present at admission is rejected without verifying earlier triplets;
+an entry appearing during verification is still rejected by the final
+check. Both compact and original-byte recovery retain the same rejection
+message and preserve all files. Healthy inventories still reverify every
+original; no cache, automatic cleanup, recovery authority, or new resource
+threshold is introduced. This is a fail-closed diagnostic improvement,
+not evidence of real Windows performance or phase acceptance.
