@@ -603,3 +603,76 @@ def test_session_memory_cli_exclusive(journal, tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         orch.main()
     assert exc.value.code == 2 and output.read_bytes() == before
+
+
+# Reuse the original preserved-journal fixture from the model experiment.
+from tests.test_agent_model_training_experiment import evidence as drift_evidence
+
+
+def test_orchestrated_drift_preserves_insufficient_evidence(drift_evidence, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    monkeypatch.setattr(drift.experiment.ml, "fit_candidates",
+                        lambda *a, **kw: pytest.fail("insufficient sample fitted"))
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    result = orch.review_model_drift(folder, raw, pin, orch.sha(raw), model["report_sha256"])
+    assert result["review_disposition"] == "RETAIN_INSUFFICIENT_EVIDENCE"
+    assert result["drift"] == drift.report(folder, pin, raw, orch.sha(raw), model["report_sha256"])
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["automatic_retraining_authorized"]
+    assert not result["candidate_promoted"]
+    assert before == {p.name: p.read_bytes() for p in folder.iterdir()}
+    digest = result.pop("drift_review_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+@pytest.mark.parametrize("change", [{"source": {}}, {"checkpoints": {}},
+    {"automatic_retraining_authorized": True}, {"new_order_authorized": True},
+    {"status": "PROMOTE"}])
+def test_orchestrated_drift_rejects_rebound_invalid_report(drift_evidence, monkeypatch, change):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    original = drift.report(folder, pin, raw, orch.sha(raw), model["report_sha256"])
+    altered = dict(original, **change)
+    altered.pop("report_sha256")
+    altered["report_sha256"] = orch.sha(orch.encoded(altered))
+    monkeypatch.setattr(drift, "report", lambda *a: altered)
+    with pytest.raises(ValueError):
+        orch.review_model_drift(folder, raw, pin, orch.sha(raw), model["report_sha256"])
+
+
+def test_orchestrated_drift_bad_request_pin_before_adapter(drift_evidence, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    monkeypatch.setattr(drift, "report", lambda *a: pytest.fail("bad pin dispatched"))
+    with pytest.raises(ValueError, match="request mismatch"):
+        orch.review_model_drift(folder, orch.encoded(request), pin, "0"*64, "a"*64)
+
+
+def test_orchestrated_drift_cli_exclusive_and_outside_bundle(drift_evidence, tmp_path, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    query = tmp_path/"drift-request.json"
+    query.write_bytes(raw)
+    args = ["orchestrator", "--drift-bundle", str(folder), "--request", str(query),
+            "--expected-manifest-sha256", pin, "--expected-request-sha256", orch.sha(raw),
+            "--expected-experiment-sha256", model["report_sha256"]]
+    out = tmp_path/"drift-review.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(out)])
+    orch.main()
+    saved = out.read_bytes()
+    assert json.loads(saved)["status"] == "OFFLINE_MODEL_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and out.read_bytes() == saved
+    inside = folder/"review.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and not inside.exists()

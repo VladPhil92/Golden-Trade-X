@@ -227,3 +227,28 @@ semantic evaluator's M15 directional hypotheses are not the integrated
 scenario engine's full predictive contract. Prefix limits and output
 row limits do not bound the legacy full-chain verification's RAM/CPU.
 No automatic dispatch, training, model promotion or risk/authority change.
+
+
+## Explicit frozen-model drift review (offline)
+
+The orchestrator exposes the existing 12.2 same-model drift review via
+one operator-only command. It requires original preserved evidence,
+the original dataset request, and retained manifest, request and 11.5
+experiment digests. Three chronological checkpoints are mandatory.
+The adapter reconstructs the existing historical experiment and checks
+its retained digest, verifies source and checkpoint binding, and retains
+the canonical drift report. It maps blocked evidence, configured drift
+alerts and no configured alert to three descriptive review dispositions.
+No alert is not validation. The existing sample floors, thresholds and
+model policy are unchanged.
+
+    python -m scripts.agent_intelligence_orchestrator --drift-bundle evidence-pilot --request dataset-request.json --expected-manifest-sha256 MANIFEST_PIN --expected-request-sha256 REQUEST_PIN --expected-experiment-sha256 EXPERIMENT_PIN --output drift-review.json
+
+Reconstruction may reproduce historical model fits in memory if the
+existing experiment permits them; this is not incremental retraining or
+automatic adaptation. Do not run on an active capture computer. The
+session memory's directional hypotheses and the 12.2 probability models
+remain separate populations. No new candidate, promotion, model write,
+training authorization or live execution. Champion–Challenger remains
+a separate reviewed contract. Output is exclusive outside the bundle.
+No automatic event dispatch, change to permissions, gates or roadmap.

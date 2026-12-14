@@ -657,6 +657,56 @@ def review_session_memory(db, event_raw, memory_raw):
     return result
 
 
+MAX_DRIFT_REQUEST_BYTES = 16384
+
+
+def review_model_drift(bundle, dataset_raw, manifest_pin, request_pin, experiment_pin):
+    """Explicit operator review of an existing frozen experiment, never promotion."""
+    for pin in (manifest_pin, request_pin, experiment_pin):
+        if type(pin) is not str or not gateway.HASH.fullmatch(pin):
+            raise ValueError("invalid retained drift pin")
+    if (type(dataset_raw) is not bytes or not 0 < len(dataset_raw) <= MAX_DRIFT_REQUEST_BYTES
+            or sha(dataset_raw) != request_pin):
+        raise ValueError("retained drift request mismatch")
+
+    from scripts import agent_historical_training_dataset as dataset
+    from scripts import agent_predictive_model_drift as drift
+    from scripts import agent_institutional_readiness as readiness
+
+    request = dataset.request(dataset_raw)
+    if request["monitor_checkpoint"] is None:
+        raise ValueError("drift requires three pinned checkpoints")
+    report = drift.report(bundle, manifest_pin, dataset_raw, request_pin, experiment_pin)
+    digest = readiness.bind(report)
+    if (report["model"] != drift.MODEL
+            or report["evidence_manifest_sha256"] != manifest_pin
+            or report["dataset_request_sha256"] != request_pin
+            or report["model_experiment_report_sha256"] != experiment_pin
+            or report["source"] != request["source"]
+            or report["checkpoints"] != {key: request[key+"_checkpoint"] for key in dataset.PARTITIONS}
+            or any(report.get(flag) is not False for flag in (*readiness.DENIED,
+                "automatic_retraining_authorized", "automatic_strategy_change_authorized",
+                "drift_statistically_confirmed"))):
+        raise ValueError("unexpected drift report binding or authority")
+    actions = {"BLOCKED_BY_MODEL_EXPERIMENT": "RETAIN_INSUFFICIENT_EVIDENCE",
+               "DRIFT_REVIEW_REQUIRED": "OPERATOR_REVIEW_REQUIRED",
+               "NO_CONFIGURED_DRIFT_ALERT": "NO_CONFIGURED_ALERT_NOT_VALIDATION"}
+    if report["status"] not in actions:
+        raise ValueError("unsupported drift status")
+    result = {"schema": 1, "model": "GTX_ORCHESTRATED_DRIFT_REVIEW_V1",
+              "status": "OFFLINE_MODEL_REVIEW_ONLY", "review_disposition": actions[report["status"]],
+              "drift_report_sha256": digest, "drift": report,
+              "historical_reconstruction_may_fit_models": True,
+              "automatic_retraining_authorized": False, "automatic_strategy_change_authorized": False,
+              "candidate_promoted": False, "profitability_verified": False,
+              "training_authorized": False, "scheduler_active": False,
+              "network_requests_performed": False, **dict.fromkeys(AUTHORITY, False)}
+    result["drift_review_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("orchestrated drift report exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -677,6 +727,10 @@ def main():
     parser.add_argument("--publication-id")
     parser.add_argument("--market-event", type=Path)
     parser.add_argument("--memory-review", type=Path)
+    parser.add_argument("--drift-bundle", type=Path)
+    parser.add_argument("--expected-manifest-sha256")
+    parser.add_argument("--expected-request-sha256")
+    parser.add_argument("--expected-experiment-sha256")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -687,7 +741,23 @@ def main():
             raise ValueError("screen-batch requires event-batch")
         if args.market_event is not None and (args.news_snapshot is None or args.publication_id is None):
             raise ValueError("market-event requires explicit news review inputs")
-        if args.memory_review is not None:
+        pins = (args.expected_manifest_sha256, args.expected_request_sha256,
+                args.expected_experiment_sha256)
+        if args.drift_bundle is not None or any(pin is not None for pin in pins):
+            if (args.drift_bundle is None or args.request is None
+                    or any(pin is None for pin in pins) or event is not None
+                    or args.db is not None or args.memory_review is not None
+                    or args.news_snapshot is not None or args.publication_id is not None
+                    or args.market_event is not None or args.event_batch is not None
+                    or args.route_only or args.screen_batch or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("drift review requires only bundle, request, retained pins and output")
+            if (args.output.exists()
+                    or args.output.resolve().is_relative_to(args.drift_bundle.resolve(strict=True))):
+                raise ValueError("new drift output outside evidence required")
+            result = review_model_drift(args.drift_bundle,
+                                        read(args.request, MAX_DRIFT_REQUEST_BYTES), *pins)
+        elif args.memory_review is not None:
             if (event is None or args.db is None or args.request is not None
                     or args.news_snapshot is not None or args.publication_id is not None
                     or args.market_event is not None or args.event_batch is not None
@@ -740,10 +810,10 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256"))))))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256", result.get("drift_review_sha256")))))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
-    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError, ImportError, Warning) as exc:
         parser.exit(2, "Research orchestration rejected: " + str(exc) + "\n")
 
 
