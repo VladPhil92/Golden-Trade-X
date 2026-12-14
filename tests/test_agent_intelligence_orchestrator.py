@@ -220,3 +220,73 @@ def test_event_route_only_cli(tmp_path, monkeypatch):
         orch.main()
     assert exc.value.code == 2
     assert output.read_bytes() == before
+
+
+def batch_event(kind, at=NOW, pin="a"*64):
+    return orch.encoded({"schema": 1, "event_type": kind, "decision_at_utc": at,
+                         "request_sha256": pin if kind in ("bar_closed", "research_assumptions") else None,
+                         "assumptions_sha256": "b"*64 if kind == "research_assumptions" else None})
+
+
+def test_event_batch_deterministic_order_duplicate_and_no_dispatch(monkeypatch):
+    bar = batch_event("bar_closed")
+    news = batch_event("news_published")
+    early = batch_event("research_assumptions", NOW-1)
+    failure = batch_event("connection_failed")
+    events = [bar, news, early, failure, bar]
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("batch dispatched"))
+    monkeypatch.setattr(orch, "run_event", lambda *a, **kw: pytest.fail("batch dispatched"))
+    plan = orch.plan_events(events, max_cycles=2, max_stage_calls=5)
+    assert plan == orch.plan_events(list(reversed(events)), max_cycles=2, max_stage_calls=5)
+    assert [r["route"]["event_type"] for r in plan["events"]] == [
+        "research_assumptions", "connection_failed", "news_published", "bar_closed"]
+    assert plan["duplicate_envelopes"] == 1
+    assert plan["events"][-1]["occurrences"] == 2
+    assert plan["counts"] == {"PLANNED_OFFLINE": 2, "DEFERRED_ADAPTER_CONTRACT": 2, "DEFERRED_BUDGET": 0}
+    assert plan["budget"]["planned_stage_calls"] == 5
+    assert plan["adapter_calls_completed"] == 0
+    assert all(plan[key] is False for key in orch.AUTHORITY)
+    digest = plan.pop("plan_sha256")
+    assert digest == orch.sha(orch.encoded(plan))
+
+
+def test_event_batch_budget_does_not_skip_earlier_event():
+    events = [batch_event("bar_closed", NOW-1), batch_event("research_assumptions")]
+    plan = orch.plan_events(events, max_cycles=2, max_stage_calls=2)
+    assert [r["status"] for r in plan["events"]] == ["DEFERRED_BUDGET", "DEFERRED_BUDGET"]
+    assert plan["budget"]["planned_cycles"] == 0
+
+
+def test_event_batch_exact_byte_dedup_not_claimed_event_identity():
+    raw = batch_event("bar_closed")
+    plan = orch.plan_events([raw, raw+b" "], max_cycles=2, max_stage_calls=6)
+    assert plan["unique_envelopes"] == 2
+    assert not plan["event_source_authenticated"]
+
+
+@pytest.mark.parametrize("cycles,stages", [(True, 3), (0, 3), (33, 3), (1, False), (1, 0), (1, 97)])
+def test_event_batch_invalid_budgets(cycles, stages):
+    with pytest.raises(ValueError, match="budget"):
+        orch.plan_events([batch_event("bar_closed")], max_cycles=cycles, max_stage_calls=stages)
+
+
+@pytest.mark.parametrize("events", [[], [b"{}"]*33, [b"x"*4097], [b"{}"], ["not bytes"]])
+def test_event_batch_invalid_members(events):
+    with pytest.raises(ValueError):
+        orch.plan_events(events, max_cycles=1, max_stage_calls=3)
+
+
+def test_event_batch_cli_exclusive_metadata_report(tmp_path, monkeypatch):
+    raw = batch_event("bar_closed")
+    batch = tmp_path/"batch.json"
+    batch.write_bytes(orch.encoded({"schema": 1, "events": [raw.decode()],
+                                   "max_cycles": 1, "max_stage_calls": 3}))
+    output = tmp_path/"batch-report.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event-batch", str(batch), "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "METADATA_BATCH_PLAN_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2
+    assert output.read_bytes() == before

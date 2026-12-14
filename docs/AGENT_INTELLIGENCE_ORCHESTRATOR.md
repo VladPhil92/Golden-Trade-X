@@ -112,3 +112,29 @@ The original non-event CLI remains available.
 This isolated offline preparation does not change the Plan Maestro,
 14.1/W02 acceptance, sequential gates, permissions or horizon 15.10.
 Full regression, exact-head checks and independent review remain required.
+
+
+## Bounded event batch planning (offline)
+
+A metadata-only batch accepts 1–32 original event envelopes, each at most
+4 KiB, within a 128 KiB aggregate budget. The operator supplies explicit
+integer budgets of 1–32 candidate cycles and 1–96 candidate adapter calls.
+Every input is validated before planning. Repeated identical bytes collapse
+to one route with an occurrence count; differently encoded envelopes are
+not deduplicated, and no source identity or exactly-once processing is
+claimed. Chronological decision cutoff is primary; a fixed diagnostic
+event-type priority breaks ties, followed by the exact event digest.
+A budget-blocked eligible event blocks all later eligible events, without
+skipping to fill remaining capacity. Deferred contracts remain deferred.
+The report records planned counts, zero actual adapter calls and a digest.
+
+Use a JSON object containing schema: 1, events (array of original event
+JSON strings), max_cycles and max_stage_calls:
+
+    python -m scripts.agent_intelligence_orchestrator --event-batch batch.json --output batch-plan.json
+
+This plan is not a durable queue, scheduler, execution token, resource
+reservation, RAM/CPU limit, authenticated event stream or approval. It
+does not execute the research cycle, access a journal, connect to MT5 or
+call any adapter. The existing explicit one-event research entrypoint is
+unchanged. No permission, acceptance criterion or roadmap change.

@@ -299,6 +299,95 @@ def run_event(db, request_raw, event_raw, assumptions_raw=None):
     return result
 
 
+MAX_BATCH_EVENTS = 32
+MAX_BATCH_BYTES = 128 * 1024
+MAX_BATCH_STAGE_CALLS = 96
+BATCH_MODEL = "GTX_EVENT_BATCH_PLAN_V1"
+# Diagnostic tie-break only; never a live execution or safety priority.
+EVENT_PRIORITY = {kind: i for i, kind in enumerate((
+    "connection_failed", "signal_generated", "exposure_changed",
+    "order_reconciled", "session_closed", "news_published",
+    "volatility_changed", "bar_closed", "research_assumptions",
+))}
+
+
+def plan_events(event_raws, *, max_cycles, max_stage_calls):
+    """Bounded metadata-only batch; no adapters, persistence or scheduler."""
+    if type(event_raws) not in (list, tuple) or not 1 <= len(event_raws) <= MAX_BATCH_EVENTS:
+        raise ValueError("invalid event batch count")
+    if (type(max_cycles) is not int or not 1 <= max_cycles <= MAX_BATCH_EVENTS
+            or type(max_stage_calls) is not int or not 1 <= max_stage_calls <= MAX_BATCH_STAGE_CALLS):
+        raise ValueError("invalid event batch budget")
+    if any(type(raw) is not bytes or not 0 < len(raw) <= MAX_EVENT_BYTES for raw in event_raws):
+        raise ValueError("invalid event batch member size")
+    if sum(map(len, event_raws)) > MAX_BATCH_BYTES:
+        raise ValueError("event batch byte budget exceeded")
+
+    # Validate every input before planning. Deduplicate identical envelopes
+    # only; a digest is not proof of an underlying event's identity.
+    unique = {}
+    for raw in event_raws:
+        route = route_event(raw)
+        key = route["event_sha256"]
+        if key not in unique:
+            unique[key] = {"route": route, "occurrences": 0}
+        unique[key]["occurrences"] += 1
+
+    ordered = sorted(unique.values(), key=lambda item: (
+        item["route"]["decision_at_utc"],
+        EVENT_PRIORITY[item["route"]["event_type"]],
+        item["route"]["event_sha256"],
+    ))
+    counts = {"PLANNED_OFFLINE": 0, "DEFERRED_ADAPTER_CONTRACT": 0,
+              "DEFERRED_BUDGET": 0}
+    cycles, stages, exhausted = 0, 0, False
+    rows = []
+    for item in ordered:
+        route = item["route"]
+        cost = len(route["candidate_skills"])
+        if route["status"] != "OFFLINE_ROUTE_AVAILABLE":
+            status = "DEFERRED_ADAPTER_CONTRACT"
+        elif exhausted or cycles == max_cycles or stages + cost > max_stage_calls:
+            # Do not skip an earlier eligible event to fit a later one.
+            exhausted = True
+            status = "DEFERRED_BUDGET"
+        else:
+            status = "PLANNED_OFFLINE"
+            cycles += 1
+            stages += cost
+        counts[status] += 1
+        rows.append({"route": route, "occurrences": item["occurrences"],
+                     "priority": EVENT_PRIORITY[route["event_type"]],
+                     "status": status,
+                     "planned_stage_calls": cost if status == "PLANNED_OFFLINE" else 0})
+    result = {"schema": 1, "model": BATCH_MODEL, "status": "METADATA_BATCH_PLAN_ONLY",
+              "input_count": len(event_raws), "unique_envelopes": len(rows),
+              "duplicate_envelopes": len(event_raws) - len(rows), "counts": counts,
+              "budget": {"max_cycles": max_cycles, "max_stage_calls": max_stage_calls,
+                         "planned_cycles": cycles, "planned_stage_calls": stages},
+              "events": rows, "adapter_calls_completed": 0, "scheduler_active": False,
+              "event_source_authenticated": False, "registry_approval_verified": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["plan_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("batch plan exceeds byte budget")
+    return result
+
+
+def plan_event_batch(batch_raw):
+    """Decode a strict batch envelope preserving each original UTF-8 event."""
+    if type(batch_raw) is not bytes or not 0 < len(batch_raw) <= MAX_BATCH_BYTES:
+        raise ValueError("event batch byte budget exceeded")
+    batch = contracts.parse(batch_raw)
+    if (type(batch) is not dict or set(batch) != {"schema", "events", "max_cycles", "max_stage_calls"}
+            or type(batch["schema"]) is not int or batch["schema"] != 1
+            or type(batch["events"]) is not list or not 1 <= len(batch["events"]) <= MAX_BATCH_EVENTS
+            or any(type(event) is not str for event in batch["events"])):
+        raise ValueError("invalid event batch contract")
+    return plan_events([event.encode("utf-8") for event in batch["events"]],
+                       max_cycles=batch["max_cycles"], max_stage_calls=batch["max_stage_calls"])
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -313,13 +402,19 @@ def main():
     parser.add_argument("--scenarios", action="store_true")
     parser.add_argument("--event", type=Path)
     parser.add_argument("--route-only", action="store_true")
+    parser.add_argument("--event-batch", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.output.suffix.lower() != ".json":
             raise ValueError("new JSON output required")
         event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
-        if args.route_only:
+        if args.event_batch is not None:
+            if (event is not None or args.route_only or args.db is not None or args.request is not None
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("event-batch requires only batch and output")
+            result = plan_event_batch(read(args.event_batch, MAX_BATCH_BYTES))
+        elif args.route_only:
             if (event is None or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
                 raise ValueError("route-only requires only event and output")
@@ -338,7 +433,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256")),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256"))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
