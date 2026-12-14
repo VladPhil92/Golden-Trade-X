@@ -7,6 +7,7 @@ from scripts import agent_intelligence_orchestrator as orch
 from scripts.agent_memory import Journal
 from scripts.agent_runtime import stop
 from tests.test_agent_evidence_gateway import req
+from tests.test_agent_model_training_experiment import make_experiment_evidence
 from tests.test_agent_semantic_memory import NOW, archive, payload
 
 
@@ -606,7 +607,9 @@ def test_session_memory_cli_exclusive(journal, tmp_path, monkeypatch):
 
 
 # Reuse the original preserved-journal fixture from the model experiment.
-from tests.test_agent_model_training_experiment import evidence as drift_evidence
+@pytest.fixture
+def drift_evidence(tmp_path):
+    return make_experiment_evidence(tmp_path)
 
 
 def test_orchestrated_drift_preserves_insufficient_evidence(drift_evidence, monkeypatch):

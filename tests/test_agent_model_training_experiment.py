@@ -67,8 +67,7 @@ def test_insufficient_samples_do_not_fit(monkeypatch):
         exp.compare(train,val,final[:50])
 
 
-@pytest.fixture
-def evidence(tmp_path):
+def make_experiment_evidence(tmp_path):
     j=Journal(tmp_path/"source.sqlite")
     j.initialize(CONFIG,NOW-100)
     request=setup(j)
@@ -78,6 +77,11 @@ def evidence(tmp_path):
     folder=tmp_path/"evidence"
     _,sha=preserve.create(j.path,folder,req(SOURCE),NOW+4*86400)
     return folder,sha,request
+
+
+@pytest.fixture
+def evidence(tmp_path):
+    return make_experiment_evidence(tmp_path)
 
 
 def test_preserved_insufficient_experiment(evidence,monkeypatch):
