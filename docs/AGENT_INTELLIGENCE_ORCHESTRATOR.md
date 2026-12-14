@@ -78,3 +78,37 @@ The next phase, 9.4 Dynamic World Model, should extend the descriptive state
 with explicitly causal, reproducible multi-dimensional features and validity
 diagnostics, without inventing predictive probabilities. Additional replay,
 macro and account adapters require separate evidence contracts.
+
+
+## Explicit event routing — owner-requested offline preparation
+
+The existing orchestrator gains a bounded event envelope, not a second
+orchestrator or autonomous process. Nine fixed routes cover eight functional
+groups. Only bar_closed (perception, dynamic world, unweighted scenarios)
+and research_assumptions (perception and supplied cognition) can invoke
+the existing static historical cycle. The seven remaining event types are
+descriptive deferred routes; no RSS fetch, risk reservation, recovery,
+execution or journal mutation follows from routing.
+
+Example route-only envelope (timestamp illustrative):
+    
+    {"schema":1,"event_type":"news_published","decision_at_utc":1797000000,
+     "request_sha256":null,"assumptions_sha256":null}
+
+    python -m scripts.agent_intelligence_orchestrator --event event.json --route-only --output route.json
+
+For a bar_closed event supply SHA-256 of the original gateway request and
+the identical decision_at_utc; assumptions_sha256 must be null. For
+research_assumptions bind the original assumptions bytes too. Invoke with
+--event event.json --db research-copy.sqlite --request evidence-request.json
+--output event-cycle.json (and --assumptions assumptions.json for cognition).
+The existing registry, evidence gateway and fixed adapters still validate
+the cycle. No arbitrary adapter names, automatic subscription, retries,
+scheduler, network access or order permission. Event labels are operator
+assertions, not authenticated events. Route-only status is not registry
+approval. The envelope binds the original event and existing cycle digest.
+The original non-event CLI remains available.
+
+This isolated offline preparation does not change the Plan Maestro,
+14.1/W02 acceptance, sequential gates, permissions or horizon 15.10.
+Full regression, exact-head checks and independent review remain required.

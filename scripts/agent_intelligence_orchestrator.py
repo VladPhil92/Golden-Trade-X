@@ -212,6 +212,93 @@ def run(db, request_raw, assumptions_raw=None, *, dynamic_world=False, scenarios
     return result
 
 
+MAX_EVENT_BYTES = 4096
+EVENT_MODEL = "GTX_EVENT_ROUTE_V1"
+# Fixed research adapters only. The deferred routes are descriptive
+# candidates for separate evidence contracts, never dispatch targets.
+EVENT_ROUTES = {
+    "bar_closed": ("market_intelligence", ("perception", "dynamic_world", "scenario_intelligence"), True),
+    "research_assumptions": ("strategy_prediction", ("perception", "cognition"), True),
+    "news_published": ("fundamental_intelligence", ("official_context",), False),
+    "volatility_changed": ("market_intelligence", ("advanced_market_regime",), False),
+    "signal_generated": ("risk_guardian", ("capital_preservation",), False),
+    "exposure_changed": ("capital_manager", ("capital",), False),
+    "connection_failed": ("system_supervisor", ("native_mtf_recovery_state", "operations"), False),
+    "session_closed": ("memory_learning", ("memory", "experience_learning"), False),
+    "order_reconciled": ("execution_controller", ("execution_rehearsal",), False),
+}
+
+
+def route_event(event_raw):
+    """Describe one explicit event, without granting or invoking authority."""
+    if type(event_raw) is not bytes or not 0 < len(event_raw) <= MAX_EVENT_BYTES:
+        raise ValueError("event byte budget exceeded")
+    event = contracts.parse(event_raw)
+    fields = {"schema", "event_type", "decision_at_utc", "request_sha256", "assumptions_sha256"}
+    if (type(event) is not dict or set(event) != fields
+            or type(event["schema"]) is not int or event["schema"] != 1):
+        raise ValueError("invalid event contract")
+    kind = event["event_type"]
+    if type(kind) is not str or kind not in EVENT_ROUTES:
+        raise ValueError("unsupported event type")
+    if type(event["decision_at_utc"]) is not int:
+        raise ValueError("invalid event decision timestamp")
+    gateway.timestamp(event["decision_at_utc"])
+    group, skills, supported = EVENT_ROUTES[kind]
+    for field, required in (("request_sha256", supported),
+                            ("assumptions_sha256", kind == "research_assumptions")):
+        value = event[field]
+        if required:
+            if type(value) is not str or not gateway.HASH.fullmatch(value):
+                raise ValueError("invalid event evidence pin")
+        elif value is not None:
+            raise ValueError("unexpected event evidence pin")
+    result = {"schema": 1, "model": EVENT_MODEL,
+              "status": "OFFLINE_ROUTE_AVAILABLE" if supported else "DEFERRED_ADAPTER_CONTRACT",
+              "event_type": kind, "decision_at_utc": event["decision_at_utc"],
+              "event_sha256": sha(event_raw), "request_sha256": event["request_sha256"],
+              "assumptions_sha256": event["assumptions_sha256"], "functional_group": group,
+              "candidate_skills": list(skills), "event_source_authenticated": False,
+              "registry_approval_verified": False, "scheduler_active": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["route_sha256"] = sha(encoded(result))
+    return result
+
+
+def run_event(db, request_raw, event_raw, assumptions_raw=None):
+    """Explicit one-shot historical cycle via the existing reviewed adapters."""
+    route = route_event(event_raw)
+    if route["status"] != "OFFLINE_ROUTE_AVAILABLE":
+        raise ValueError("event adapter contract deferred")
+    if type(request_raw) is not bytes or sha(request_raw) != route["request_sha256"]:
+        raise ValueError("event request pin mismatch")
+    request = gateway.request(request_raw)
+    if request["decision_at_utc"] != route["decision_at_utc"]:
+        raise ValueError("event decision cutoff mismatch")
+    if route["event_type"] == "research_assumptions":
+        if type(assumptions_raw) is not bytes or sha(assumptions_raw) != route["assumptions_sha256"]:
+            raise ValueError("event assumptions pin mismatch")
+        cycle = run(db, request_raw, assumptions_raw)
+    else:
+        if assumptions_raw is not None:
+            raise ValueError("unexpected event assumptions")
+        cycle = run(db, request_raw, scenarios=True)
+    require_denied(cycle)
+    if (cycle["status"] != "OFFLINE_RESEARCH_CYCLE_COMPLETE"
+            or cycle["decision_at_utc"] != route["decision_at_utc"]
+            or [stage["stage"] for stage in cycle["stages"]] != route["candidate_skills"]):
+        raise ValueError("unexpected event cycle result")
+    result = {"schema": 1, "model": "GTX_EVENT_RESEARCH_CYCLE_V1",
+              "status": "OFFLINE_EVENT_CYCLE_COMPLETE", "route": route, "cycle": cycle,
+              "scheduler_active": False, "event_source_authenticated": False,
+              "profitability_verified": False, "live_state_verified": False,
+              **dict.fromkeys(AUTHORITY, False)}
+    result["cycle_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("event cycle exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -219,23 +306,41 @@ def read(path, limit):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db", type=Path, required=True)
-    parser.add_argument("--request", type=Path, required=True)
+    parser.add_argument("--db", type=Path)
+    parser.add_argument("--request", type=Path)
     parser.add_argument("--assumptions", type=Path)
     parser.add_argument("--dynamic-world", action="store_true")
     parser.add_argument("--scenarios", action="store_true")
+    parser.add_argument("--event", type=Path)
+    parser.add_argument("--route-only", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.output.suffix.lower() != ".json":
             raise ValueError("new JSON output required")
-        raw = read(args.request, gateway.MAX_REQUEST_BYTES)
-        supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
-        result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world, scenarios=args.scenarios)
+        event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
+        if args.route_only:
+            if (event is None or args.db is not None or args.request is not None
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("route-only requires only event and output")
+            result = route_event(event)
+        else:
+            if args.db is None or args.request is None:
+                raise ValueError("research requires db and request")
+            raw = read(args.request, gateway.MAX_REQUEST_BYTES)
+            supplied = None if args.assumptions is None else read(args.assumptions, MAX_ASSUMPTIONS_BYTES)
+            if event is not None:
+                if args.dynamic_world or args.scenarios:
+                    raise ValueError("event route determines research switches")
+                result = run_event(args.db, raw, event, supplied)
+            else:
+                result = run(args.db, raw, supplied, dynamic_world=args.dynamic_world, scenarios=args.scenarios)
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
-        print(json.dumps({"model": MODEL, "status": result["status"],
-                          "cycle_sha256": result["cycle_sha256"], "new_order_authorized": False}))
+        print(json.dumps({"model": result["model"], "status": result["status"],
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256")),
+                          **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
+                          "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
         parser.exit(2, "Research orchestration rejected: " + str(exc) + "\n")
 

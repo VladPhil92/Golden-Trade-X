@@ -130,3 +130,93 @@ def test_exclusive_cli_report(journal, tmp_path, monkeypatch):
         orch.main()
     assert exc.value.code == 2
     assert output.read_bytes() == before
+
+
+def event_data(kind, request=None, supplied=None):
+    return {"schema": 1, "event_type": kind,
+            "decision_at_utc": json.loads(request)["decision_at_utc"] if request else NOW,
+            "request_sha256": orch.sha(request) if request else None,
+            "assumptions_sha256": orch.sha(supplied) if supplied else None}
+
+
+@pytest.mark.parametrize("kind", ["news_published", "volatility_changed", "signal_generated",
+    "exposure_changed", "connection_failed", "session_closed", "order_reconciled"])
+def test_deferred_events_never_dispatch(kind, monkeypatch):
+    raw = orch.encoded(event_data(kind))
+    route = orch.route_event(raw)
+    assert route["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    assert all(route[key] is False for key in orch.AUTHORITY)
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("deferred event dispatched"))
+    with pytest.raises(ValueError, match="deferred"):
+        orch.run_event(None, b"", raw)
+
+
+def test_event_reuses_existing_cognition_cycle(journal):
+    request = req(journal)
+    supplied = orch.encoded(assumption_data())
+    event = orch.encoded(event_data("research_assumptions", request, supplied))
+    before = journal.history()
+    result = orch.run_event(journal.path, request, event, supplied)
+    assert result == orch.run_event(journal.path, request, event, supplied)
+    assert result["cycle"] == orch.run(journal.path, request, supplied)
+    assert result["route"]["candidate_skills"] == ["perception", "cognition"]
+    assert journal.history() == before
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    digest = result.pop("cycle_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_bar_event_selects_only_static_adapters(journal, monkeypatch):
+    request = req(journal)
+    event = orch.encoded(event_data("bar_closed", request))
+    calls = []
+    def fixed(db, raw, **kwargs):
+        calls.append((raw, kwargs))
+        return {"status": "OFFLINE_RESEARCH_CYCLE_COMPLETE",
+                "decision_at_utc": json.loads(raw)["decision_at_utc"],
+                "stages": [{"stage": s} for s in ["perception", "dynamic_world", "scenario_intelligence"]],
+                **dict.fromkeys(orch.AUTHORITY, False)}
+    monkeypatch.setattr(orch, "run", fixed)
+    result = orch.run_event(journal.path, request, event)
+    assert calls == [(request, {"scenarios": True})]
+    assert result["route"]["functional_group"] == "market_intelligence"
+
+
+@pytest.mark.parametrize("change", [
+    {"schema": True}, {"event_type": "shell"}, {"event_type": []},
+    {"decision_at_utc": True}, {"request_sha256": "bad"}, {"new_order_authorized": True},
+])
+def test_event_contract_rejects_invalid_fields(journal, change):
+    data = event_data("bar_closed", req(journal))
+    data.update(change)
+    with pytest.raises(ValueError):
+        orch.route_event(orch.encoded(data))
+
+
+def test_event_rejects_mismatched_pins_and_cutoff_before_dispatch(journal, monkeypatch):
+    request = req(journal)
+    supplied = orch.encoded(assumption_data())
+    data = event_data("research_assumptions", request, supplied)
+    monkeypatch.setattr(orch, "run", lambda *a, **kw: pytest.fail("unbound event dispatched"))
+    with pytest.raises(ValueError, match="request pin"):
+        orch.run_event(journal.path, request+b" ", orch.encoded(data), supplied)
+    with pytest.raises(ValueError, match="assumptions pin"):
+        orch.run_event(journal.path, request, orch.encoded(data), supplied+b" ")
+    data["decision_at_utc"] += 1
+    with pytest.raises(ValueError, match="cutoff"):
+        orch.run_event(journal.path, request, orch.encoded(data), supplied)
+
+
+def test_event_route_only_cli(tmp_path, monkeypatch):
+    event = tmp_path/"event.json"
+    event.write_bytes(orch.encoded(event_data("news_published")))
+    output = tmp_path/"route.json"
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--event", str(event),
+                        "--route-only", "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "DEFERRED_ADAPTER_CONTRACT"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2
+    assert output.read_bytes() == before
