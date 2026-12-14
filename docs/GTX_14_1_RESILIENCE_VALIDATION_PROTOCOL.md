@@ -59,3 +59,30 @@ Para cada caso, conservar una ficha con alcance, revisión exacta, autorización
 - Siguiente trabajo elegible: revisión offline de R0–R4, preregistro de un ensayo aislado y decisión explícita del propietario; después, y solo si se autoriza, ejecución. No hay necesidad de repetir sin cambios la campaña de una hora.
 - 14.1 continúa activa y #302 abierta. 14.2 y fases dependientes permanecen congeladas para avance dependiente/aceptación. Horizonte 15.10 intacto. Adquisición nueva, entrenamiento, órdenes, promoción, capital y automatización no autorizados.
 
+## 4. R4-A — Revisión offline de dos ventanas nativas
+
+El catálogo legado D1/R1 valida sus propios diarios; la memoria MTF
+agrupa observaciones por perfil/calendario, no acredita independencia ni
+continuidad de planes. Para el primer par R4 se añade una pantalla
+offline acotada al mismo perfil, calendario y offset retenidos:
+`agent_native_mtf_campaign.compare_plan_windows(first_raw, first_sha,
+second_raw, second_sha, profile_raw, calendar_raw)`.
+
+Reutiliza los parsers y controles de autoría, incluidos cobertura del
+calendario y cierre diario previo; rechaza pin incorrecto, plan duplicado,
+ventanas solapadas/invertidas y offset diferente. Informa extremos UTC,
+hueco exacto en segundos y slots, adyacencia, y si ambas declaraciones
+preceden al primer inicio. Un hueco o declaración tardía no se ocultan;
+la salida siempre exige revisión y contiene un digest reproducible.
+No se publica ni crea ningún runtime, no consulta MT5 ni acepta informes
+de ejecución como sustituto de originales.
+
+Esta pantalla no verifica custodia independiente, orden real de
+ejecución, salida del predecesor, ausencia de huecos dentro de cada
+ventana, continuidad de mercado ni origen de las observaciones. Dos
+ventanas adyacentes pueden tener cierre del primer operador posterior
+al inicio del segundo: no deben solaparse procesos para satisfacer
+la adyacencia. Registrar cualquier transición no observada como hueco;
+no reconstruir recepción. Mantener cada cadena original y usar auditor
+terminal y ledger por separado. R4 empírico requiere revisión y
+autorización separadas tras R1–R3. No se modifica ningún gate.
