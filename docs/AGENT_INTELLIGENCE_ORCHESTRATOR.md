@@ -181,3 +181,26 @@ price impact, asset relevance, surprise, or technical fusion is inferred.
 The event label and local pins do not authenticate a market event. The
 general event batch route remains deferred; only this explicit read-only
 operator command is added. No registry permission, gate or roadmap change.
+
+
+## Aligned technical and fundamental context (offline)
+
+An explicit operator review recomputes the existing bar_closed research
+cycle and official publication review at the same decision cutoff. It
+requires original pinned gateway request bytes, both event envelopes,
+a stable historical journal copy, 1–4 original RSS snapshot directories
+with retained manifest pins, and a selected observed publication ID.
+A mismatched cutoff or request pin is rejected before either adapter.
+A snapshot completed after the decision cutoff is rejected. A publication
+first observed after the market observation but by the decision cutoff
+is marked as such, never backdated into the market features.
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --request evidence-request.json --market-event market-event.json --event news-event.json --news-snapshot COPY_DIR MANIFEST_SHA256 --publication-id RSS_ID --output aligned-context.json
+
+The output binds the original event and request hashes and embeds both
+recomputed reports. The existing technical cycle is unchanged; news is
+not injected into features, model scores or hypotheses. A shared cutoff
+does not establish causal price effects, asset relevance, calibrated
+sentiment, source authenticity, news completeness or predictive value.
+No network retrieval, training, scheduler, trade, or change to permissions
+or gates. This is isolated offline preparation, not 14.2/14.3 acceptance.

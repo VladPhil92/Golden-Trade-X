@@ -450,3 +450,79 @@ def test_news_review_cli_exclusive_and_outside_evidence(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         orch.main()
     assert exc.value.code == 2 and not inside.exists()
+
+
+def aligned_fixture(journal, tmp_path, *, news_at=NOW, decision=NOW):
+    from tests.test_agent_official_publication_ledger import make_snapshot
+    from scripts import agent_official_publication_ledger as ledger
+    snapshot = make_snapshot(tmp_path, "context", news_at, published=NOW-60)
+    report = ledger.build_ledger([snapshot], max(news_at, decision))
+    identity = next(row["event_id"] for row in report["publications"]
+                    if row["source_id"] == "FED_MONETARY")
+    request = req(journal, decision=decision)
+    market = orch.encoded(event_data("bar_closed", request))
+    news = batch_event("news_published", decision)
+    return request, market, news, [snapshot], identity
+
+
+def test_aligned_context_recomputes_originals(journal, tmp_path):
+    inputs = aligned_fixture(journal, tmp_path)
+    before = journal.history()
+    result = orch.review_market_context(journal.path, *inputs)
+    assert result == orch.review_market_context(journal.path, *inputs)
+    assert result["status"] == "OFFLINE_ALIGNED_CONTEXT_ONLY"
+    assert result["symbols"] == ["BTCUSD"]
+    assert result["shared_cutoff_verified"]
+    assert result["publication_available_before_market_observation"]
+    assert result["technical"] == orch.run_event(journal.path, inputs[0], inputs[1])
+    assert result["fundamental"] == orch.review_news_event(*inputs[2:])
+    assert result["market_impact"] is None and result["asset_relevance"] is None
+    assert result["strategy_selected"] is None
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert journal.history() == before
+    digest = result.pop("context_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_aligned_context_rejects_future_news(journal, tmp_path, monkeypatch):
+    inputs = aligned_fixture(journal, tmp_path, news_at=NOW+1)
+    monkeypatch.setattr(orch, "run_event", lambda *a: pytest.fail("late news dispatched"))
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_market_context(journal.path, *inputs)
+
+
+def test_aligned_context_rejects_mismatches_before_adapters(journal, tmp_path, monkeypatch):
+    request, market, news, snapshots, identity = aligned_fixture(journal, tmp_path)
+    monkeypatch.setattr(orch, "run_event", lambda *a: pytest.fail("mismatch dispatched"))
+    monkeypatch.setattr(orch, "review_news_event", lambda *a: pytest.fail("mismatch dispatched"))
+    with pytest.raises(ValueError, match="cutoff mismatch"):
+        orch.review_market_context(journal.path, request, market,
+            batch_event("news_published", NOW+1), snapshots, identity)
+    with pytest.raises(ValueError, match="request pin"):
+        orch.review_market_context(journal.path, request+b" ", market, news, snapshots, identity)
+
+
+def test_aligned_context_news_after_market_observation_not_backdated(journal, tmp_path):
+    inputs = aligned_fixture(journal, tmp_path, news_at=NOW+1, decision=NOW+1)
+    result = orch.review_market_context(journal.path, *inputs)
+    assert result["shared_cutoff_verified"]
+    assert not result["publication_available_before_market_observation"]
+    assert not result["causal_effect_verified"]
+
+
+def test_aligned_context_cli(journal, tmp_path, monkeypatch):
+    request, market, news, snapshots, identity = aligned_fixture(journal, tmp_path)
+    files = [tmp_path/name for name in ("request.json", "market.json", "news.json")]
+    for path, raw in zip(files, (request, market, news), strict=True):
+        path.write_bytes(raw)
+    output = tmp_path/"aligned.json"
+    folder, pin = snapshots[0]
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--db", str(journal.path),
+        "--request", str(files[0]), "--market-event", str(files[1]), "--event", str(files[2]),
+        "--news-snapshot", str(folder), pin, "--publication-id", identity, "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_ALIGNED_CONTEXT_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before

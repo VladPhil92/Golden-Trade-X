@@ -507,6 +507,69 @@ def review_news_event(event_raw, snapshots, publication_id):
     return result
 
 
+def review_market_context(db, request_raw, market_event_raw, news_event_raw, snapshots, publication_id):
+    """Recompute technical and fundamental evidence at one explicit cutoff."""
+    market_route = route_event(market_event_raw)
+    news_route = route_event(news_event_raw)
+    if market_route["event_type"] != "bar_closed" or news_route["event_type"] != "news_published":
+        raise ValueError("context review requires bar_closed and news_published events")
+    cutoff = market_route["decision_at_utc"]
+    if news_route["decision_at_utc"] != cutoff:
+        raise ValueError("technical and fundamental cutoff mismatch")
+    if type(request_raw) is not bytes or sha(request_raw) != market_route["request_sha256"]:
+        raise ValueError("context market request pin mismatch")
+    request = gateway.request(request_raw)
+    if request["decision_at_utc"] != cutoff:
+        raise ValueError("context request cutoff mismatch")
+
+    news = review_news_event(news_event_raw, snapshots, publication_id)
+    require_denied(news)
+    if (news["status"] != "OFFLINE_PUBLICATION_REVIEW_ONLY"
+            or news["route"] != news_route
+            or news["publication"]["event_id"] != publication_id
+            or not news["publication"]["first_available_at"] <= cutoff
+            or any(news.get(key) is not False for key in (
+                "training_authorized", "network_requests_performed",
+                "source_authentication_verified", "sentiment_verified"))):
+        raise ValueError("unexpected fundamental context result")
+    market = run_event(db, request_raw, market_event_raw)
+    require_denied(market)
+    cycle = market["cycle"]
+    require_denied(cycle)
+    if (market["status"] != "OFFLINE_EVENT_CYCLE_COMPLETE"
+            or market["route"] != market_route
+            or cycle["decision_at_utc"] != cutoff
+            or cycle["input_hashes"]["request"] != sha(request_raw)
+            or [stage["stage"] for stage in cycle["stages"]] != market_route["candidate_skills"]
+            or cycle["strategy_selected"] is not None
+            or cycle["profitability_verified"] is not False):
+        raise ValueError("unexpected technical context result")
+    evidence = cycle["evidence"]
+    require_denied(evidence)
+    if (evidence["decision_at_utc"] != cutoff
+            or evidence["request_sha256"] != sha(request_raw)
+            or not evidence["observed_at_utc"] <= evidence["archived_at_utc"] <= cutoff):
+        raise ValueError("technical evidence chronology or pin mismatch")
+
+    result = {"schema": 1, "model": "GTX_ALIGNED_MARKET_CONTEXT_V1",
+              "status": "OFFLINE_ALIGNED_CONTEXT_ONLY", "decision_at_utc": cutoff,
+              "symbols": request["symbols"],
+              "technical": market, "fundamental": news,
+              "input_hashes": {"market_event": sha(market_event_raw),
+                               "news_event": sha(news_event_raw), "market_request": sha(request_raw)},
+              "publication_available_before_market_observation":
+                  news["publication"]["first_available_at"] <= evidence["observed_at_utc"],
+              "shared_cutoff_verified": True, "source_authentication_verified": False,
+              "market_impact": None, "asset_relevance": None, "causal_effect_verified": False,
+              "strategy_selected": None, "profitability_verified": False,
+              "training_authorized": False, "network_requests_performed": False,
+              "scheduler_active": False, **dict.fromkeys(AUTHORITY, False)}
+    result["context_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("aligned context exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -525,6 +588,7 @@ def main():
     parser.add_argument("--screen-batch", action="store_true")
     parser.add_argument("--news-snapshot", nargs=2, action="append", metavar=("DIRECTORY", "MANIFEST_SHA256"))
     parser.add_argument("--publication-id")
+    parser.add_argument("--market-event", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -533,16 +597,27 @@ def main():
         event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
         if args.screen_batch and args.event_batch is None:
             raise ValueError("screen-batch requires event-batch")
+        if args.market_event is not None and (args.news_snapshot is None or args.publication_id is None):
+            raise ValueError("market-event requires explicit news review inputs")
         if args.news_snapshot is not None or args.publication_id is not None:
             if (event is None or args.news_snapshot is None or args.publication_id is None
                     or args.event_batch is not None or args.route_only or args.screen_batch
-                    or args.db is not None or args.request is not None or args.assumptions is not None
-                    or args.dynamic_world or args.scenarios):
-                raise ValueError("news review requires only event, snapshots, publication-id and output")
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("news review requires explicit compatible inputs")
             if any(args.output.resolve().is_relative_to(Path(folder).resolve(strict=True))
                    for folder, _ in args.news_snapshot):
                 raise ValueError("news review output must be outside evidence directories")
-            result = review_news_event(event, args.news_snapshot, args.publication_id)
+            if args.market_event is None:
+                if args.db is not None or args.request is not None:
+                    raise ValueError("standalone news review does not accept market inputs")
+                result = review_news_event(event, args.news_snapshot, args.publication_id)
+            else:
+                if args.db is None or args.request is None:
+                    raise ValueError("aligned context requires db and request")
+                result = review_market_context(
+                    args.db, read(args.request, gateway.MAX_REQUEST_BYTES),
+                    read(args.market_event, MAX_EVENT_BYTES), event,
+                    args.news_snapshot, args.publication_id)
         elif args.event_batch is not None:
             if (event is not None or args.route_only or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
@@ -568,7 +643,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256"))))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256")))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
