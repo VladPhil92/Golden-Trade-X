@@ -7,6 +7,7 @@ from scripts import agent_intelligence_orchestrator as orch
 from scripts.agent_memory import Journal
 from scripts.agent_runtime import stop
 from tests.test_agent_evidence_gateway import req
+from tests.test_agent_model_training_experiment import make_experiment_evidence
 from tests.test_agent_semantic_memory import NOW, archive, payload
 
 
@@ -446,6 +447,234 @@ def test_news_review_cli_exclusive_and_outside_evidence(tmp_path, monkeypatch):
         orch.main()
     assert exc.value.code == 2 and output.read_bytes() == before
     inside = snapshots[0][0]/"news.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and not inside.exists()
+
+
+def aligned_fixture(journal, tmp_path, *, news_at=NOW, decision=NOW):
+    from tests.test_agent_official_publication_ledger import make_snapshot
+    from scripts import agent_official_publication_ledger as ledger
+    snapshot = make_snapshot(tmp_path, "context", news_at, published=NOW-60)
+    report = ledger.build_ledger([snapshot], max(news_at, decision))
+    identity = next(row["event_id"] for row in report["publications"]
+                    if row["source_id"] == "FED_MONETARY")
+    request = req(journal, decision=decision)
+    market = orch.encoded(event_data("bar_closed", request))
+    news = batch_event("news_published", decision)
+    return request, market, news, [snapshot], identity
+
+
+def test_aligned_context_recomputes_originals(journal, tmp_path):
+    inputs = aligned_fixture(journal, tmp_path)
+    before = journal.history()
+    result = orch.review_market_context(journal.path, *inputs)
+    assert result == orch.review_market_context(journal.path, *inputs)
+    assert result["status"] == "OFFLINE_ALIGNED_CONTEXT_ONLY"
+    assert result["symbols"] == ["BTCUSD"]
+    assert result["shared_cutoff_verified"]
+    assert result["publication_available_before_market_observation"]
+    assert result["technical"] == orch.run_event(journal.path, inputs[0], inputs[1])
+    assert result["fundamental"] == orch.review_news_event(*inputs[2:])
+    assert result["market_impact"] is None and result["asset_relevance"] is None
+    assert result["strategy_selected"] is None
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert journal.history() == before
+    digest = result.pop("context_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_aligned_context_rejects_future_news(journal, tmp_path, monkeypatch):
+    inputs = aligned_fixture(journal, tmp_path, news_at=NOW+1)
+    monkeypatch.setattr(orch, "run_event", lambda *a: pytest.fail("late news dispatched"))
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_market_context(journal.path, *inputs)
+
+
+def test_aligned_context_rejects_mismatches_before_adapters(journal, tmp_path, monkeypatch):
+    request, market, news, snapshots, identity = aligned_fixture(journal, tmp_path)
+    monkeypatch.setattr(orch, "run_event", lambda *a: pytest.fail("mismatch dispatched"))
+    monkeypatch.setattr(orch, "review_news_event", lambda *a: pytest.fail("mismatch dispatched"))
+    with pytest.raises(ValueError, match="cutoff mismatch"):
+        orch.review_market_context(journal.path, request, market,
+            batch_event("news_published", NOW+1), snapshots, identity)
+    with pytest.raises(ValueError, match="request pin"):
+        orch.review_market_context(journal.path, request+b" ", market, news, snapshots, identity)
+
+
+def test_aligned_context_news_after_market_observation_not_backdated(journal, tmp_path):
+    inputs = aligned_fixture(journal, tmp_path, news_at=NOW+1, decision=NOW+1)
+    result = orch.review_market_context(journal.path, *inputs)
+    assert result["shared_cutoff_verified"]
+    assert not result["publication_available_before_market_observation"]
+    assert not result["causal_effect_verified"]
+
+
+def test_aligned_context_cli(journal, tmp_path, monkeypatch):
+    request, market, news, snapshots, identity = aligned_fixture(journal, tmp_path)
+    files = [tmp_path/name for name in ("request.json", "market.json", "news.json")]
+    for path, raw in zip(files, (request, market, news), strict=True):
+        path.write_bytes(raw)
+    output = tmp_path/"aligned.json"
+    folder, pin = snapshots[0]
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--db", str(journal.path),
+        "--request", str(files[0]), "--market-event", str(files[1]), "--event", str(files[2]),
+        "--news-snapshot", str(folder), pin, "--publication-id", identity, "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_ALIGNED_CONTEXT_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before
+
+
+def memory_query(journal, at, *, symbol="BTCUSD", limit=100):
+    last = journal.history()[-1]
+    return orch.encoded({"schema": 1, "checkpoint": {"seq": last["seq"], "event_hash": last["event_hash"]},
+                         "decision_at_utc": at, "server": "TEST-DEMO", "symbol": symbol,
+                         "offset_seconds": 0, "max_rows": limit})
+
+
+def test_session_memory_pinned_prefix_and_no_future_outcomes(journal):
+    raw = memory_query(journal, NOW)
+    event = batch_event("session_closed", NOW)
+    first = orch.review_session_memory(journal.path, event, raw)
+    assert first["status_counts"] == {"PENDING": 1}
+    assert first["descriptive_accuracy"] is None
+    archive(journal, "later", payload(NOW+1800))
+    before = journal.history()
+    assert orch.review_session_memory(journal.path, event, raw) == first
+    resolved = orch.review_session_memory(journal.path, batch_event("session_closed", NOW+1800),
+                                          memory_query(journal, NOW+1800, limit=1))
+    assert resolved["resolved_hits"] == 1 and resolved["resolved_misses"] == 0
+    assert resolved["returned_observations"] == 1
+    assert resolved["omitted_observations"] == 1
+    assert resolved["actual_account_pnl"] is None
+    assert all(resolved[key] is False for key in orch.AUTHORITY)
+    assert not resolved["training_authorized"]
+    assert journal.history() == before
+    digest = resolved.pop("memory_sha256")
+    assert digest == orch.sha(orch.encoded(resolved))
+
+
+def test_session_memory_conflict_excluded_and_symbol_isolated(journal):
+    archive(journal, "b", payload(NOW+1800))
+    archive(journal, "c", payload(NOW+2700, change_target=True))
+    event = batch_event("session_closed", NOW+2700)
+    result = orch.review_session_memory(journal.path, event, memory_query(journal, NOW+2700))
+    assert result["status_counts"]["CONFLICTING_OUTCOME"] == 1
+    assert result["resolved_hits"] == 0
+    assert result["resolved_misses"] == 0
+    empty = orch.review_session_memory(journal.path, event, memory_query(journal, NOW+2700, symbol="XAUUSD"))
+    assert empty["matching_observations"] == 0
+    assert empty["descriptive_accuracy"] is None
+
+
+def test_session_memory_rejects_future_or_wrong_checkpoint(journal):
+    archive(journal, "later", payload(NOW+1800))
+    event = batch_event("session_closed", NOW)
+    query = json.loads(memory_query(journal, NOW))
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_session_memory(journal.path, event, orch.encoded(query))
+    query["checkpoint"]["event_hash"] = "0"*64
+    with pytest.raises(ValueError, match="checkpoint"):
+        orch.review_session_memory(journal.path, event, orch.encoded(query))
+
+
+@pytest.mark.parametrize("change", [{"max_rows": True}, {"max_rows": 101},
+    {"offset_seconds": 1}, {"decision_at_utc": NOW+1}, {"symbol": "../bad"},
+    {"training_authorized": True}])
+def test_session_memory_invalid_query(journal, change):
+    query = json.loads(memory_query(journal, NOW))
+    query.update(change)
+    with pytest.raises(ValueError):
+        orch.review_session_memory(journal.path, batch_event("session_closed"), orch.encoded(query))
+
+
+def test_session_memory_cli_exclusive(journal, tmp_path, monkeypatch):
+    event, query, output = [tmp_path/name for name in ("memory-event.json", "query.json", "memory.json")]
+    event.write_bytes(batch_event("session_closed"))
+    query.write_bytes(memory_query(journal, NOW))
+    monkeypatch.setattr("sys.argv", ["orchestrator", "--db", str(journal.path),
+                        "--event", str(event), "--memory-review", str(query), "--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_MEMORY_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before
+
+
+# Reuse the original preserved-journal fixture from the model experiment.
+@pytest.fixture
+def drift_evidence(tmp_path):
+    return make_experiment_evidence(tmp_path)
+
+
+def test_orchestrated_drift_preserves_insufficient_evidence(drift_evidence, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    monkeypatch.setattr(drift.experiment.ml, "fit_candidates",
+                        lambda *a, **kw: pytest.fail("insufficient sample fitted"))
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    result = orch.review_model_drift(folder, raw, pin, orch.sha(raw), model["report_sha256"])
+    assert result["review_disposition"] == "RETAIN_INSUFFICIENT_EVIDENCE"
+    assert result["drift"] == drift.report(folder, pin, raw, orch.sha(raw), model["report_sha256"])
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["automatic_retraining_authorized"]
+    assert not result["candidate_promoted"]
+    assert before == {p.name: p.read_bytes() for p in folder.iterdir()}
+    digest = result.pop("drift_review_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+@pytest.mark.parametrize("change", [{"source": {}}, {"checkpoints": {}},
+    {"automatic_retraining_authorized": True}, {"new_order_authorized": True},
+    {"status": "PROMOTE"}])
+def test_orchestrated_drift_rejects_rebound_invalid_report(drift_evidence, monkeypatch, change):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    original = drift.report(folder, pin, raw, orch.sha(raw), model["report_sha256"])
+    altered = dict(original, **change)
+    altered.pop("report_sha256")
+    altered["report_sha256"] = orch.sha(orch.encoded(altered))
+    monkeypatch.setattr(drift, "report", lambda *a: altered)
+    with pytest.raises(ValueError):
+        orch.review_model_drift(folder, raw, pin, orch.sha(raw), model["report_sha256"])
+
+
+def test_orchestrated_drift_bad_request_pin_before_adapter(drift_evidence, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    monkeypatch.setattr(drift, "report", lambda *a: pytest.fail("bad pin dispatched"))
+    with pytest.raises(ValueError, match="request mismatch"):
+        orch.review_model_drift(folder, orch.encoded(request), pin, "0"*64, "a"*64)
+
+
+def test_orchestrated_drift_cli_exclusive_and_outside_bundle(drift_evidence, tmp_path, monkeypatch):
+    from scripts import agent_predictive_model_drift as drift
+    folder, pin, request = drift_evidence
+    raw = orch.encoded(request)
+    model = drift.experiment.report(folder, pin, raw, orch.sha(raw))
+    query = tmp_path/"drift-request.json"
+    query.write_bytes(raw)
+    args = ["orchestrator", "--drift-bundle", str(folder), "--request", str(query),
+            "--expected-manifest-sha256", pin, "--expected-request-sha256", orch.sha(raw),
+            "--expected-experiment-sha256", model["report_sha256"]]
+    out = tmp_path/"drift-review.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(out)])
+    orch.main()
+    saved = out.read_bytes()
+    assert json.loads(saved)["status"] == "OFFLINE_MODEL_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and out.read_bytes() == saved
+    inside = folder/"review.json"
     monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
     with pytest.raises(SystemExit) as exc:
         orch.main()

@@ -181,3 +181,74 @@ price impact, asset relevance, surprise, or technical fusion is inferred.
 The event label and local pins do not authenticate a market event. The
 general event batch route remains deferred; only this explicit read-only
 operator command is added. No registry permission, gate or roadmap change.
+
+
+## Aligned technical and fundamental context (offline)
+
+An explicit operator review recomputes the existing bar_closed research
+cycle and official publication review at the same decision cutoff. It
+requires original pinned gateway request bytes, both event envelopes,
+a stable historical journal copy, 1–4 original RSS snapshot directories
+with retained manifest pins, and a selected observed publication ID.
+A mismatched cutoff or request pin is rejected before either adapter.
+A snapshot completed after the decision cutoff is rejected. A publication
+first observed after the market observation but by the decision cutoff
+is marked as such, never backdated into the market features.
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --request evidence-request.json --market-event market-event.json --event news-event.json --news-snapshot COPY_DIR MANIFEST_SHA256 --publication-id RSS_ID --output aligned-context.json
+
+The output binds the original event and request hashes and embeds both
+recomputed reports. The existing technical cycle is unchanged; news is
+not injected into features, model scores or hypotheses. A shared cutoff
+does not establish causal price effects, asset relevance, calibrated
+sentiment, source authenticity, news completeness or predictive value.
+No network retrieval, training, scheduler, trade, or change to permissions
+or gates. This is isolated offline preparation, not 14.2/14.3 acceptance.
+
+
+## Explicit session memory review (offline)
+
+The operator may request a read-only semantic experience report at one
+retained journal checkpoint and the matching session_closed decision
+cutoff. The request contains schema:1, checkpoint (seq and event_hash),
+decision_at_utc, server, symbol, offset_seconds and max_rows (1–100).
+The journal verifies its entire local chain; only the pinned prefix
+enters the existing semantic evaluator. The selection is restricted to
+the exact source/symbol/offset. The report counts all matching statuses,
+resolved hits and misses, and returns at most the requested number of
+recent observations. Pending and conflicting outcomes are not scored.
+
+    python -m scripts.agent_intelligence_orchestrator --db research-copy.sqlite --event session-event.json --memory-review memory-query.json --output memory-review.json
+
+The new output binds the query, route, semantic report and checkpoint.
+It is not a new journal entry, an independently authenticated session
+boundary, a learned model, an actual trade or a measure of net P&L. The
+semantic evaluator's M15 directional hypotheses are not the integrated
+scenario engine's full predictive contract. Prefix limits and output
+row limits do not bound the legacy full-chain verification's RAM/CPU.
+No automatic dispatch, training, model promotion or risk/authority change.
+
+
+## Explicit frozen-model drift review (offline)
+
+The orchestrator exposes the existing 12.2 same-model drift review via
+one operator-only command. It requires original preserved evidence,
+the original dataset request, and retained manifest, request and 11.5
+experiment digests. Three chronological checkpoints are mandatory.
+The adapter reconstructs the existing historical experiment and checks
+its retained digest, verifies source and checkpoint binding, and retains
+the canonical drift report. It maps blocked evidence, configured drift
+alerts and no configured alert to three descriptive review dispositions.
+No alert is not validation. The existing sample floors, thresholds and
+model policy are unchanged.
+
+    python -m scripts.agent_intelligence_orchestrator --drift-bundle evidence-pilot --request dataset-request.json --expected-manifest-sha256 MANIFEST_PIN --expected-request-sha256 REQUEST_PIN --expected-experiment-sha256 EXPERIMENT_PIN --output drift-review.json
+
+Reconstruction may reproduce historical model fits in memory if the
+existing experiment permits them; this is not incremental retraining or
+automatic adaptation. Do not run on an active capture computer. The
+session memory's directional hypotheses and the 12.2 probability models
+remain separate populations. No new candidate, promotion, model write,
+training authorization or live execution. Champion–Challenger remains
+a separate reviewed contract. Output is exclusive outside the bundle.
+No automatic event dispatch, change to permissions, gates or roadmap.

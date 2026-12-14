@@ -507,6 +507,206 @@ def review_news_event(event_raw, snapshots, publication_id):
     return result
 
 
+def review_market_context(db, request_raw, market_event_raw, news_event_raw, snapshots, publication_id):
+    """Recompute technical and fundamental evidence at one explicit cutoff."""
+    market_route = route_event(market_event_raw)
+    news_route = route_event(news_event_raw)
+    if market_route["event_type"] != "bar_closed" or news_route["event_type"] != "news_published":
+        raise ValueError("context review requires bar_closed and news_published events")
+    cutoff = market_route["decision_at_utc"]
+    if news_route["decision_at_utc"] != cutoff:
+        raise ValueError("technical and fundamental cutoff mismatch")
+    if type(request_raw) is not bytes or sha(request_raw) != market_route["request_sha256"]:
+        raise ValueError("context market request pin mismatch")
+    request = gateway.request(request_raw)
+    if request["decision_at_utc"] != cutoff:
+        raise ValueError("context request cutoff mismatch")
+
+    news = review_news_event(news_event_raw, snapshots, publication_id)
+    require_denied(news)
+    if (news["status"] != "OFFLINE_PUBLICATION_REVIEW_ONLY"
+            or news["route"] != news_route
+            or news["publication"]["event_id"] != publication_id
+            or not news["publication"]["first_available_at"] <= cutoff
+            or any(news.get(key) is not False for key in (
+                "training_authorized", "network_requests_performed",
+                "source_authentication_verified", "sentiment_verified"))):
+        raise ValueError("unexpected fundamental context result")
+    market = run_event(db, request_raw, market_event_raw)
+    require_denied(market)
+    cycle = market["cycle"]
+    require_denied(cycle)
+    if (market["status"] != "OFFLINE_EVENT_CYCLE_COMPLETE"
+            or market["route"] != market_route
+            or cycle["decision_at_utc"] != cutoff
+            or cycle["input_hashes"]["request"] != sha(request_raw)
+            or [stage["stage"] for stage in cycle["stages"]] != market_route["candidate_skills"]
+            or cycle["strategy_selected"] is not None
+            or cycle["profitability_verified"] is not False):
+        raise ValueError("unexpected technical context result")
+    evidence = cycle["evidence"]
+    require_denied(evidence)
+    if (evidence["decision_at_utc"] != cutoff
+            or evidence["request_sha256"] != sha(request_raw)
+            or not evidence["observed_at_utc"] <= evidence["archived_at_utc"] <= cutoff):
+        raise ValueError("technical evidence chronology or pin mismatch")
+
+    result = {"schema": 1, "model": "GTX_ALIGNED_MARKET_CONTEXT_V1",
+              "status": "OFFLINE_ALIGNED_CONTEXT_ONLY", "decision_at_utc": cutoff,
+              "symbols": request["symbols"],
+              "technical": market, "fundamental": news,
+              "input_hashes": {"market_event": sha(market_event_raw),
+                               "news_event": sha(news_event_raw), "market_request": sha(request_raw)},
+              "publication_available_before_market_observation":
+                  news["publication"]["first_available_at"] <= evidence["observed_at_utc"],
+              "shared_cutoff_verified": True, "source_authentication_verified": False,
+              "market_impact": None, "asset_relevance": None, "causal_effect_verified": False,
+              "strategy_selected": None, "profitability_verified": False,
+              "training_authorized": False, "network_requests_performed": False,
+              "scheduler_active": False, **dict.fromkeys(AUTHORITY, False)}
+    result["context_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("aligned context exceeds byte budget")
+    return result
+
+
+MAX_MEMORY_REQUEST_BYTES = 4096
+MAX_MEMORY_ROWS = 100
+
+
+def review_session_memory(db, event_raw, memory_raw):
+    """Read-only retrieval of directional evidence, not model learning."""
+    route = route_event(event_raw)
+    if route["event_type"] != "session_closed":
+        raise ValueError("memory review requires session_closed event")
+    if type(memory_raw) is not bytes or not 0 < len(memory_raw) <= MAX_MEMORY_REQUEST_BYTES:
+        raise ValueError("invalid memory request size")
+    query = contracts.parse(memory_raw)
+    fields = {"schema", "checkpoint", "decision_at_utc", "server", "symbol",
+              "offset_seconds", "max_rows"}
+    if (type(query) is not dict or set(query) != fields
+            or type(query["schema"]) is not int or query["schema"] != 1):
+        raise ValueError("invalid memory request contract")
+    cp = query["checkpoint"]
+    if (type(cp) is not dict or set(cp) != {"seq", "event_hash"}
+            or type(cp["seq"]) is not int or not 1 <= cp["seq"] <= gateway.MAX_PREFIX_EVENTS
+            or type(cp["event_hash"]) is not str or not gateway.HASH.fullmatch(cp["event_hash"])):
+        raise ValueError("invalid memory checkpoint")
+    cutoff = query["decision_at_utc"]
+    if type(cutoff) is not int or cutoff != route["decision_at_utc"]:
+        raise ValueError("memory cutoff mismatch")
+    server, symbol, offset, limit = (query[k] for k in
+                                    ("server", "symbol", "offset_seconds", "max_rows"))
+    if (type(server) is not str or not 0 < len(server) <= 128 or server != server.strip()
+            or type(symbol) is not str or not gateway.SYMBOL.fullmatch(symbol)
+            or type(offset) is not int or abs(offset) > 50400 or offset % 900
+            or type(limit) is not int or not 1 <= limit <= MAX_MEMORY_ROWS):
+        raise ValueError("invalid memory selection")
+
+    from scripts.agent_memory import Journal
+    from scripts.agent_command_center import PinnedHistory
+    from scripts.agent_semantic_memory import evidence_report
+
+    # Journal.history verifies the full local chain; only the pinned prefix
+    # is passed to the semantic evaluator. No later outcomes are admitted.
+    events = Journal(db).history((cp["seq"], cp["event_hash"]))[:cp["seq"]]
+    if events[-1]["event_time"] > cutoff:
+        raise ValueError("memory checkpoint unavailable at cutoff")
+    report = evidence_report(PinnedHistory(events))
+    if (report["journal_checkpoint"] != cp
+            or report["scope"] != "OFFLINE_DIRECTIONAL_EVIDENCE_ONLY"
+            or any(report.get(k) is not False for k in (
+                "new_order_authorized", "resource_acquisition_authorized",
+                "source_authentication_verified", "calibration_verified", "profitability_verified"))):
+        raise ValueError("unexpected semantic evidence scope or authority")
+    rows = [row for row in report["outcomes"]
+            if (row["server"], row["symbol"], row["offset"]) == (server, symbol, offset)]
+    counts, hits, misses = {}, 0, 0
+    for row in rows:
+        available = row["outcome_available_at"]
+        if not row["as_of"] <= row["archived_at"] <= cutoff or (
+                available is not None and not row["archived_at"] <= available <= cutoff):
+            raise ValueError("memory outcome unavailable at cutoff")
+        status = row["status"]
+        counts[status] = counts.get(status, 0) + 1
+        if status == "RESOLVED":
+            if type(row["directional_hit"]) is not bool or available is None:
+                raise ValueError("invalid resolved memory outcome")
+            hits += int(row["directional_hit"])
+            misses += int(not row["directional_hit"])
+        elif row["directional_hit"] is not None:
+            raise ValueError("unresolved memory outcome scored")
+    recent = sorted(rows, key=lambda row: (row["as_of"], row["event_hash"]))[-limit:]
+    result = {"schema": 1, "model": "GTX_SESSION_MEMORY_REVIEW_V1",
+              "status": "OFFLINE_MEMORY_REVIEW_ONLY", "route": route,
+              "request_sha256": sha(memory_raw), "journal_checkpoint": cp,
+              "checkpoint_state": report["current_state"], "semantic_sha256": sha(encoded(report)),
+              "scope": {"server": server, "symbol": symbol, "offset_seconds": offset},
+              "matching_observations": len(rows), "status_counts": dict(sorted(counts.items())),
+              "resolved_hits": hits, "resolved_misses": misses,
+              "returned_observations": len(recent), "omitted_observations": len(rows)-len(recent),
+              "recent_observations": recent,
+              "descriptive_accuracy": hits/(hits+misses) if hits+misses else None,
+              "actual_account_pnl": None, "training_authorized": False,
+              "calibration_verified": False, "profitability_verified": False,
+              "source_authentication_verified": False, "scheduler_active": False,
+              "network_requests_performed": False, **dict.fromkeys(AUTHORITY, False)}
+    result["memory_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("memory review exceeds byte budget")
+    return result
+
+
+MAX_DRIFT_REQUEST_BYTES = 16384
+
+
+def review_model_drift(bundle, dataset_raw, manifest_pin, request_pin, experiment_pin):
+    """Explicit operator review of an existing frozen experiment, never promotion."""
+    for pin in (manifest_pin, request_pin, experiment_pin):
+        if type(pin) is not str or not gateway.HASH.fullmatch(pin):
+            raise ValueError("invalid retained drift pin")
+    if (type(dataset_raw) is not bytes or not 0 < len(dataset_raw) <= MAX_DRIFT_REQUEST_BYTES
+            or sha(dataset_raw) != request_pin):
+        raise ValueError("retained drift request mismatch")
+
+    from scripts import agent_historical_training_dataset as dataset
+    from scripts import agent_predictive_model_drift as drift
+    from scripts import agent_institutional_readiness as readiness
+
+    request = dataset.request(dataset_raw)
+    if request["monitor_checkpoint"] is None:
+        raise ValueError("drift requires three pinned checkpoints")
+    report = drift.report(bundle, manifest_pin, dataset_raw, request_pin, experiment_pin)
+    digest = readiness.bind(report)
+    if (report["model"] != drift.MODEL
+            or report["evidence_manifest_sha256"] != manifest_pin
+            or report["dataset_request_sha256"] != request_pin
+            or report["model_experiment_report_sha256"] != experiment_pin
+            or report["source"] != request["source"]
+            or report["checkpoints"] != {key: request[key+"_checkpoint"] for key in dataset.PARTITIONS}
+            or any(report.get(flag) is not False for flag in (*readiness.DENIED,
+                "automatic_retraining_authorized", "automatic_strategy_change_authorized",
+                "drift_statistically_confirmed"))):
+        raise ValueError("unexpected drift report binding or authority")
+    actions = {"BLOCKED_BY_MODEL_EXPERIMENT": "RETAIN_INSUFFICIENT_EVIDENCE",
+               "DRIFT_REVIEW_REQUIRED": "OPERATOR_REVIEW_REQUIRED",
+               "NO_CONFIGURED_DRIFT_ALERT": "NO_CONFIGURED_ALERT_NOT_VALIDATION"}
+    if report["status"] not in actions:
+        raise ValueError("unsupported drift status")
+    result = {"schema": 1, "model": "GTX_ORCHESTRATED_DRIFT_REVIEW_V1",
+              "status": "OFFLINE_MODEL_REVIEW_ONLY", "review_disposition": actions[report["status"]],
+              "drift_report_sha256": digest, "drift": report,
+              "historical_reconstruction_may_fit_models": True,
+              "automatic_retraining_authorized": False, "automatic_strategy_change_authorized": False,
+              "candidate_promoted": False, "profitability_verified": False,
+              "training_authorized": False, "scheduler_active": False,
+              "network_requests_performed": False, **dict.fromkeys(AUTHORITY, False)}
+    result["drift_review_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("orchestrated drift report exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -525,6 +725,12 @@ def main():
     parser.add_argument("--screen-batch", action="store_true")
     parser.add_argument("--news-snapshot", nargs=2, action="append", metavar=("DIRECTORY", "MANIFEST_SHA256"))
     parser.add_argument("--publication-id")
+    parser.add_argument("--market-event", type=Path)
+    parser.add_argument("--memory-review", type=Path)
+    parser.add_argument("--drift-bundle", type=Path)
+    parser.add_argument("--expected-manifest-sha256")
+    parser.add_argument("--expected-request-sha256")
+    parser.add_argument("--expected-experiment-sha256")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -533,16 +739,52 @@ def main():
         event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
         if args.screen_batch and args.event_batch is None:
             raise ValueError("screen-batch requires event-batch")
-        if args.news_snapshot is not None or args.publication_id is not None:
+        if args.market_event is not None and (args.news_snapshot is None or args.publication_id is None):
+            raise ValueError("market-event requires explicit news review inputs")
+        pins = (args.expected_manifest_sha256, args.expected_request_sha256,
+                args.expected_experiment_sha256)
+        if args.drift_bundle is not None or any(pin is not None for pin in pins):
+            if (args.drift_bundle is None or args.request is None
+                    or any(pin is None for pin in pins) or event is not None
+                    or args.db is not None or args.memory_review is not None
+                    or args.news_snapshot is not None or args.publication_id is not None
+                    or args.market_event is not None or args.event_batch is not None
+                    or args.route_only or args.screen_batch or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("drift review requires only bundle, request, retained pins and output")
+            if (args.output.exists()
+                    or args.output.resolve().is_relative_to(args.drift_bundle.resolve(strict=True))):
+                raise ValueError("new drift output outside evidence required")
+            result = review_model_drift(args.drift_bundle,
+                                        read(args.request, MAX_DRIFT_REQUEST_BYTES), *pins)
+        elif args.memory_review is not None:
+            if (event is None or args.db is None or args.request is not None
+                    or args.news_snapshot is not None or args.publication_id is not None
+                    or args.market_event is not None or args.event_batch is not None
+                    or args.route_only or args.screen_batch or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("memory review requires only event, db, memory-review and output")
+            result = review_session_memory(args.db, event,
+                                           read(args.memory_review, MAX_MEMORY_REQUEST_BYTES))
+        elif args.news_snapshot is not None or args.publication_id is not None:
             if (event is None or args.news_snapshot is None or args.publication_id is None
                     or args.event_batch is not None or args.route_only or args.screen_batch
-                    or args.db is not None or args.request is not None or args.assumptions is not None
-                    or args.dynamic_world or args.scenarios):
-                raise ValueError("news review requires only event, snapshots, publication-id and output")
+                    or args.assumptions is not None or args.dynamic_world or args.scenarios):
+                raise ValueError("news review requires explicit compatible inputs")
             if any(args.output.resolve().is_relative_to(Path(folder).resolve(strict=True))
                    for folder, _ in args.news_snapshot):
                 raise ValueError("news review output must be outside evidence directories")
-            result = review_news_event(event, args.news_snapshot, args.publication_id)
+            if args.market_event is None:
+                if args.db is not None or args.request is not None:
+                    raise ValueError("standalone news review does not accept market inputs")
+                result = review_news_event(event, args.news_snapshot, args.publication_id)
+            else:
+                if args.db is None or args.request is None:
+                    raise ValueError("aligned context requires db and request")
+                result = review_market_context(
+                    args.db, read(args.request, gateway.MAX_REQUEST_BYTES),
+                    read(args.market_event, MAX_EVENT_BYTES), event,
+                    args.news_snapshot, args.publication_id)
         elif args.event_batch is not None:
             if (event is not None or args.route_only or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
@@ -568,10 +810,10 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256"))))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256", result.get("drift_review_sha256")))))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
-    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError, ImportError, Warning) as exc:
         parser.exit(2, "Research orchestration rejected: " + str(exc) + "\n")
 
 
