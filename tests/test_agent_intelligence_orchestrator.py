@@ -373,3 +373,80 @@ def test_selection_cli_report(tmp_path, monkeypatch):
                         "--screen-batch", "--output", str(output)])
     orch.main()
     assert json.loads(output.read_bytes())["status"] == "METADATA_SELECTION_ONLY"
+
+
+def news_fixture(tmp_path, *, late=False):
+    from tests.test_agent_official_publication_ledger import make_snapshot
+    from scripts import agent_official_publication_ledger as ledger
+    a = make_snapshot(tmp_path, "a", NOW, published=NOW-60)
+    b = make_snapshot(tmp_path, "b", NOW+300, published=NOW-60)
+    report = ledger.build_ledger([a, b], NOW+300)
+    publication = next(row for row in report["publications"] if row["source_id"] == "FED_MONETARY")
+    raw = batch_event("news_published", NOW if late else NOW+300)
+    return raw, [a, b], publication["event_id"]
+
+
+def test_news_review_reuses_pinned_originals_and_repeated_observations(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    before = {p: p.read_bytes() for folder, _ in snapshots for p in folder.iterdir()}
+    result = orch.review_news_event(raw, snapshots, identity)
+    assert result == orch.review_news_event(raw, list(reversed(snapshots)), identity)
+    assert result["status"] == "OFFLINE_PUBLICATION_REVIEW_ONLY"
+    assert result["topic"] == "monetary_policy"
+    assert result["repeat_observations"] == 1
+    assert result["publication"]["first_available_at"] == NOW
+    assert result["observation_age_seconds"] == 300
+    assert result["market_impact"] is None and result["asset_relevance"] is None
+    assert all(result[key] is False for key in orch.AUTHORITY)
+    assert not result["network_requests_performed"] and not result["training_authorized"]
+    assert {p: p.read_bytes() for p in before} == before
+    digest = result.pop("review_sha256")
+    assert digest == orch.sha(orch.encoded(result))
+
+
+def test_news_review_rejects_later_snapshot(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path, late=True)
+    with pytest.raises(ValueError, match="unavailable at cutoff"):
+        orch.review_news_event(raw, snapshots, identity)
+
+
+def test_news_review_rejects_tampered_rss(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    rss = snapshots[0][0]/"FED_MONETARY.rss"
+    rss.write_bytes(rss.read_bytes()+b" ")
+    with pytest.raises(ValueError, match="bytes/hash"):
+        orch.review_news_event(raw, snapshots, identity)
+
+
+def test_news_review_requires_observed_identity(tmp_path):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    with pytest.raises(ValueError, match="not uniquely observed"):
+        orch.review_news_event(raw, snapshots, "rss-"+"0"*64)
+    with pytest.raises(ValueError, match="publication identity"):
+        orch.review_news_event(raw, snapshots, "unknown")
+    with pytest.raises(ValueError, match="news_published"):
+        orch.review_news_event(batch_event("bar_closed"), snapshots, identity)
+    with pytest.raises(ValueError, match="snapshot count"):
+        orch.review_news_event(raw, snapshots*3, identity)
+
+
+def test_news_review_cli_exclusive_and_outside_evidence(tmp_path, monkeypatch):
+    raw, snapshots, identity = news_fixture(tmp_path)
+    event = tmp_path/"event.json"
+    event.write_bytes(raw)
+    args = ["orchestrator", "--event", str(event), "--publication-id", identity]
+    for folder, pin in snapshots:
+        args.extend(["--news-snapshot", str(folder), pin])
+    output = tmp_path/"news.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(output)])
+    orch.main()
+    before = output.read_bytes()
+    assert json.loads(before)["status"] == "OFFLINE_PUBLICATION_REVIEW_ONLY"
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and output.read_bytes() == before
+    inside = snapshots[0][0]/"news.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
+    with pytest.raises(SystemExit) as exc:
+        orch.main()
+    assert exc.value.code == 2 and not inside.exists()

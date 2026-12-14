@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from scripts import agent_capability_registry as registry
@@ -452,6 +453,60 @@ def screen_event_batch(batch_raw):
     return result
 
 
+MAX_NEWS_SNAPSHOTS = 4
+NEWS_TOPICS = {"FED_MONETARY": "monetary_policy", "BLS_CPI": "inflation",
+               "BLS_EMPLOYMENT": "employment"}
+
+
+def review_news_event(event_raw, snapshots, publication_id):
+    """Explicit operator-only review of original retained RSS evidence."""
+    route = route_event(event_raw)
+    if route["event_type"] != "news_published":
+        raise ValueError("news review requires news_published event")
+    if (type(publication_id) is not str or not publication_id.startswith("rss-")
+            or not gateway.HASH.fullmatch(publication_id[4:])):
+        raise ValueError("invalid publication identity")
+    if type(snapshots) not in (list, tuple) or not 1 <= len(snapshots) <= MAX_NEWS_SNAPSHOTS:
+        raise ValueError("invalid news snapshot count")
+
+    # Explicit fixed read-only adapter; not a registry dispatch or network call.
+    from scripts import agent_official_publication_ledger as ledger
+    report = ledger.build_ledger(snapshots, route["decision_at_utc"])
+    for field in ("new_order_authorized", "training_authorized",
+                  "network_requests_performed", "source_authentication_verified",
+                  "sentiment_verified", "news_coverage_complete"):
+        if report.get(field) is not False:
+            raise ValueError("unexpected publication ledger authority or attestation")
+    if report["as_of"] != route["decision_at_utc"]:
+        raise ValueError("publication ledger cutoff mismatch")
+    matches = [row for row in report["publications"] if row["event_id"] == publication_id]
+    if len(matches) != 1:
+        raise ValueError("publication not uniquely observed at cutoff")
+    selected = matches[0]
+    if not selected["published_at"] <= selected["first_available_at"] <= report["as_of"]:
+        raise ValueError("invalid publication chronology")
+    result = {"schema": 1, "model": "GTX_NEWS_EVENT_REVIEW_V1",
+              "status": "OFFLINE_PUBLICATION_REVIEW_ONLY", "route": route,
+              "ledger_sha256": sha(encoded(report)), "publication": selected,
+              "topic": NEWS_TOPICS[selected["source_id"]],
+              "publication_age_seconds": report["as_of"] - selected["published_at"],
+              "observation_age_seconds": report["as_of"] - selected["first_available_at"],
+              "snapshot_pins": [row["manifest_sha256"] for row in report["snapshots"]],
+              "repeat_observations": selected["observation_count"] - 1,
+              "possible_url_variants": [row for row in report["possible_url_variants"]
+                                        if publication_id in row["event_ids"]],
+              "source_status": report["snapshots"],
+              "market_impact": None, "asset_relevance": None, "economic_surprise": None,
+              "technical_fusion_verified": False, "source_authentication_verified": False,
+              "news_coverage_complete": False, "sentiment_verified": False,
+              "training_authorized": False, "network_requests_performed": False,
+              "scheduler_active": False, **dict.fromkeys(AUTHORITY, False)}
+    result["review_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("news review exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -468,6 +523,8 @@ def main():
     parser.add_argument("--route-only", action="store_true")
     parser.add_argument("--event-batch", type=Path)
     parser.add_argument("--screen-batch", action="store_true")
+    parser.add_argument("--news-snapshot", nargs=2, action="append", metavar=("DIRECTORY", "MANIFEST_SHA256"))
+    parser.add_argument("--publication-id")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -476,7 +533,17 @@ def main():
         event = None if args.event is None else read(args.event, MAX_EVENT_BYTES)
         if args.screen_batch and args.event_batch is None:
             raise ValueError("screen-batch requires event-batch")
-        if args.event_batch is not None:
+        if args.news_snapshot is not None or args.publication_id is not None:
+            if (event is None or args.news_snapshot is None or args.publication_id is None
+                    or args.event_batch is not None or args.route_only or args.screen_batch
+                    or args.db is not None or args.request is not None or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("news review requires only event, snapshots, publication-id and output")
+            if any(args.output.resolve().is_relative_to(Path(folder).resolve(strict=True))
+                   for folder, _ in args.news_snapshot):
+                raise ValueError("news review output must be outside evidence directories")
+            result = review_news_event(event, args.news_snapshot, args.publication_id)
+        elif args.event_batch is not None:
             if (event is not None or args.route_only or args.db is not None or args.request is not None
                     or args.assumptions is not None or args.dynamic_world or args.scenarios):
                 raise ValueError("event-batch requires only batch and output")
@@ -501,10 +568,10 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256")))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256"))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
-    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, OverflowError, RecursionError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError) as exc:
         parser.exit(2, "Research orchestration rejected: " + str(exc) + "\n")
 
 

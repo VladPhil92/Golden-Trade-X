@@ -159,3 +159,25 @@ to this single metadata invocation; no claim of lower RAM, CPU or measured
 latency, persistent queue, live resource enforcement or execution authority.
 A subsequent explicit research cycle must independently revalidate its
 inputs, registry and evidence. No permission or gate changes.
+
+
+## Explicit fundamental publication review (offline)
+
+An operator-only news review calls the existing official publication ledger
+with 1–4 retained snapshot directories and independently retained manifest
+SHA-256 pins. The news_published envelope supplies the decision cutoff and
+the operator supplies an exact rss- publication ID. The ledger reparses
+original RSS bytes, checks complete manifests and rejects snapshots that
+were not complete at the cutoff. Exact repeated observations and potential
+URL variants remain distinct. Source-based topics are monetary policy,
+inflation and employment; this is not article-content or sentiment inference.
+
+    python -m scripts.agent_intelligence_orchestrator --event news-event.json --news-snapshot COPY_DIR MANIFEST_SHA256 --publication-id RSS_ID --output review.json
+
+The review binds the event and recomputed ledger digest, selected publication,
+receipt/availability ages and source status. Output is exclusive and must
+be outside all evidence directories. No network request, model training,
+price impact, asset relevance, surprise, or technical fusion is inferred.
+The event label and local pins do not authenticate a market event. The
+general event batch route remains deferred; only this explicit read-only
+operator command is added. No registry permission, gate or roadmap change.
