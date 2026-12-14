@@ -252,3 +252,26 @@ remain separate populations. No new candidate, promotion, model write,
 training authorization or live execution. Champion–Challenger remains
 a separate reviewed contract. Output is exclusive outside the bundle.
 No automatic event dispatch, change to permissions, gates or roadmap.
+
+
+## Explicit Champion–Challenger review (offline)
+
+An operator-only adapter reuses the existing 12.5 paired historical
+comparison. Supply original and later preserved bundles with retained
+manifest pins, original dataset request and comparison request with
+their retained byte digests. The comparison request binds the original
+experiment report and a later checkpoint. Existing sample floors,
+embargo, frozen pair, loss thresholds and block checks remain unchanged.
+
+    python -m scripts.agent_intelligence_orchestrator --original-bundle evidence-original --original-sha256 ORIGINAL_PIN --later-bundle evidence-later --later-sha256 LATER_PIN --request dataset-request.json --expected-request-sha256 DATASET_PIN --comparison-request comparison-request.json --comparison-request-sha256 COMPARISON_PIN --output paired-review.json
+
+The adapter validates component digest, source, retained pins,
+checkpoint, fixed policy and denial flags. A bounded summary contains
+sample, loss metrics and review checks, not the full paired ledger;
+its digest references the underlying report. For the full ledger use
+the existing 12.5 command with the same retained inputs. Blocked or
+insufficient evidence stays blocked; a review candidate remains an
+operator review, not model promotion. Historical reconstruction may
+reproduce original fits, never fit on the comparison window. No
+automatic dispatch, strategy change, network, live execution or gate
+changes. Do not run on an active capture host.

@@ -4,6 +4,7 @@ import copy
 import pytest
 
 from scripts import agent_champion_challenger as cc
+from scripts import agent_intelligence_orchestrator as orch
 from scripts import agent_capture_evidence_preservation as preserve
 from scripts import agent_scenario_intelligence as scenario
 from scripts.agent_memory import Journal
@@ -132,3 +133,83 @@ def test_comparison_must_extend_and_cli_exclusive(pilot,tmp_path,monkeypatch):
     with pytest.raises(SystemExit) as error:
         cc.main()
     assert error.value.code==2 and out.read_bytes()==before
+
+
+def test_orchestrator_challenger_blocked_and_preserves_originals(pilot):
+    before = [{p.name: p.read_bytes() for p in folder.iterdir()} for folder in (pilot[0], pilot[2])]
+    original = cc.report(*pilot)
+    result = orch.review_champion_challenger(*pilot)
+    assert result["component_status"] == "BLOCKED_BY_ORIGINAL_EXPERIMENT"
+    assert result["component_report_sha256"] == original["report_sha256"]
+    assert result["review_disposition"] == "RETAIN_INSUFFICIENT_ORIGINAL_EVIDENCE"
+    assert result["comparison_summary"] is None
+    assert all(result[k] is False for k in orch.AUTHORITY)
+    assert result["automatic_model_promotion_authorized"] is False
+    assert not result["full_paired_ledger_embedded"]
+    assert before == [{p.name: p.read_bytes() for p in folder.iterdir()} for folder in (pilot[0], pilot[2])]
+    assert result.pop("challenger_review_sha256") == scenario.sha(result)
+
+
+@pytest.mark.parametrize("change", [{"comparison_used_for_fit": True},
+    {"challenger_promoted": True}, {"source": {}}, {"comparison_checkpoint": {}},
+    {"status": "PROMOTE"}, {"new_order_authorized": True}])
+def test_orchestrator_challenger_rejects_rebound_reports(pilot, monkeypatch, change):
+    report = cc.report(*pilot)
+    report.update(change)
+    report.pop("report_sha256")
+    report["report_sha256"] = scenario.sha(report)
+    monkeypatch.setattr(cc, "report", lambda *a: report)
+    with pytest.raises(ValueError):
+        orch.review_champion_challenger(*pilot)
+
+
+@pytest.mark.parametrize("status", ["CHALLENGER_REVIEW_CANDIDATE", "CHALLENGER_REVIEW_CRITERIA_NOT_MET"])
+def test_orchestrator_challenger_summary_uses_existing_pair_and_ledger(pilot, monkeypatch, status):
+    # Synthetic control-flow report, not evidence of a successful model.
+    report = cc.report(*pilot)
+    data = sample(300, NOW, "comparison")
+    predictions = synthetic_predictions(data)
+    pair = {"champion": "LAPLACE", "challenger": "LOGISTIC"}
+    if status == "CHALLENGER_REVIEW_CRITERIA_NOT_MET":
+        pair = {"champion": "LOGISTIC", "challenger": "LAPLACE"}
+    comparison = cc.paired_review(data, predictions, pair)
+    assert comparison["status"] == status
+    report.update(status=status, pair=pair, comparison=comparison, sample=comparison["sample"])
+    report.pop("report_sha256")
+    report["report_sha256"] = scenario.sha(report)
+    monkeypatch.setattr(cc, "report", lambda *a: report)
+    result = orch.review_champion_challenger(*pilot)
+    assert result["component_status"] == status
+    assert result["comparison_summary"]["paired_rows"] == 300
+    assert result["comparison_summary"]["paired_ledger_sha256"] == comparison["paired_ledger_sha256"]
+    assert "paired_ledger" not in result["comparison_summary"]
+    assert not result["challenger_promoted"]
+
+
+def test_orchestrator_challenger_bad_pin_before_adapter(pilot, monkeypatch):
+    monkeypatch.setattr(cc, "report", lambda *a: pytest.fail("bad pin dispatched"))
+    with pytest.raises(ValueError, match="request mismatch"):
+        orch.review_champion_challenger(*pilot[:-1], "0"*64)
+
+
+def test_orchestrator_challenger_cli_exclusive(pilot, tmp_path, monkeypatch):
+    dataset, comparison = tmp_path/"dataset.json", tmp_path/"comparison.json"
+    dataset.write_bytes(pilot[4])
+    comparison.write_bytes(pilot[6])
+    out = tmp_path/"orchestrated-review.json"
+    args = ["orchestrator", "--original-bundle", str(pilot[0]), "--original-sha256", pilot[1],
+            "--later-bundle", str(pilot[2]), "--later-sha256", pilot[3],
+            "--request", str(dataset), "--expected-request-sha256", pilot[5],
+            "--comparison-request", str(comparison), "--comparison-request-sha256", pilot[7]]
+    monkeypatch.setattr("sys.argv", args+["--output", str(out)])
+    orch.main()
+    before = out.read_bytes()
+    assert b"OFFLINE_PAIRED_MODEL_REVIEW_ONLY" in before
+    with pytest.raises(SystemExit) as error:
+        orch.main()
+    assert error.value.code == 2 and out.read_bytes() == before
+    inside = pilot[2]/"review.json"
+    monkeypatch.setattr("sys.argv", args+["--output", str(inside)])
+    with pytest.raises(SystemExit) as error:
+        orch.main()
+    assert error.value.code == 2 and not inside.exists()

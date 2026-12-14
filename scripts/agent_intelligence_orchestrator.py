@@ -707,6 +707,95 @@ def review_model_drift(bundle, dataset_raw, manifest_pin, request_pin, experimen
     return result
 
 
+def review_champion_challenger(original_bundle, original_pin, later_bundle, later_pin,
+                               dataset_raw, dataset_pin, comparison_raw, comparison_pin):
+    """Explicit historical comparison review, with a bounded summary only."""
+    for pin in (original_pin, later_pin, dataset_pin, comparison_pin):
+        if type(pin) is not str or not gateway.HASH.fullmatch(pin):
+            raise ValueError("invalid retained comparison pin")
+    for raw, pin in ((dataset_raw, dataset_pin), (comparison_raw, comparison_pin)):
+        if (type(raw) is not bytes or not 0 < len(raw) <= MAX_DRIFT_REQUEST_BYTES
+                or sha(raw) != pin):
+            raise ValueError("retained comparison request mismatch")
+
+    from scripts import agent_champion_challenger as cc
+    from scripts import agent_institutional_readiness as readiness
+
+    plan = cc.contract(comparison_raw, comparison_pin)
+    request = cc.dataset.request(dataset_raw)
+    if (request["monitor_checkpoint"] is None
+            or plan["comparison_checkpoint"]["seq"] <= request["monitor_checkpoint"]["seq"]):
+        raise ValueError("comparison checkpoint must follow original monitor")
+    report = cc.report(original_bundle, original_pin, later_bundle, later_pin,
+                       dataset_raw, dataset_pin, comparison_raw, comparison_pin)
+    digest = readiness.bind(report)
+    if (report["model"] != cc.MODEL or report["policy"] != cc.POLICY
+            or report["original_evidence_manifest_sha256"] != original_pin
+            or report["later_evidence_manifest_sha256"] != later_pin
+            or report["dataset_request_sha256"] != dataset_pin
+            or report["comparison_request_sha256"] != comparison_pin
+            or report["original_experiment_report_sha256"] != plan["experiment_report_sha256"]
+            or report["source"] != request["source"]
+            or report["comparison_checkpoint"] != plan["comparison_checkpoint"]
+            or any(report.get(flag) is not False for flag in (*readiness.DENIED,
+                "comparison_used_for_pair_selection", "comparison_used_for_fit",
+                "automatic_model_promotion_authorized", "challenger_promoted",
+                "statistical_superiority_verified"))):
+        raise ValueError("unexpected champion challenger binding or authority")
+    actions = {
+        "BLOCKED_BY_ORIGINAL_EXPERIMENT": "RETAIN_INSUFFICIENT_ORIGINAL_EVIDENCE",
+        "BLOCKED_BY_LATER_AUDIT": "OPERATOR_EVIDENCE_REVIEW_REQUIRED",
+        "INSUFFICIENT_CHALLENGER_EVIDENCE": "RETAIN_INSUFFICIENT_COMPARISON_EVIDENCE",
+        "CHALLENGER_REVIEW_CRITERIA_NOT_MET": "NO_CHANGE_REVIEW_CRITERIA_NOT_MET",
+        "CHALLENGER_REVIEW_CANDIDATE": "OPERATOR_REVIEW_CANDIDATE_ONLY",
+    }
+    status = report["status"]
+    if status not in actions:
+        raise ValueError("unsupported champion challenger status")
+    comparison = report["comparison"]
+    summary = None
+    scored = status in ("CHALLENGER_REVIEW_CRITERIA_NOT_MET", "CHALLENGER_REVIEW_CANDIDATE")
+    if scored:
+        if (type(comparison) is not dict or comparison["status"] != status
+                or type(report["pair"]) is not dict
+                or comparison["paired_ledger_sha256"] != sha(encoded(comparison["paired_ledger"]))):
+            raise ValueError("invalid paired comparison result")
+        checks = comparison["review_checks"]
+        expected_checks = {"minimum_joint_gain", "no_material_component_deterioration",
+                           "minimum_occupied_blocks", "positive_block_fraction",
+                           "leave_one_block_out_positive", "sample_floor"}
+        if (type(checks) is not dict or set(checks) != expected_checks
+                or any(type(v) is not bool for v in checks.values())
+                or all(checks.values()) != (status == "CHALLENGER_REVIEW_CANDIDATE")):
+            raise ValueError("inconsistent challenger review criteria")
+        summary = {key: comparison[key] for key in (
+            "sample", "metrics", "loss_reductions", "joint_log_loss_reduction",
+            "review_checks", "paired_ledger_sha256")}
+        summary["paired_rows"] = len(comparison["paired_ledger"])
+    elif comparison is not None:
+        raise ValueError("blocked comparison must not contain scores")
+    result = {"schema": 1, "model": "GTX_ORCHESTRATED_CHAMPION_CHALLENGER_V1",
+              "status": "OFFLINE_PAIRED_MODEL_REVIEW_ONLY", "component_status": status,
+              "review_disposition": actions[status], "component_report_sha256": digest,
+              "original_evidence_manifest_sha256": original_pin,
+              "later_evidence_manifest_sha256": later_pin,
+              "dataset_request_sha256": dataset_pin, "comparison_request_sha256": comparison_pin,
+              "original_experiment_report_sha256": plan["experiment_report_sha256"],
+              "source": report["source"], "comparison_checkpoint": report["comparison_checkpoint"],
+              "pair": report["pair"], "comparison_sample": report["sample"],
+              "comparison_summary": summary, "full_paired_ledger_embedded": False,
+              "historical_reconstruction_may_fit_models": True,
+              "comparison_used_for_fit": False, "comparison_used_for_pair_selection": False,
+              "automatic_model_promotion_authorized": False, "challenger_promoted": False,
+              "statistical_superiority_verified": False, "profitability_verified": False,
+              "training_authorized": False, "scheduler_active": False,
+              "network_requests_performed": False, **dict.fromkeys(AUTHORITY, False)}
+    result["challenger_review_sha256"] = sha(encoded(result))
+    if len(encoded(result)) > MAX_OUTPUT_BYTES:
+        raise ValueError("orchestrated challenger review exceeds byte budget")
+    return result
+
+
 def read(path, limit):
     with path.open("rb") as stream:
         return stream.read(limit + 1)
@@ -731,6 +820,12 @@ def main():
     parser.add_argument("--expected-manifest-sha256")
     parser.add_argument("--expected-request-sha256")
     parser.add_argument("--expected-experiment-sha256")
+    parser.add_argument("--original-bundle", type=Path)
+    parser.add_argument("--later-bundle", type=Path)
+    parser.add_argument("--original-sha256")
+    parser.add_argument("--later-sha256")
+    parser.add_argument("--comparison-request", type=Path)
+    parser.add_argument("--comparison-request-sha256")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -743,7 +838,26 @@ def main():
             raise ValueError("market-event requires explicit news review inputs")
         pins = (args.expected_manifest_sha256, args.expected_request_sha256,
                 args.expected_experiment_sha256)
-        if args.drift_bundle is not None or any(pin is not None for pin in pins):
+        paired = (args.original_bundle, args.later_bundle, args.original_sha256,
+                  args.later_sha256, args.comparison_request, args.comparison_request_sha256)
+        if any(value is not None for value in paired):
+            if (any(value is None for value in paired) or args.request is None
+                    or args.expected_request_sha256 is None or args.expected_manifest_sha256 is not None
+                    or args.expected_experiment_sha256 is not None or args.drift_bundle is not None
+                    or event is not None or args.db is not None or args.memory_review is not None
+                    or args.news_snapshot is not None or args.publication_id is not None
+                    or args.market_event is not None or args.event_batch is not None
+                    or args.route_only or args.screen_batch or args.assumptions is not None
+                    or args.dynamic_world or args.scenarios):
+                raise ValueError("challenger review requires only original/later bundles, requests, pins and output")
+            if (args.output.exists() or any(args.output.resolve().is_relative_to(p.resolve(strict=True))
+                                           for p in (args.original_bundle, args.later_bundle))):
+                raise ValueError("new challenger output outside evidence required")
+            result = review_champion_challenger(
+                args.original_bundle, args.original_sha256, args.later_bundle, args.later_sha256,
+                read(args.request, MAX_DRIFT_REQUEST_BYTES), args.expected_request_sha256,
+                read(args.comparison_request, MAX_DRIFT_REQUEST_BYTES), args.comparison_request_sha256)
+        elif args.drift_bundle is not None or any(pin is not None for pin in pins):
             if (args.drift_bundle is None or args.request is None
                     or any(pin is None for pin in pins) or event is not None
                     or args.db is not None or args.memory_review is not None
@@ -810,7 +924,7 @@ def main():
         with args.output.open("xb") as stream:
             stream.write(encoded(result) + b"\n")
         print(json.dumps({"model": result["model"], "status": result["status"],
-                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256", result.get("drift_review_sha256")))))))),
+                          "report_sha256": result.get("cycle_sha256", result.get("route_sha256", result.get("plan_sha256", result.get("selection_sha256", result.get("review_sha256", result.get("context_sha256", result.get("memory_sha256", result.get("drift_review_sha256", result.get("challenger_review_sha256"))))))))),
                           **({"cycle_sha256": result["cycle_sha256"]} if "cycle_sha256" in result else {}),
                           "new_order_authorized": False}))
     except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, ET.ParseError, OverflowError, RecursionError, ImportError, Warning) as exc:
