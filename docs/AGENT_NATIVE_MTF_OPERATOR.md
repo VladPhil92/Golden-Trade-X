@@ -121,7 +121,18 @@ original file names, sizes and SHA-256 values, complete triplet count,
 interrupted slot inventories, absent slots, ledger digest and per-frame
 unique origins, witnesses and conflicts. Unexpected entries, invalid
 complete triplets and changed inventory reject the inspection. A retained
-runtime lock is reported and preserved, not deleted. A before/after byte
+runtime lock is reported and preserved, not deleted. One orphan
+`.clock-XXXXXXXX.tmp` matching the current CPython temporary-file naming
+pattern (eight lowercase ASCII letters, digits or underscores) is allowed
+only in this stopped-copy inspector, with the existing record byte limit
+as a separate budget. Empty or complete temporary bytes are inventoried
+by size and SHA-256; the optional interrupted_clock_publication field
+marks them UNCOMMITTED_BYTES_ONLY. They are never decoded or adopted.
+Only the retained clock.json determines the cutoff; a missing or invalid
+committed clock still rejects inspection. Multiple temporary files,
+nonmatching names, directories, symlinks or oversize files are rejected.
+Live recovery/status/audit continue rejecting the temporary file. No
+deletion, promotion, retry or permission change. The before/after byte
 inventory check is not synchronization or an adversarial tamper guarantee.
 
 No writes to the copy, no lock acquisition or clearing, no clock

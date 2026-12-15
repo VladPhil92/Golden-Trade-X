@@ -11,6 +11,7 @@ from functools import partial
 import getpass
 import os
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -170,9 +171,19 @@ def inspect_interruption(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
     def inventory():
         rows = {}
         total = 0
+        clock_temp_seen = False
         for path in sorted(root.iterdir()):
             if path.name not in limits:
-                raise ValueError("unexpected retained runtime entry; preserve for review")
+                # A process exit can interrupt advance_clock before atomic
+                # replacement. Inventory one CPython tempfile by bytes only.
+                # This is not a recovery candidate or a source of clock truth.
+                if (clock_temp_seen
+                        or re.fullmatch(r"\.clock-[a-z0-9_]{8}\.tmp", path.name) is None):
+                    raise ValueError("unexpected retained runtime entry; preserve for review")
+                clock_temp_seen = True
+                raw = runtime.read(path, runtime.MAX_RECORD_BYTES)
+                rows[path.name] = {"bytes": len(raw), "sha256": tf.digest(raw)}
+                continue
             raw = runtime.read(path, limits[path.name])
             total += len(raw)
             if total > campaign.MAX_INPUT_BYTES + (2*plan["slot_count"]+3)*runtime.MAX_RECORD_BYTES:
@@ -229,6 +240,12 @@ def inspect_interruption(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
         "training_authorized": False, "acquisition_authorized": False,
         "new_order_authorized": False,
     }
+    clock_temps = [name for name in before if name not in limits]
+    if clock_temps:
+        report["interrupted_clock_publication"] = {
+            "file": clock_temps[0], "status": "UNCOMMITTED_BYTES_ONLY",
+            "checkpoint_adopted": False,
+        }
     report["report_sha256"] = tf.digest(tf.encoded(report))
     return report
 
