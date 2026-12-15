@@ -9,6 +9,8 @@ on:
       - 'tests/test_agent_native_mtf_foreground_benchmark.py'
       - 'tests/test_agent_native_mtf_foreground_memory.py'
       - 'scripts/agent_native_mtf_evidence.py'
+      - 'scripts/agent_native_mtf_runtime.py'
+      - 'tests/test_agent_native_mtf_runtime.py'
       - 'tests/test_agent_native_mtf_evidence.py'
 
 permissions:
@@ -121,6 +123,17 @@ jobs:
           (root / "paired-report.json").write_text(json.dumps(paired, indent=2) + "\n")
           print(json.dumps(paired, indent=2))
           PY
+      - name: Measure exact base Python allocations
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SLOTS: ${{ matrix.slots }}
+        run: |
+          set -euo pipefail
+          (
+            cd baseline
+            python -m tests.test_agent_native_mtf_foreground_memory --slots "$SLOTS" > ../benchmark-evidence/base-memory-report.json
+          )
       - name: Measure Python allocations in a separate process
         shell: bash
         env:
@@ -153,13 +166,32 @@ jobs:
                   raise SystemExit("unexpected memory benchmark claim: " + key)
           print(json.dumps(memory, indent=2))
           PY
+      - name: Compare paired allocation evidence
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tests.test_agent_native_mtf_foreground_memory import compare_memory
+
+          root = Path("benchmark-evidence")
+          base = json.loads((root / "base-memory-report.json").read_text())
+          head = json.loads((root / "memory-report.json").read_text())
+          paired = compare_memory(base, head)
+          paired["base_commit"] = (root / "base-commit.txt").read_text().strip()
+          paired["head_commit"] = (root / "commit.txt").read_text().strip()
+          (root / "paired-memory-report.json").write_text(json.dumps(paired, indent=2) + "\n")
+          print(json.dumps(paired, indent=2))
+          PY
       - name: Hash retained evidence
         shell: bash
         run: |
           set -euo pipefail
           cd benchmark-evidence
           if test -f paired-report.json; then
-            sha256sum report.json commit.txt base-report.json base-commit.txt paired-report.json memory-report.json > SHA256SUMS
+            sha256sum report.json commit.txt base-report.json base-commit.txt paired-report.json memory-report.json base-memory-report.json paired-memory-report.json > SHA256SUMS
           else
             sha256sum report.json commit.txt memory-report.json > SHA256SUMS
           fi
