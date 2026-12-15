@@ -467,6 +467,73 @@ def inspect_interruption(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
     return report
 
 
+
+MAX_INTERRUPTION_REPORT_BYTES = 2 * 1024 * 1024
+
+
+def review_stopped_incident(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
+                            report_raw, expected_report_sha256, marker_raw,
+                            expected_marker_sha256, confirm_stopped_copy=False):
+    """Cross-check retained report bytes against a fresh offline copy inspection.
+
+    No access to the live marker, no attestation of process exit, no file
+    publication, no repair and no permission to archive or acquire.
+    Pins must be retained independently of the submitted evidence.
+    """
+    import json
+
+    if confirm_stopped_copy is not True:
+        raise ValueError("explicit stopped-copy confirmation required")
+    tf.pin(plan_sha)
+    if (type(marker_raw) is not bytes
+            or marker_raw not in (plan_sha.encode("ascii")+b"\n",
+                                  plan_sha.encode("ascii")+b"\r\n")
+            or tf.digest(marker_raw) != tf.pin(expected_marker_sha256)):
+        raise ValueError("preserved native marker pin or identity mismatch")
+    if (type(report_raw) is not bytes
+            or not 0 < len(report_raw) <= MAX_INTERRUPTION_REPORT_BYTES
+            or tf.digest(report_raw) != tf.pin(expected_report_sha256)):
+        raise ValueError("retained inspection report bytes or pin mismatch")
+    # Windows PowerShell can persist the JSON as BOM-tagged UTF-16LE.
+    # Retain the digest of the original transport bytes, not transcoded data.
+    try:
+        encoding = "utf-16" if report_raw.startswith(b"\xff\xfe") else "utf-8-sig"
+        recorded = json.loads(report_raw.decode(encoding),
+                              object_pairs_hook=tf.strict_object,
+                              parse_constant=calendar.reject_constant)
+        recorded_canonical = tf.encoded(recorded)
+    except (ValueError, UnicodeError, RecursionError, OverflowError) as exc:
+        raise ValueError("invalid retained inspection report") from exc
+    observed = inspect_interruption(
+        root, plan_raw, plan_sha, profile_raw, calendar_raw,
+        confirm_stopped_copy=True)
+    # Canonical bytes, rather than Python equality, distinguish true/1
+    # and prevent accepting modified flags or numeric representations.
+    if recorded_canonical != tf.encoded(observed):
+        raise ValueError("retained inspection differs from stopped copy")
+    result = {
+        "schema": 1, "model": "GTX_STOPPED_INCIDENT_CROSSCHECK_V1",
+        "status": "STOPPED_COPY_MATCH_REVIEW_REQUIRED",
+        "plan_sha256": plan_sha,
+        "retained_report_sha256": expected_report_sha256,
+        "reproduced_inspection_sha256": observed["report_sha256"],
+        "preserved_marker_sha256": expected_marker_sha256,
+        "verified_triplets": observed["verified_triplets"],
+        "interrupted_slots": len(observed["interrupted_slots"]),
+        "counts": observed["reconciliation"]["counts"],
+        "stopped_copy_report_matches": True,
+        "original_runtime_verified": False,
+        "live_marker_observed": False,
+        "operator_process_exit_verified": False,
+        "independent_acceptance_verified": False,
+        "marker_release_authorized": False, "resume_authorized": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    result["report_sha256"] = tf.digest(tf.encoded(result))
+    return result
+
+
 def lease_directory():
     raw = os.environ.get("LOCALAPPDATA")
     if not raw or not Path(raw).is_absolute() or not Path(raw).is_dir():

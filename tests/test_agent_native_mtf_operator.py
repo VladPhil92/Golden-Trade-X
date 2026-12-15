@@ -1089,3 +1089,81 @@ def test_review_41_local_regression_actual_pytest_xml(tmp_path):
         expected_marker_sha256="a"*64, marker_before_sha256="a"*64,
         marker_after_sha256="a"*64)
     assert report["reported_passing_cases"] == 41
+
+def stopped_incident_fixture(tmp_path, transport="utf-8"):
+    from scripts import agent_timeframe_registry as tf
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, _, _ = args
+    report = inspect_fixture(args)
+    report_raw = tf.encoded(report).decode("utf-8").encode(transport)
+    marker = (sha+"\r\n").encode("ascii")
+    options = dict(report_raw=report_raw, expected_report_sha256=tf.digest(report_raw),
+                   marker_raw=marker, expected_marker_sha256=tf.digest(marker),
+                   confirm_stopped_copy=True)
+    return (root, raw, sha, pr, cr), options
+
+
+@pytest.mark.parametrize("transport", ["utf-8", "utf-8-sig", "utf-16"])
+def test_stopped_incident_crosscheck_retains_original_bytes(tmp_path, transport):
+    from scripts import agent_timeframe_registry as tf
+
+    args, options = stopped_incident_fixture(tmp_path, transport)
+    before = inventory(args[0])
+    result = operator.review_stopped_incident(*args, **options)
+    assert result["stopped_copy_report_matches"]
+    assert result["retained_report_sha256"] == options["expected_report_sha256"]
+    assert result["preserved_marker_sha256"] == options["expected_marker_sha256"]
+    assert result["verified_triplets"] == 0
+    assert result["status"] == "STOPPED_COPY_MATCH_REVIEW_REQUIRED"
+    assert not any(result[k] for k in (
+        "original_runtime_verified", "live_marker_observed", "operator_process_exit_verified",
+        "independent_acceptance_verified", "marker_release_authorized", "resume_authorized",
+        "training_authorized", "acquisition_authorized", "new_order_authorized"))
+    assert before == inventory(args[0])
+    assert result == operator.review_stopped_incident(*args, **options)
+    pin = result.pop("report_sha256")
+    assert pin == tf.digest(tf.encoded(result))
+
+
+@pytest.mark.parametrize("change", [
+    "wrong_marker_pin", "wrong_plan_marker", "wrong_report_pin", "modified_report",
+    "boolean_as_integer", "duplicate_key", "invalid_encoding", "overbudget", "unconfirmed",
+    "changed_copy",
+])
+def test_stopped_incident_crosscheck_rejects_discrepancy(tmp_path, change):
+    import json
+    from scripts import agent_timeframe_registry as tf
+
+    args, options = stopped_incident_fixture(tmp_path)
+    raw = options["report_raw"]
+    if change == "wrong_marker_pin":
+        options["expected_marker_sha256"] = "f"*64
+    elif change == "wrong_plan_marker":
+        marker = b"f"*64+b"\n"
+        options.update(marker_raw=marker, expected_marker_sha256=tf.digest(marker))
+    elif change == "wrong_report_pin":
+        options["expected_report_sha256"] = "f"*64
+    elif change in ("modified_report", "boolean_as_integer"):
+        report = json.loads(raw)
+        report["resume_authorized"] = True if change == "modified_report" else 0
+        report.pop("report_sha256")
+        report["report_sha256"] = tf.digest(tf.encoded(report))
+        raw = tf.encoded(report)
+    elif change == "duplicate_key":
+        raw = b'{"schema":1,'+raw[1:]
+    elif change == "invalid_encoding":
+        raw = b"\xff"
+    elif change == "overbudget":
+        raw = b"x"*(operator.MAX_INTERRUPTION_REPORT_BYTES+1)
+    elif change == "unconfirmed":
+        options["confirm_stopped_copy"] = False
+    elif change == "changed_copy":
+        (args[0]/".runtime.lock").write_bytes(b"new retained lock")
+    if raw != options["report_raw"]:
+        options.update(report_raw=raw, expected_report_sha256=tf.digest(raw))
+    before = inventory(args[0])
+    with pytest.raises(ValueError):
+        operator.review_stopped_incident(*args, **options)
+    assert before == inventory(args[0])

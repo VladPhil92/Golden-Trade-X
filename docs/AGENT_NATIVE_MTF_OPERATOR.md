@@ -542,3 +542,23 @@ precedes duplicate detection and never accepts arbitrary parameter
 names. A subprocess regression generates actual JUnit XML with the
 installed pytest using the original 41-case selection and isolated
 LOCALAPPDATA; additional tests reject wrong aliases and overbudget XML.
+
+### R3 — Stopped incident evidence cross-check
+
+The offline review_stopped_incident API accepts a preserved stopped
+runtime copy, original plan/profile/calendar bytes and plan pin, original
+retained inspection report transport bytes and independent SHA-256,
+and preserved native global marker bytes and independent SHA-256. It
+requires explicit stopped-copy confirmation. The marker must contain
+the exact plan pin plus LF or CRLF. Reports are bounded to 2 MiB and
+support UTF-8, UTF-8 BOM and Windows UTF-16LE BOM. Duplicate JSON keys,
+invalid values, mismatched pins and any difference from a newly
+reconstructed inspection are rejected, including boolean/integer
+substitution. The original byte digest is retained even after decoding.
+The API does not read the live marker, write evidence, repair runtime,
+connect to MT5 or infer process exit or original-runtime identity.
+A matching report remains STOPPED_COPY_MATCH_REVIEW_REQUIRED; it grants
+no marker-release, acquisition, resume, training or order authority.
+Thirteen regression instances cover transport variants and rejection
+paths. No new local capture or acceptance is implied; follow section 7
+of GTX_14_1_RESILIENCE_VALIDATION_PROTOCOL.md for independent review.
