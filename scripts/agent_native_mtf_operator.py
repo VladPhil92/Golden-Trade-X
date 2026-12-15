@@ -25,6 +25,101 @@ from scripts import agent_native_mtf_worker as worker
 MODEL = "GTX_NATIVE_MTF_OPERATOR_V1"
 
 
+
+# Scope is the previously reviewed local checkout, not the current main.
+LOCAL_RESILIENCE_BASE = "573ce4f71dbe24fbd9da944ca92ce94f8c0cd4a8"
+MAX_LOCAL_TEST_REPORT_BYTES = 256 * 1024
+LOCAL_RESILIENCE_CASES = {
+    "tests.test_agent_native_mtf_operator": (
+        "test_windows_native_lease_mutual_exclusion[legacy-r1-session]",
+        "test_windows_native_lease_mutual_exclusion[legacy-d1-orchestrator]",
+        "test_windows_native_lease_mutual_exclusion[legacy-acquisition-runtime]",
+        "test_windows_native_lease_abrupt_child_exit",
+        "test_interruption_inspection_preserves_gap_lock_and_attempt",
+        "test_interruption_inspection_orphan_artifact_not_adopted",
+        "test_interruption_inspection_rejects_tampered_complete_triplet",
+        "test_interruption_inspection_requires_explicit_copy_confirmation",
+        "test_interruption_inspection_unexpected_file_fails_closed",
+        "test_interruption_inspection_detects_inventory_change",
+        "test_interruption_inspection_cli_no_prompt",
+    ),
+    "tests.test_agent_native_mtf_runtime": (
+        "test_wait_capture_resume_no_duplicate_and_elapsed_gap",
+        "test_spawn_timeout_stops_python_worker_without_retry",
+        "test_spawn_timeout_during_native_read_preserves_prior_slot",
+    ),
+    "tests.test_agent_native_mtf_worker": (
+        "test_foreground_isolated_timeout_stops_campaign_without_retry",
+    ),
+}
+
+
+def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
+    """Inspect the exact preregistered pytest inventory, not test provenance.
+
+    Only the local 15-case selection for LOCAL_RESILIENCE_BASE is supported.
+    A caller-supplied revision and an XML digest cannot attest execution.
+    Do not interpret this result as an operational gate or authorization.
+    """
+    from xml.etree import ElementTree as ET
+
+    if checkout_revision != LOCAL_RESILIENCE_BASE:
+        raise ValueError("unsupported local resilience test revision")
+    if type(raw) is not bytes or not 0 < len(raw) <= MAX_LOCAL_TEST_REPORT_BYTES:
+        raise ValueError("local test report byte budget exceeded")
+    if tf.digest(raw) != tf.pin(expected_sha256):
+        raise ValueError("local test report digest mismatch")
+    try:
+        decoded = raw.decode("utf-8")
+        # No DTD, entities, comments or other markup declarations needed.
+        if "<!" in decoded or "\x00" in decoded:
+            raise ValueError("local test report declarations rejected")
+        root = ET.fromstring(decoded)
+    except (UnicodeError, ET.ParseError) as exc:
+        raise ValueError("invalid local test report XML") from exc
+    if root.tag != "testsuites" or len(root) != 1 or root[0].tag != "testsuite":
+        raise ValueError("expected one pytest test suite")
+    suite = root[0]
+    expected = {(module, case) for module, names in LOCAL_RESILIENCE_CASES.items()
+                for case in names}
+    if (suite.get("tests") != str(len(expected))
+            or any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))):
+        raise ValueError("local test suite totals do not match preregistration")
+    seen = set()
+    for case in suite:
+        if case.tag == "properties":
+            continue
+        if case.tag != "testcase":
+            raise ValueError("unexpected local test suite element")
+        identity = (case.get("classname"), case.get("name"))
+        if identity not in expected or identity in seen:
+            raise ValueError("unexpected or duplicate local test identity")
+        if any(child.tag not in ("properties", "system-out", "system-err")
+               for child in case):
+            raise ValueError("local test did not report a passing outcome")
+        seen.add(identity)
+    if seen != expected:
+        raise ValueError("local test inventory incomplete")
+    report = {
+        "schema": 1, "model": "GTX_LOCAL_RESILIENCE_REPORT_REVIEW_V1",
+        "status": "TEST_REPORT_STRUCTURE_REVIEW_REQUIRED",
+        "claimed_checkout_revision": checkout_revision,
+        "junit_sha256": expected_sha256,
+        "expected_cases": len(expected), "reported_passing_cases": len(seen),
+        "reported_cases_by_group": {"R1": 4, "R2_R3": 11},
+        "case_inventory_matches": True,
+        "execution_provenance_verified": False,
+        "operator_process_exit_verified": False,
+        "windows_host_verified": False,
+        "independent_acceptance_verified": False,
+        "runtime_continuity_verified": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
 def inputs(args):
     plan_raw = runtime.read(args.plan, campaign.MAX_PLAN_BYTES)
     profile_raw = runtime.read(args.profile, tf.MAX_PROFILE_BYTES)
