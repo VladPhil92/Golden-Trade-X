@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/native-foreground-benchmark.yml'
       - 'tests/test_agent_native_mtf_foreground_benchmark.py'
+      - 'scripts/agent_native_mtf_evidence.py'
+      - 'tests/test_agent_native_mtf_evidence.py'
 
 permissions:
   contents: read
@@ -35,6 +37,28 @@ jobs:
           python-version: "3.12"
       - name: Install synthetic test dependency
         run: python -m pip install pytest==9.1.1
+      - name: Checkout exact PR base for paired comparison
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - name: Run same-runner baseline
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SLOTS: ${{ matrix.slots }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p benchmark-evidence
+          (
+            cd baseline
+            test "$(git rev-parse HEAD)" = "$BASE_SHA"
+            git rev-parse HEAD > ../benchmark-evidence/base-commit.txt
+            python -m tests.test_agent_native_mtf_foreground_benchmark --slots "$SLOTS" > ../benchmark-evidence/base-report.json
+          )
       - name: Run full simulated campaign
         shell: bash
         env:
@@ -45,7 +69,67 @@ jobs:
           python -m tests.test_agent_native_mtf_foreground_benchmark --slots "$SLOTS" > benchmark-evidence/report.json
           git rev-parse HEAD > benchmark-evidence/commit.txt
           python -m json.tool benchmark-evidence/report.json
-          (cd benchmark-evidence && sha256sum report.json commit.txt > SHA256SUMS)
+      - name: Check paired report parity
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("benchmark-evidence")
+          base = json.loads((root / "base-report.json").read_text())
+          head = json.loads((root / "report.json").read_text())
+          for key in (
+              "slots", "artifact_bytes", "verify_calls", "expected_verify_calls",
+              "verified_artifact_input_bytes", "expected_verified_artifact_input_bytes",
+              "native_frame_reads", "simulated_elapsed_seconds", "counts", "report_sha256",
+              "instrumentation_schema", "phase_timing_mode",
+          ):
+              if base[key] != head[key]:
+                  raise SystemExit("paired benchmark mismatch: " + key)
+          for report in (base, head):
+              if report["report_parity"] is not True or report["synthetic_only"] is not True:
+                  raise SystemExit("invalid synthetic parity")
+              for key in (
+                  "real_mt5_measured", "rss_measured", "operational_wall_budget_verified",
+                  "operational_acceptance_verified", "acquisition_authorized",
+                  "training_authorized", "new_order_authorized",
+              ):
+                  if report[key] is not False:
+                      raise SystemExit("unexpected benchmark claim: " + key)
+          paired = {
+              "schema": 1,
+              "slots": head["slots"],
+              "base_commit": (root / "base-commit.txt").read_text().strip(),
+              "head_commit": (root / "commit.txt").read_text().strip(),
+              "report_sha256": head["report_sha256"],
+              "paired_report_parity": True,
+              "base_wall_ns": base["wall_ns"],
+              "head_wall_ns": head["wall_ns"],
+              "base_cpu_ns": base["cpu_ns"],
+              "head_cpu_ns": head["cpu_ns"],
+              "base_verify_cpu_ns": base["phase_metrics"]["evidence_verify"]["cpu_ns"],
+              "head_verify_cpu_ns": head["phase_metrics"]["evidence_verify"]["cpu_ns"],
+              "base_max_step_wall_ns": base["phase_metrics"]["foreground_step"]["max_wall_ns"],
+              "head_max_step_wall_ns": head["phase_metrics"]["foreground_step"]["max_wall_ns"],
+              "same_runner_sequential_single_pair": True,
+              "operational_performance_verified": False,
+          }
+          (root / "paired-report.json").write_text(json.dumps(paired, indent=2) + "\n")
+          print(json.dumps(paired, indent=2))
+          PY
+      - name: Hash retained evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd benchmark-evidence
+          if test -f paired-report.json; then
+            sha256sum report.json commit.txt base-report.json base-commit.txt paired-report.json > SHA256SUMS
+          else
+            sha256sum report.json commit.txt > SHA256SUMS
+          fi
       - name: Retain synthetic evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
