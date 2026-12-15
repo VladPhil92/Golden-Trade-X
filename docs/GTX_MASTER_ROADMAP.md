@@ -1,5 +1,9 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## Enmienda propuesta de gobernanza unipersonal — 15 diciembre 2026
+
+El propietario solicita continuidad de desarrollo sin un segundo humano. La [enmienda de validación unipersonal](GTX_14_1_RESILIENCE_VALIDATION_PROTOCOL.md#enmienda-propuesta--validación-unipersonal-verificable-15-diciembre-2026) entra en vigor solo tras revisión exact-head, CI e integración. Establece verificación reproducible con declaración explícita propietario=operador=revisor, revisión automatizada de código y evidencia privada preservada, sin simular independencia mediante otra cuenta. Para 14.1 DEMO read-only, SOLO_VERIFIED_SCOPE permite cerrar únicamente el alcance técnico probado, tras R0–R5 y decisión registrada del propietario, sin certificar revisión humana independiente, sin acreditar G1–G5 ni autorizar operaciones. Mientras tanto se admite una sola preparación offline que no dependa de aceptación ni de datos no acreditados; 14.1 sigue única fase activa. Las notas históricas de congelación se interpretan en ese alcance limitado; no se avanza en aceptación dependiente. No se modifica el horizonte 15.10, los criterios técnicos, el interlock, los límites de riesgo, los gates financieros ni la autoridad para órdenes, entrenamiento o capital. Las exigencias de independencia real de validación financiera y de producción se mantienen explícitamente no satisfechas si no existe evidencia que las acredite.
+
 ## Corte operativo — 14 de diciembre de 2026 (Colombia)
 
 Base de software ejecutada [573ce4f](https://github.com/VladPhil92/Golden-Trade-X/commit/573ce4f71dbe24fbd9da944ca92ce94f8c0cd4a8), cuatro workflows push exitosos. **Única fase activa 14.1 / W02 / [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302), DEFERRED.** Este corte prevalece sobre cortes históricos sin alterar criterios ni horizonte 15.10.
