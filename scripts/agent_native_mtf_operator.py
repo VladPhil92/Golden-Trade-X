@@ -85,18 +85,30 @@ def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
     if (suite.get("tests") != str(len(expected))
             or any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))):
         raise ValueError("local test suite totals do not match preregistration")
+    def check_properties(node):
+        # Pytest properties contain only leaf property elements. Never
+        # ignore an arbitrary subtree: it could hide tests or outcomes.
+        if any(child.tag != "property" or len(child) for child in node):
+            raise ValueError("unexpected nested local test metadata")
+
     seen = set()
     for case in suite:
         if case.tag == "properties":
+            check_properties(case)
             continue
         if case.tag != "testcase":
             raise ValueError("unexpected local test suite element")
         identity = (case.get("classname"), case.get("name"))
         if identity not in expected or identity in seen:
             raise ValueError("unexpected or duplicate local test identity")
-        if any(child.tag not in ("properties", "system-out", "system-err")
-               for child in case):
-            raise ValueError("local test did not report a passing outcome")
+        for child in case:
+            if child.tag == "properties":
+                check_properties(child)
+            elif child.tag in ("system-out", "system-err"):
+                if len(child):
+                    raise ValueError("unexpected nested local test output")
+            else:
+                raise ValueError("local test did not report a passing outcome")
         seen.add(identity)
     if seen != expected:
         raise ValueError("local test inventory incomplete")

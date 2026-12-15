@@ -822,3 +822,48 @@ def test_review_local_resilience_rejects_unsafe_or_invalid_xml(raw):
     with pytest.raises(ValueError):
         operator.review_local_resilience_report(
             raw, tf.digest(raw), checkout_revision=operator.LOCAL_RESILIENCE_BASE)
+
+def test_review_local_resilience_accepts_leaf_pytest_metadata():
+    from xml.etree import ElementTree as ET
+
+    root = local_resilience_xml()
+    suite = root[0]
+    case = suite[0]
+    for owner in (suite, case):
+        props = ET.SubElement(owner, "properties")
+        ET.SubElement(props, "property", name="example", value="value")
+    ET.SubElement(case, "system-out").text = "Captured stdout"
+    ET.SubElement(case, "system-err").text = "Captured stderr"
+    assert review_local_fixture(root)["reported_passing_cases"] == 15
+
+
+@pytest.mark.parametrize("location,tag", [
+    ("suite_properties", "testcase"),
+    ("suite_properties", "failure"),
+    ("case_properties", "skipped"),
+    ("case_properties", "testsuite"),
+    ("suite_property", "error"),
+    ("case_property", "testcase"),
+    ("system-out", "failure"),
+    ("system-err", "testcase"),
+])
+def test_review_local_resilience_rejects_hidden_test_metadata(location, tag):
+    from xml.etree import ElementTree as ET
+
+    root = local_resilience_xml()
+    suite = root[0]
+    case = suite[0]
+    if location.startswith(("suite_", "case_")):
+        owner = suite if location.startswith("suite_") else case
+        parent = ET.SubElement(owner, "properties")
+        if location.endswith("_property"):
+            parent = ET.SubElement(parent, "property", name="example", value="value")
+    else:
+        parent = ET.SubElement(case, location)
+    hidden = ET.SubElement(parent, tag)
+    if tag == "testcase":
+        hidden.set("classname", "hidden")
+        hidden.set("name", "test_unreported")
+        ET.SubElement(hidden, "failure")
+    with pytest.raises(ValueError, match="nested"):
+        review_local_fixture(root)

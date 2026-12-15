@@ -131,7 +131,9 @@ Conservar además logs, salida del proceso, revisión verificada en el
 host, hora, plataforma, marker antes/después y hashes independientes.
 El XML por sí solo no autentica ejecución ni plataforma; el estado
 siempre requiere revisión. No se transfiere este inventario a futuras
-revisiones, que deben preregistrarse por separado. Quince instancias
-sintéticas de regresión cubren el caso positivo, inventario falso y XML
-inválido. No se han ejecutado las 15 pruebas locales del operador con
+revisiones, que deben preregistrarse por separado. Veinticuatro instancias
+sintéticas de regresión cubren el caso positivo, inventario falso, XML
+inválido y metadatos anidados. Los elementos properties solo admiten
+hijos property sin descendientes; system-out/system-err solo texto.
+No se ignoran subárboles que puedan ocultar pruebas o resultados. No se han ejecutado las 15 pruebas locales del operador con
 este cambio, ni se modifica el criterio de aceptación.
