@@ -118,3 +118,21 @@ retains both memory reports and a paired summary under SHA256SUMS. Deltas may
 be positive or negative; no artificial savings threshold. A single pair per
 scale includes synthetic harness allocations and is not RSS, proof of a leak,
 or a real MT5 measurement. Results NOT_PROVIDED pending candidate checks.
+
+
+## Adaptive bounded file reading
+
+The runtime starts regular-file reads with min(limit+1, 16 KiB), requesting
+the remaining budget only when the first read fills that initial request.
+The total requested bytes never exceed limit+1 for nonnegative budgets;
+the existing final oversize check and invalid-path rejection remain.
+No stat-derived size is trusted, no bytes are cached, and original digest,
+receipt, chronology and aggregate budget checks remain unchanged. Tests cover
+17 size/budget boundaries, three invalid-path cases (symlink creation may
+be unavailable), and four deterministic file-growth cases at a full first
+block. This does not guarantee atomic snapshots or protection against
+uncooperative writers. The existing five-scale paired timing and allocation
+workflow is triggered by runtime changes; compare both resource metrics
+with unchanged reconciliation, counts, bytes and scope. Large files may
+require an extra read and concatenation. No universal performance claim,
+RSS or real MT5 measurement. Candidate results NOT_PROVIDED.

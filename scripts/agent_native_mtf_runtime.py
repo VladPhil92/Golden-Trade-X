@@ -27,7 +27,11 @@ def read(path, limit):
     if path.is_symlink() or not path.is_file():
         raise ValueError("retained runtime file missing or invalid")
     with path.open("rb") as stream:
-        raw = stream.read(limit+1)
+        # Avoid reserving the full artifact budget for small regular files.
+        first = min(limit+1, 16*1024)
+        raw = stream.read(first)
+        if len(raw) == first and first < limit+1:
+            raw += stream.read(limit+1-first)
     if len(raw) > limit:
         raise ValueError("runtime file byte budget exceeded")
     return raw
