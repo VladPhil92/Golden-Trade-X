@@ -28,6 +28,83 @@ def step(root, raw, sha, pr, cr, mt5):
                         sleep=lambda _: None)
 
 
+@pytest.mark.parametrize("limit,size", [
+    (0, 0), (0, 1), (1, 1), (1, 2), (8192, 8192), (8192, 8193),
+    (16383, 16383), (16383, 16384), (16384, 16384), (16384, 16385),
+    (1048576, 10906), (1048576, 16383), (1048576, 16384),
+    (1048576, 16385), (1048576, 1048575), (1048576, 1048576),
+    (1048576, 1048577),
+])
+def test_runtime_read_exact_byte_budget(tmp_path, limit, size):
+    path = tmp_path/"evidence.bin"
+    content = (bytes(range(256))*((size+255)//256))[:size]
+    path.write_bytes(content)
+    if size > limit:
+        with pytest.raises(ValueError, match="runtime file byte budget exceeded"):
+            runtime.read(path, limit)
+    else:
+        assert runtime.read(path, limit) == content
+
+
+@pytest.mark.parametrize("kind", ["missing", "directory", "symlink"])
+def test_runtime_read_rejects_invalid_path(tmp_path, kind):
+    path = tmp_path/"invalid"
+    if kind == "directory":
+        path.mkdir()
+    elif kind == "symlink":
+        target = tmp_path/"target"
+        target.write_bytes(b"x")
+        try:
+            path.symlink_to(target)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlink creation unavailable")
+    with pytest.raises(ValueError, match="retained runtime file missing or invalid"):
+        runtime.read(path, 1048576)
+
+
+@pytest.mark.parametrize("extra", [0, 1, 16384, 16385])
+def test_runtime_read_growth_at_full_first_block(tmp_path, extra):
+    # Deterministic growth between reads, not a claim of atomic file snapshots.
+    path = tmp_path/"growing"
+    initial = b"a"*16384
+    path.write_bytes(initial)
+    requests = []
+
+    class GrowingStream:
+        def __enter__(self):
+            self.stream = path.open("rb")
+            return self
+
+        def __exit__(self, *args):
+            self.stream.close()
+
+        def read(self, count):
+            requests.append(count)
+            raw = self.stream.read(count)
+            if len(requests) == 1:
+                with path.open("ab") as writer:
+                    writer.write(b"b"*extra)
+            return raw
+
+    class ControlledPath:
+        def is_symlink(self):
+            return False
+
+        def is_file(self):
+            return True
+
+        def open(self, mode):
+            assert mode == "rb"
+            return GrowingStream()
+
+    if extra > 16384:
+        with pytest.raises(ValueError, match="runtime file byte budget exceeded"):
+            runtime.read(ControlledPath(), 32768)
+    else:
+        assert runtime.read(ControlledPath(), 32768) == initial+b"b"*extra
+    assert requests == [16384, 16385]
+
+
 def test_wait_capture_resume_no_duplicate_and_elapsed_gap(tmp_path):
     root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
     args = root, raw, sha, pr, cr, mt5
