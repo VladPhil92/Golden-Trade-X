@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/native-foreground-benchmark.yml'
       - 'tests/test_agent_native_mtf_foreground_benchmark.py'
+      - 'tests/test_agent_native_mtf_foreground_memory.py'
       - 'scripts/agent_native_mtf_evidence.py'
       - 'tests/test_agent_native_mtf_evidence.py'
 
@@ -21,7 +22,7 @@ jobs:
   foreground:
     name: Synthetic foreground (${{ matrix.slots }} slots)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -120,15 +121,47 @@ jobs:
           (root / "paired-report.json").write_text(json.dumps(paired, indent=2) + "\n")
           print(json.dumps(paired, indent=2))
           PY
+      - name: Measure Python allocations in a separate process
+        shell: bash
+        env:
+          SLOTS: ${{ matrix.slots }}
+        run: |
+          set -euo pipefail
+          python -m tests.test_agent_native_mtf_foreground_memory --slots "$SLOTS" > benchmark-evidence/memory-report.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("benchmark-evidence")
+          memory = json.loads((root / "memory-report.json").read_text())
+          head = json.loads((root / "report.json").read_text())
+          for key in (
+              "slots", "artifact_bytes", "verify_calls", "expected_verify_calls",
+              "verified_artifact_input_bytes", "expected_verified_artifact_input_bytes",
+              "native_frame_reads", "counts", "report_sha256",
+          ):
+              if memory[key] != head[key]:
+                  raise SystemExit("memory/timed parity mismatch: " + key)
+          if memory["report_parity"] is not True or memory["synthetic_only"] is not True:
+              raise SystemExit("invalid memory benchmark parity")
+          for key in (
+              "timing_measured", "rss_measured", "real_mt5_measured",
+              "operational_acceptance_verified", "acquisition_authorized",
+              "training_authorized", "new_order_authorized",
+          ):
+              if memory[key] is not False:
+                  raise SystemExit("unexpected memory benchmark claim: " + key)
+          print(json.dumps(memory, indent=2))
+          PY
       - name: Hash retained evidence
         shell: bash
         run: |
           set -euo pipefail
           cd benchmark-evidence
           if test -f paired-report.json; then
-            sha256sum report.json commit.txt base-report.json base-commit.txt paired-report.json > SHA256SUMS
+            sha256sum report.json commit.txt base-report.json base-commit.txt paired-report.json memory-report.json > SHA256SUMS
           else
-            sha256sum report.json commit.txt > SHA256SUMS
+            sha256sum report.json commit.txt memory-report.json > SHA256SUMS
           fi
       - name: Retain synthetic evidence
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

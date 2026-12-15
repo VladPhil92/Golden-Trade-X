@@ -80,3 +80,23 @@ threshold. Manual workflow dispatch still runs only the selected commit.
 One sequential pair per scale is not a statistically controlled speedup or
 real MT5/RSS measurement. No operational acceptance or permission is granted.
 Candidate results NOT_PROVIDED until CI, matrix, review and artifact audit.
+
+
+## Full foreground Python allocation baseline
+
+The existing snapshot benchmark traces terminal recovery only. The new
+foreground memory companion runs the same synthetic campaign in a separate
+Python process after the timing runs, with tracemalloc limited to the
+foreground loop. Initialization and independent final replay are excluded.
+Reports retain current and cumulative peak traced bytes, and bounded samples
+at WAITING, quartiles, last retained slot and CAMPAIGN_ELAPSED. Samples include
+the synthetic adapter's accumulated calls, benchmark instrumentation and
+status/sample lists; they are not exclusive runtime allocation or RSS.
+Tracing overhead is not included in the timing comparison. The tracer must
+not already be active and is stopped on exceptions. Reconciliation digest,
+artifact bytes, weighted verification bytes, N(N+3)/2, 7N and scope flags
+must agree with the untraced campaign. The existing five-scale workflow
+retains and hashes memory-report.json alongside timing evidence. Job timeout
+is bounded at 30 minutes to allow the separate traced pass. No runtime
+algorithm modification, leak finding, savings claim, new acquisition or
+operational acceptance. Allocation baseline results NOT_PROVIDED.
