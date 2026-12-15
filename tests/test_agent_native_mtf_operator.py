@@ -571,3 +571,100 @@ def test_unexpected_cli_failure_redacts_and_retains_lease(tmp_path, monkeypatch,
     assert json.loads(captured.err) == operator.worker.failure_record("OPERATOR_UNEXPECTED")
     assert calls == [1]
     assert marker.read_text().strip() == "a"*64
+
+
+def r0_inputs(tmp_path):
+    from scripts import agent_native_mtf_campaign as campaign
+    from tests.test_agent_native_mtf_campaign import prepare_fixture
+
+    pr, cr, options = prepare_fixture(slot_count=3)
+    raw, report = campaign.prepare_plan(pr, cr, **options)
+    paths = [tmp_path/name for name in ("plan.json", "profile.json", "calendar.json")]
+    for path, data in zip(paths, (raw, pr, cr)):
+        path.write_bytes(data)
+    argv = ["--plan", str(paths[0]), "--plan-sha256", report["plan_sha256"],
+            "--profile", str(paths[1]), "--calendar", str(paths[2]),
+            "review-preregistration",
+            "--profile-sha256", options["expected_profile_sha256"],
+            "--calendar-sha256", options["expected_calendar_sha256"]]
+    return paths, argv, options
+
+
+def test_r0_review_offline_reproducible_and_no_authority(tmp_path, monkeypatch):
+    from scripts import agent_timeframe_registry as tf
+
+    paths, argv, options = r0_inputs(tmp_path)
+    before = inventory(tmp_path)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("R0 must not acquire a lease, connect, initialize or prompt")
+
+    monkeypatch.setattr(operator, "lease_directory", forbidden)
+    monkeypatch.setattr(operator.worker, "collect", forbidden)
+    monkeypatch.setattr(operator.runtime, "initialize", forbidden)
+    def clock():
+        return options["declared_at_utc"]
+
+    args = operator.parser().parse_args(argv)
+    result = operator.execute(args, clock=clock, prompt=forbidden)
+    assert result["status"] == "R0_OFFLINE_REVIEW_REQUIRED"
+    assert result["seconds_until_start"] == 1
+    assert result["slot_count"] == 3
+    assert result["maximum_frame_witnesses"] == 21
+    assert result["plan_sha256"] == tf.digest(paths[0].read_bytes())
+    assert result["profile_sha256"] == tf.digest(paths[1].read_bytes())
+    assert result["calendar_sha256"] == tf.digest(paths[2].read_bytes())
+    assert not any(value for key, value in result.items()
+                   if key.endswith(("_verified", "_authorized", "_accepted"))
+                   or key == "terminal_connected")
+    assert result == operator.execute(args, clock=clock, prompt=forbidden)
+    assert result["report_sha256"] == tf.digest(tf.encoded(
+        {k: v for k, v in result.items() if k != "report_sha256"}))
+    assert before == inventory(tmp_path)
+
+
+@pytest.mark.parametrize("when", ["before_declaration", "at_start", "after_start"])
+def test_r0_review_rejects_invalid_review_time(tmp_path, when):
+    _, argv, options = r0_inputs(tmp_path)
+    now = {"before_declaration": options["declared_at_utc"]-1,
+           "at_start": options["start_utc"],
+           "after_start": options["start_utc"]+60}[when]
+    before = inventory(tmp_path)
+    with pytest.raises(ValueError, match="R0 review must"):
+        operator.execute(operator.parser().parse_args(argv), clock=lambda: now)
+    assert before == inventory(tmp_path)
+
+
+@pytest.mark.parametrize("flag", ["--profile-sha256", "--calendar-sha256"])
+def test_r0_review_rejects_wrong_independent_pin(tmp_path, flag):
+    _, argv, options = r0_inputs(tmp_path)
+    argv[argv.index(flag)+1] = "f"*64
+    before = inventory(tmp_path)
+    with pytest.raises(ValueError):
+        operator.execute(operator.parser().parse_args(argv),
+                         clock=lambda: options["declared_at_utc"])
+    assert before == inventory(tmp_path)
+
+
+@pytest.mark.parametrize("change", ["expired", "noncanonical"])
+def test_r0_review_rejects_repinned_invalid_plan(tmp_path, change):
+    import json
+    from scripts import agent_timeframe_registry as tf
+
+    paths, argv, options = r0_inputs(tmp_path)
+    p = json.loads(paths[0].read_bytes())
+    if change == "expired":
+        schedule = json.loads(paths[2].read_bytes())
+        p["start_utc"] = schedule["coverage_end_utc"]//60*60+10
+        p["declared_at_utc"] = p["start_utc"]-1
+    raw = tf.encoded(p) if change == "expired" else tf.encoded(p)+b" "
+    paths[0].write_bytes(raw)
+    argv[argv.index("--plan-sha256")+1] = tf.digest(raw)
+    before = inventory(tmp_path)
+    # Legacy preflight remains a structural inspection, not R0 acceptance.
+    legacy = argv[:8]+["preflight"]
+    assert operator.execute(operator.parser().parse_args(legacy))["status"] == "OFFLINE_PLAN_VALID"
+    with pytest.raises(ValueError, match="does not cover|canonical"):
+        operator.execute(operator.parser().parse_args(argv),
+                         clock=lambda: p["declared_at_utc"])
+    assert before == inventory(tmp_path)
