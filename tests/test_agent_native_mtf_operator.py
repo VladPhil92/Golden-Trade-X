@@ -668,3 +668,74 @@ def test_r0_review_rejects_repinned_invalid_plan(tmp_path, change):
         operator.execute(operator.parser().parse_args(argv),
                          clock=lambda: p["declared_at_utc"])
     assert before == inventory(tmp_path)
+
+
+@pytest.mark.parametrize("complete_temp", [False, True])
+def test_interruption_inspection_retains_uncommitted_clock_bytes(tmp_path, complete_temp):
+    from scripts import agent_native_mtf_runtime as runtime
+    from scripts import agent_timeframe_registry as tf
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    temp = root/".clock-abcdefgh.tmp"
+    temp.write_bytes(tf.encoded(runtime.clock_record(sha, start+180)) if complete_temp else b"")
+    before = inventory(root)
+    calls = list(mt5.calls)
+    report = inspect_fixture(args)
+    assert report["verified_triplets"] == 1
+    assert report["as_of_utc"] == start
+    assert report["reconciliation"]["counts"]["NOT_DUE"] == 2
+    assert report["interrupted_clock_publication"] == {
+        "file": temp.name, "status": "UNCOMMITTED_BYTES_ONLY", "checkpoint_adopted": False}
+    assert report["inventory"][temp.name]["sha256"] == tf.digest(before[temp.name])
+    assert report["inventory"][temp.name]["bytes"] == len(before[temp.name])
+    assert not report["resume_authorized"]
+    assert report == inspect_fixture(args)
+    mt5.now = start+60
+    with pytest.raises(ValueError, match="unexpected runtime file"):
+        step(root, raw, sha, pr, cr, mt5)
+    assert inventory(root) == before and mt5.calls == calls
+
+
+@pytest.mark.parametrize("case", ["multiple", "oversize", "directory", "wrong_name"])
+def test_interruption_inspection_bounds_clock_temp_exception(tmp_path, case):
+    from scripts import agent_native_mtf_runtime as runtime
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    root = args[0]
+    temp = root/".clock-abcdefgh.tmp"
+    if case == "multiple":
+        temp.write_bytes(b"")
+        (root/".clock-ijklmnop.tmp").write_bytes(b"")
+    elif case == "oversize":
+        temp.write_bytes(b"x"*(runtime.MAX_RECORD_BYTES+1))
+    elif case == "directory":
+        temp.mkdir()
+    else:
+        (root/".clock-invalid-name.tmp").write_bytes(b"")
+    with pytest.raises(ValueError, match="unexpected retained|byte budget|missing or invalid"):
+        inspect_fixture(args)
+    assert len(list(root.glob(".clock-*"))) == (2 if case == "multiple" else 1)
+
+
+def test_interruption_inspection_detects_clock_temp_change(tmp_path, monkeypatch):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup
+
+    args = runtime_setup(tmp_path)
+    temp = args[0]/".clock-abcdefgh.tmp"
+    temp.write_bytes(b"before")
+    original = operator.campaign.reconcile
+
+    def changed(*a):
+        result = original(*a)
+        temp.write_bytes(b"after")
+        return result
+
+    monkeypatch.setattr(operator.campaign, "reconcile", changed)
+    with pytest.raises(ValueError, match="inventory changed"):
+        inspect_fixture(args)
+    assert temp.read_bytes() == b"after"
