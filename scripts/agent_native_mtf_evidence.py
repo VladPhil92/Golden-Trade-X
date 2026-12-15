@@ -150,8 +150,9 @@ def _verify(e, artifact_sha, profile_sha, calendar_sha):
         if not previous <= received <= after or o["as_of_utc"] != cutoff:
             raise ValueError("observation receipt chronology mismatch")
         previous = received
-        # Replay the same contract at receipt and at final cutoff.
-        for at in (received, cutoff):
+        # Both instants have already been validated as integer timestamps.
+        # Identical inputs need one evaluation; distinct cutoffs need both.
+        for at in ((received,) if received == cutoff else (received, cutoff)):
             observed = dict(o, as_of_utc=at)
             if name == "D1":
                 boundary = calendar._verify_daily_from_context(

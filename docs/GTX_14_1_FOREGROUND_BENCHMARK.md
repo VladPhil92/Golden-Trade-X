@@ -62,3 +62,21 @@ not used to pass or fail actual market operation. No actual wait, RSS,
 broker access or operational wall budget verification. No cache, runtime
 modification, permission, or new acquisition. The existing five-scale
 workflow is reused; results must be collected before claiming improvement.
+
+
+## Temporal-boundary optimization
+
+On the verified #359 base, the evidence verifier evaluates identical receipt
+and cutoff inputs only once, retaining both evaluations when timestamps differ.
+No cache or cross-artifact reuse; exact raw-byte verification, context parsing,
+digest checks and chronological/freshness checks remain unchanged. Regressions
+cover equal times, distinct times and stale transition with repinned false
+freshness rejection. The synthetic matrix now runs the exact PR base and
+candidate sequentially on the same runner, retaining both reports and commits,
+paired summary and SHA256SUMS. The comparison requires identical final report
+digest, artifact bytes, verification counts, verified input bytes, native reads,
+counts and synthetic scope; timing differences are observations, not a pass
+threshold. Manual workflow dispatch still runs only the selected commit.
+One sequential pair per scale is not a statistically controlled speedup or
+real MT5/RSS measurement. No operational acceptance or permission is granted.
+Candidate results NOT_PROVIDED until CI, matrix, review and artifact audit.

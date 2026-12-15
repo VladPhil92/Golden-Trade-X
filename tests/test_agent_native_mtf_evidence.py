@@ -183,10 +183,61 @@ def test_profile_and_calendar_parsed_once_per_artifact():
                               wraps=tf._validate_boundary_from_profile) as boundaries:
                 assert ev.verify(*args) == expected
                 assert profiles.call_count == calendars.call_count == 1
-                assert boundaries.call_count == 14
+                assert boundaries.call_count == 7
                 assert ev.verify(*args) == expected
                 assert profiles.call_count == calendars.call_count == 2
-                assert boundaries.call_count == 28
+                assert boundaries.call_count == 14
+
+
+@pytest.mark.parametrize("delta", [0, 1, 60])
+def test_distinct_temporal_boundaries_and_final_freshness(delta):
+    from unittest.mock import patch
+
+    e = synthetic()
+    capture = e["capture"]
+    received = capture["as_of_utc"]
+    cutoff = received + delta
+    capture["as_of_utc"] = cutoff
+    profile_raw = e["profile_utf8"].encode("utf-8")
+    calendar_raw = e["calendar_utf8"].encode("utf-8")
+    profile_sha = e["profile_sha256"]
+    stale = []
+    expected_calls = []
+    for row in capture["frames"]:
+        observation = row["observation"]
+        name = observation["timeframe"]
+        observation["as_of_utc"] = cutoff
+        if name == "D1":
+            boundary = cal.verify_daily_boundary(
+                calendar_raw, profile_raw, profile_sha, observation)
+            fresh = boundary["stale_relative_to_declared_calendar"] is False
+        else:
+            boundary = tf.validate_closed_boundary(profile_raw, profile_sha, observation)
+            fresh = boundary["nominal_stale"] is False
+        row["boundary"] = boundary
+        row["fresh_relative_to_declared_geometry"] = fresh
+        if not fresh:
+            stale.append(name)
+        expected_calls.append((name, received))
+        if delta:
+            expected_calls.append((name, cutoff))
+    capture["stale_or_unknown_frames"] = stale
+    capture["status"] = "PARTIAL_OR_STALE_PILOT" if stale else "SEVEN_FRAME_PILOT_COMPLETE"
+    args = pack(e)
+    with patch.object(tf, "_validate_boundary_from_profile",
+                      wraps=tf._validate_boundary_from_profile) as boundaries:
+        result = ev.verify(*args)
+    assert [(c.args[2]["timeframe"], c.args[2]["as_of_utc"])
+            for c in boundaries.call_args_list] == expected_calls
+    assert result["stale_or_unknown_frames"] == stale
+    assert result["capture_status"] == capture["status"]
+    assert tf.encoded(result) == tf.encoded(ev.verify(*args))
+    assert not result["acquisition_authorized"] and not result["new_order_authorized"]
+    if delta == 60:
+        assert "M1" in stale
+        capture["frames"][0]["fresh_relative_to_declared_geometry"] = True
+        with pytest.raises(ValueError, match="freshness mismatch"):
+            ev.verify(*pack(e))
 
 
 @pytest.mark.parametrize("change", ["invalid_profile", "invalid_calendar", "calendar_without_d1"])
