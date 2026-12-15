@@ -1,5 +1,9 @@
 # GTX 14.1 — Windows operator interface (experimental)
 
+## Enmienda propuesta de gobernanza unipersonal — 15 diciembre 2026
+
+Para el incidente 14.1 y únicamente tras integración aprobada, consultar el [procedimiento U0–U4 del protocolo de resiliencia](GTX_14_1_RESILIENCE_VALIDATION_PROTOCOL.md#enmienda-propuesta--validación-unipersonal-verificable-15-diciembre-2026). El propietario-operador puede documentar una revisión reproducible limitada sin segundo humano, manteniendo explícita la falta de independencia y los flags existentes. No se modifica ningún comando ni mecanismo de lease: el marcador permanece retenido hasta completar los controles, obtener autorización específica y revalidar el host. No se permite borrar, forzar, sobreescribir, reiniciar automáticamente ni ejecutar una campaña no autorizada. Las referencias posteriores a revisión independiente de recuperación del incidente se leen conforme a esa excepción limitada; las exigencias de pins retenidos separadamente y verificación de código permanecen. No existe equivalencia entre una revisión automatizada, una segunda cuenta del propietario y una observación humana independiente.
+
 Run the Python module from the repository root after reviewed integration.
 The following is the interface contract, not permission to start a real
 campaign or a claim that operator data is ready:
