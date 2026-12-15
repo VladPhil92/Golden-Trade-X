@@ -452,3 +452,35 @@ reports at receipt and later cutoffs. The report schema and digest
 contract, limits and authority flags remain unchanged. Full-scale
 benchmark measurements and independent exact-head review remain
 required. No capture, trading or training is enabled.
+
+
+## 14.1 R0 — Prospective offline preregistration review
+
+For a **new, not yet started** isolated test window, retain the original
+canonical plan and separately recorded byte digests of plan, profile and
+calendar. Use the reviewed checkout, from the repository root:
+
+    python -m scripts.agent_native_mtf_operator --plan NEW_PLAN.json --plan-sha256 PLAN_PIN --profile PROFILE.json --calendar CALENDAR.json review-preregistration --profile-sha256 PROFILE_PIN --calendar-sha256 CALENDAR_PIN
+
+The R0 screen reads only these existing bounded files. It replays the
+canonical plan authoring checks, checks the independently supplied
+profile and calendar pins, requires exact canonical plan bytes, and
+requires the review clock to be at or after declaration but strictly
+before the first slot. An expired calendar, missing preceding daily
+closure, incompatible digest, noncanonical plan, or review outside the
+prospective interval is rejected. The JSON report binds the original
+pins, review timestamp, planned duration, frame-witness upper bound,
+offset and a reproducible report digest. Retain stdout outside the
+original evidence directory if needed.
+
+The review clock is the local host clock; its accuracy and independent
+custody of the pins are **not** certified. The status is always
+R0_OFFLINE_REVIEW_REQUIRED, never an authorization or a live readiness
+decision. No connection, prompt, lock, runtime initialization or
+market access occurs. All authentication, external clock, DEMO identity,
+external Python trading block, cooperative exclusion, resources,
+independent review and owner authorization flags remain false.
+Verify those prerequisites separately under the resilience protocol.
+No change to existing preflight/init/status/audit/run or historical
+evidence interpretation. Do not apply this prospective command to
+historical campaign plans. No new local campaign is authorized.
