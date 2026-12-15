@@ -243,3 +243,15 @@ Las confirmaciones no son atestaciones de salida de procesos ni
 autorizaciones por sí solas. El ensayo sintético y la restauración
 offline no acreditan recuperación operativa/reinicio empírico R3.
 No cambia §7 ni la aceptación 14.1 (DEFERRED); no iniciar adquisición.
+
+
+La prueba integrada sintética R3 cubre dos variantes (interrupción
+entre slots e intento parcial después de dos tripletas completas):
+restauración en destino no ejecutable, exclusión por marcador retenido,
+nuevo plan no solapado y adquisición simulada solo tras una acción de
+archivo manual en un directorio desechable del fixture. La acción del
+fixture no implementa un desbloqueo productivo, no simula un dictamen
+independiente y no toca LOCALAPPDATA. Comprueba que origen, archivo
+offline y marcador archivado conservan exactamente sus bytes y que el
+plan nuevo no rellena el slot anterior. No sustituye el ensayo empírico
+R2/R3, ni autoriza ejecutar el ejemplo.

@@ -1303,3 +1303,92 @@ def test_restore_evidence_cli_never_connects(tmp_path, monkeypatch):
         "--confirm-offline-restore"]), prompt=forbidden, clock=forbidden)
     assert result["restored_bytes_verified"]
     assert (target/"restore-complete.json").is_file()
+
+
+@pytest.mark.parametrize("interrupted_third", [False, True])
+def test_r3_restoration_then_independent_synthetic_restart(tmp_path, interrupted_third):
+    """Exercise the full synthetic transition, not a real marker release."""
+    from scripts import agent_timeframe_registry as tf
+    from scripts import agent_native_mtf_runtime as runtime
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+    from tests.test_agent_native_mtf_capture import FakeMT5
+
+    source, raw, sha, pr, cr, mt5, start = runtime_setup(tmp_path)
+    # This is a disposable lease directory, never LOCALAPPDATA.
+    lease_root = tmp_path/"fixture-lease"
+    lease_root.mkdir()
+    marker = lease_root/"native-mtf-campaign.lock"
+    with pytest.raises(KeyboardInterrupt):
+        with operator.operator_lease(lease_root, sha):
+            for i in range(2):
+                mt5.now = start+i*60
+                assert step(source, raw, sha, pr, cr, mt5)["status"] == "SLOT_RETAINED"
+            if interrupted_third:
+                runtime.advance_clock(source, sha, start+120)
+                attempt, _, _ = runtime.paths(source, 3)
+                runtime.put(attempt, {"schema": 1, "plan_sha256": sha, "slot": 3,
+                                      "attempted_at_utc": start+120})
+            raise KeyboardInterrupt
+    assert len(mt5.calls) == 14
+    marker_bytes = marker.read_bytes()
+    source_before = inventory(source)
+    report = operator.inspect_interruption(source, raw, sha, pr, cr,
+                                           confirm_stopped_copy=True)
+    assert report["verified_triplets"] == 2
+    assert len(report["interrupted_slots"]) == int(interrupted_third)
+    target = tmp_path/"offline-archive"
+    restored = operator.restore_stopped_evidence(
+        source, target, raw, sha, pr, cr,
+        expected_inspection_sha256=report["report_sha256"],
+        confirm_stopped_copy=True, confirm_offline_restore=True)
+    assert restored["verified_triplets"] == 2
+    assert not restored["operational_restart_verified"]
+    assert not restored["resume_authorized"]
+    archive_before = inventory(target)
+    assert marker.read_bytes() == marker_bytes
+    assert source_before == inventory(source)
+
+    # A prospective distinct plan begins after the old plan's end.
+    old_plan = operator.campaign.parse_plan(raw, sha, pr, cr)
+    new_start = start+240
+    new_plan = dict(old_plan, declared_at_utc=start+180,
+                    start_utc=new_start, slot_count=1)
+    new_raw = tf.encoded(new_plan)
+    new_sha = tf.digest(new_raw)
+    assert new_sha != sha
+    assert new_start >= start+old_plan["slot_count"]*60
+    fresh = tmp_path/"new-runtime"
+    runtime.initialize(fresh, new_raw, new_sha, pr, cr, now=new_start-1)
+    fresh_before = inventory(fresh)
+    fresh_mt5 = FakeMT5(new_start)
+    # Restoration alone must not clear the old exclusion marker.
+    with pytest.raises(FileExistsError):
+        with operator.operator_lease(lease_root, new_sha):
+            pytest.fail("new acquisition must remain blocked")
+    assert not fresh_mt5.calls
+    assert fresh_before == inventory(fresh)
+    assert marker.read_bytes() == marker_bytes
+
+    # Fixture-only stand-in for a separately approved manual archive.
+    # This is NOT a production archive procedure or independent attestation.
+    saved_marker = tmp_path/"fixture-marker-archive"
+    assert not saved_marker.exists()
+    marker.rename(saved_marker)
+    assert saved_marker.read_bytes() == marker_bytes
+    with operator.operator_lease(lease_root, new_sha):
+        outcome = step(fresh, new_raw, new_sha, pr, cr, fresh_mt5)
+        assert outcome["status"] == "SLOT_RETAINED"
+        assert outcome["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 1
+        assert not outcome["new_order_authorized"]
+        assert not outcome["training_authorized"]
+        fresh_mt5.now = new_start+60
+        final = step(fresh, new_raw, new_sha, pr, cr, fresh_mt5)
+        assert final["status"] == "CAMPAIGN_ELAPSED"
+    assert len(fresh_mt5.calls) == 7
+    assert not marker.exists()
+    assert saved_marker.read_bytes() == marker_bytes
+    assert source_before == inventory(source)
+    assert archive_before == inventory(target)
+    assert report == operator.inspect_interruption(source, raw, sha, pr, cr,
+                                                     confirm_stopped_copy=True)
+    assert not (source/"slot-003.receipt.json").exists()
