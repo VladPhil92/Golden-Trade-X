@@ -1,5 +1,10 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-02 — Auditoría de gobernanza offline (15 diciembre 2026)
+
+CEP-01 integrado por #367, main `22893ec5da65efbdcff7318b36c7296a55a36c65`, cuatro workflows postmerge success; el expediente #366 permanece abierto para remediación nativa de riesgo financiero. CEP-02 es la única preparación offline actual, vinculada a [#227](https://github.com/VladPhil92/Golden-Trade-X/issues/227). Se incorpora [verificador de protección clásica](../scripts/cep02_verify_branch_protection.py), 28 fixtures aislados, y se reemplaza el configurador PowerShell por una entrada de solo lectura con política de aprobación explícita y propagación de estado. No se aplican reglas automáticamente, no se cambian gates y no se declara protección efectiva. Se preservan reglas más estrictas y exigencias de revisión independiente no acreditadas. [Protocolo y límites](../.github/GOVERNANCE.md#cep-02--verificación-de-protección-clásica-15-diciembre-2026). Candidato pendiente de CI exact-head, revisión, decisión de integración y postmerge. Requiere comprobación nativa del wrapper y evidencia administrativa efectiva separada antes de cerrar #227. #302 continúa DEFERRED; sin nuevas capturas, entrenamiento, órdenes o autoridad financiera; no activar CEP-03 hasta decisión de continuidad documentada.
+
+
 ## CEP-01 — Preparación correctiva offline de riesgo financiero (15 diciembre 2026)
 
 Expediente [#366](https://github.com/VladPhil92/Golden-Trade-X/issues/366). Base inspeccionada [3c4210ed](https://github.com/VladPhil92/Golden-Trade-X/commit/3c4210edba48d9d82d0d20014811ddd8585dc427), cuatro workflows push success. Paquete único compatible con #365: análisis estático y fixtures sintéticos, sin dependencia de aceptación 14.1 ni de datos reales. No abre 14.4 ni modifica EA, runtime, presets, límites, workflow, permisos, órdenes, capturas o entrenamiento. #302 sigue DEFERRED y R0 es el siguiente paso operativo. G1–G5 permanecen sin acreditación.
