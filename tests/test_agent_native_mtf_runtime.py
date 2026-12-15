@@ -156,6 +156,60 @@ def test_foreground_three_slots_and_bounded_waits(tmp_path):
     assert waits == [1, 60, 60, 60]
 
 
+@pytest.mark.parametrize("retain_callback", [False, True])
+def test_foreground_outcome_lifetime(tmp_path, monkeypatch, retain_callback):
+    import gc
+    import weakref
+
+    class TrackableOutcome(dict):
+        pass
+
+    root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
+    mt5.now = start-1
+    original = runtime.step
+    refs, retained, states, waits = [], [], [], []
+
+    def assert_previous_lifetime():
+        gc.collect()
+        if refs:
+            if retain_callback:
+                assert refs[-1]() is retained[-1]
+            else:
+                assert refs[-1]() is None
+
+    def tracked_step(*args, **kwargs):
+        assert_previous_lifetime()
+        outcome = TrackableOutcome(original(*args, **kwargs))
+        refs.append(weakref.ref(outcome))
+        return outcome
+
+    def progress(outcome):
+        assert refs[-1]() is outcome
+        states.append(outcome["status"])
+        if retain_callback:
+            retained.append(outcome)
+
+    def sleeper(seconds):
+        assert_previous_lifetime()
+        waits.append(seconds)
+        mt5.now += seconds
+
+    monkeypatch.setattr(runtime, "step", tracked_step)
+    result = runtime.run_foreground(
+        root, raw, sha, pr, cr, mt5, expected_server="synthetic",
+        expected_login=123, clock_reference="BTCUSD", clock=lambda: mt5.now,
+        sleep=sleeper, on_progress=progress)
+    assert refs[-1]() is result
+    assert states == ["WAITING"]+["SLOT_RETAINED"]*3+["CAMPAIGN_ELAPSED"]
+    assert waits == [1, 60, 60, 60]
+    assert len(mt5.calls) == 21
+    assert result["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 3
+    if retain_callback:
+        assert len(retained) == 5 and retained[-1] is result
+    else:
+        assert all(ref() is None for ref in refs[:-1])
+
+
 def test_foreground_oversleep_preserves_gap(tmp_path):
     root, raw, sha, pr, cr, mt5, start = setup(tmp_path)
     mt5.now = start

@@ -151,6 +151,79 @@ def test_trace_stops_on_failure():
     assert not tracemalloc.is_tracing()
 
 
+def compare_memory(base, head):
+    """Compare same-runner traced passes, never infer RSS or enforce savings."""
+    parity = ("schema", "model", "slots", "artifact_bytes", "verify_calls",
+              "expected_verify_calls", "verified_artifact_input_bytes",
+              "expected_verified_artifact_input_bytes", "native_frame_reads",
+              "counts", "report_sha256")
+    for report in (base, head):
+        if (type(report["schema"]) is not int or report["schema"] != 1
+                or report["model"] != "GTX_NATIVE_SYNTHETIC_FOREGROUND_MEMORY_V1"
+                or any(report[k] is not True for k in (
+                    "report_parity", "synthetic_only", "trace_includes_synthetic_harness"))
+                or any(report[k] is not False for k in (
+                    "timing_measured", "rss_measured", "real_mt5_measured",
+                    "operational_acceptance_verified", "acquisition_authorized",
+                    "training_authorized", "new_order_authorized"))):
+            raise ValueError("invalid memory scope")
+        n = report["slots"]
+        if (type(n) is not int or n not in SCALES
+                or report["verify_calls"] != n*(n+3)//2
+                or report["verify_calls"] != report["expected_verify_calls"]
+                or report["native_frame_reads"] != 7*n
+                or report["verified_artifact_input_bytes"] != report["expected_verified_artifact_input_bytes"]
+                or report["counts"] != {"COMPLETE_ARTIFACT": n, "PARTIAL_ARTIFACT": 0,
+                                        "MISSING_EVIDENCE": 0, "OPEN_WINDOW": 0, "NOT_DUE": 0}):
+            raise ValueError("memory coverage mismatch")
+        current, peak = (report[k] for k in (
+            "python_current_traced_bytes", "python_peak_traced_bytes"))
+        if type(current) is not int or type(peak) is not int or not 0 <= current <= peak or not peak:
+            raise ValueError("invalid traced memory totals")
+        samples = report["samples"]
+        if [row["step_index"] for row in samples] != sorted(sample_indices(n)):
+            raise ValueError("invalid sample coverage")
+        previous_peak = 0
+        for row in samples:
+            i = row["step_index"]
+            status = ("WAITING" if i == 0 else
+                      "CAMPAIGN_ELAPSED" if i == n+1 else "SLOT_RETAINED")
+            c, p = row["current_traced_bytes"], row["peak_traced_bytes"]
+            if (row["status"] != status or type(c) is not int or type(p) is not int
+                    or not 0 <= c <= p <= peak or p < previous_peak):
+                raise ValueError("invalid memory sample")
+            previous_peak = p
+    for key in parity:
+        if base[key] != head[key]:
+            raise ValueError("paired memory parity mismatch: " + key)
+    return {"schema": 1, "slots": head["slots"], "report_sha256": head["report_sha256"],
+            "paired_memory_parity": True,
+            "base_peak_traced_bytes": base["python_peak_traced_bytes"],
+            "head_peak_traced_bytes": head["python_peak_traced_bytes"],
+            "peak_delta_bytes": head["python_peak_traced_bytes"]-base["python_peak_traced_bytes"],
+            "base_current_traced_bytes": base["python_current_traced_bytes"],
+            "head_current_traced_bytes": head["python_current_traced_bytes"],
+            "current_delta_bytes": head["python_current_traced_bytes"]-base["python_current_traced_bytes"],
+            "same_runner_sequential_single_pair": True,
+            "rss_measured": False, "operational_performance_verified": False}
+
+
+def test_memory_pair_rejects_invalid_evidence(tmp_path):
+    from copy import deepcopy
+
+    base = measure_memory(tmp_path/"runtime", 1)
+    assert compare_memory(base, base)["peak_delta_bytes"] == 0
+    for key, value in (
+        ("report_sha256", "0"*64), ("rss_measured", True), ("verify_calls", 0),
+        ("python_peak_traced_bytes", -1), ("trace_includes_synthetic_harness", False),
+        ("samples", []), ("artifact_bytes", base["artifact_bytes"]+1),
+    ):
+        changed = deepcopy(base)
+        changed[key] = value
+        with pytest.raises(ValueError):
+            compare_memory(base, changed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--slots", required=True, type=int, choices=SCALES)

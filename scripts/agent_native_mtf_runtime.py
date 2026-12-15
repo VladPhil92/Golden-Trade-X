@@ -317,6 +317,8 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         delay = target-now
         if not 0 < delay <= campaign.CADENCE:
             raise ValueError("foreground wait outside bounded minute interval")
+        # Do not retain a completed outcome during the wait or next step.
+        del outcome
         sleep(delay)
     raise ValueError("foreground step budget exhausted")
 

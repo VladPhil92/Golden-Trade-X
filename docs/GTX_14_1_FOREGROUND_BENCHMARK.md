@@ -100,3 +100,21 @@ retains and hashes memory-report.json alongside timing evidence. Job timeout
 is bounded at 30 minutes to allow the separate traced pass. No runtime
 algorithm modification, leak finding, savings claim, new acquisition or
 operational acceptance. Allocation baseline results NOT_PROVIDED.
+
+
+## Runtime reference lifecycle and paired allocation comparison
+
+The foreground loop now releases its own nonfinal outcome reference after
+progress notification, status processing and bounded delay validation, before
+sleep or the next step. The final outcome is still returned unchanged.
+External callbacks may retain outcomes intentionally. No changes to locks,
+artifact verification, checkpointing, timing policy or operational permissions.
+Two weak-reference regressions exercise the real runtime with a synthetic
+terminal, including callback retention. Existing interruption and early wake
+tests remain. The five-scale workflow now traces the exact base and candidate
+in separate sequential processes on the same runner, after untraced timing
+runs; compares report identity, counts, verification bytes and scope, and
+retains both memory reports and a paired summary under SHA256SUMS. Deltas may
+be positive or negative; no artificial savings threshold. A single pair per
+scale includes synthetic harness allocations and is not RSS, proof of a leak,
+or a real MT5 measurement. Results NOT_PROVIDED pending candidate checks.
