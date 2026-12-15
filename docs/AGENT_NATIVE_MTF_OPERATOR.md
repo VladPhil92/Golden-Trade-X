@@ -517,3 +517,28 @@ clock during prompting and the redacted diagnostic. This change neither
 releases the existing retained marker nor repairs, resumes or accepts
 the original runtime. Independent process-exit and evidence review
 remain mandatory for marker recovery.
+
+### R3-C — Review the separate 41-case local regression report
+
+The exact checkout for this local selection is the #355 merge
+2a93680dc2b6595e298296ddfd4c2c33d0ce89f0. It contains 7 launch guard,
+24 JUnit integrity and 10 campaign-pair synthetic cases. The offline
+review_local_regression_report API verifies the bounded original JUnit
+bytes against an independently retained digest and exact identities,
+and checks the declared before/after marker digests against an
+independently retained marker pin. It reports structural consistency
+only; neither the claimed revision nor matching supplied marker strings
+prove execution or observation of the actual Windows marker. The prior
+15-case API and report contract remain unchanged. Thirteen additional
+synthetic cases cover exact inventory, invalid claims and separation
+of the two contracts. No CLI acquisition path, marker release, resume,
+training, permission change or independent acceptance is introduced.
+
+Compatibility note: pytest versions can serialize the oversized-bytes
+test parameter as its literal 262,145-character x payload rather than
+raw3. The 41-case screen alone admits that exact alias and a 512 KiB
+byte ceiling; the 15-case ceiling stays 256 KiB. Alias normalization
+precedes duplicate detection and never accepts arbitrary parameter
+names. A subprocess regression generates actual JUnit XML with the
+installed pytest using the original 41-case selection and isolated
+LOCALAPPDATA; additional tests reject wrong aliases and overbudget XML.

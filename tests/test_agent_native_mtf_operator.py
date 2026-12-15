@@ -942,3 +942,150 @@ def test_premature_launch_diagnostic_does_not_authorize_retry():
     assert not any(report[k] for k in ("root_cause_verified", "retry_authorized",
                                      "acquisition_authorized", "training_authorized",
                                      "new_order_authorized"))
+
+def local_regression_xml():
+    from xml.etree import ElementTree as ET
+
+    root = ET.Element("testsuites")
+    suite = ET.SubElement(root, "testsuite", tests="41", failures="0", errors="0", skipped="0")
+    for module, names in operator.LOCAL_REGRESSION_CASES.items():
+        for name in names:
+            ET.SubElement(suite, "testcase", classname=module, name=name)
+    return root
+
+
+def review_regression_fixture(root, **overrides):
+    from xml.etree import ElementTree as ET
+    from scripts import agent_timeframe_registry as tf
+
+    raw = ET.tostring(root, encoding="utf-8")
+    options = dict(expected_sha256=tf.digest(raw),
+                   checkout_revision=operator.LOCAL_REGRESSION_BASE,
+                   expected_marker_sha256="a"*64,
+                   marker_before_sha256="a"*64, marker_after_sha256="a"*64)
+    options.update(overrides)
+    return operator.review_local_regression_report(raw, **options)
+
+
+def test_review_41_local_regression_inventory_not_operational_acceptance():
+    from scripts import agent_timeframe_registry as tf
+
+    root = local_regression_xml()
+    report = review_regression_fixture(root)
+    assert report["expected_cases"] == report["reported_passing_cases"] == 41
+    assert report["reported_cases_by_group"] == {
+        "launch_guard": 7, "report_integrity": 24, "campaign_pair": 10}
+    assert report["case_inventory_matches"] and report["declared_marker_digests_match"]
+    assert not any(report[k] for k in (
+        "original_marker_observed", "execution_provenance_verified",
+        "operator_process_exit_verified", "windows_host_verified",
+        "independent_acceptance_verified", "runtime_continuity_verified",
+        "marker_release_authorized", "resume_authorized", "training_authorized",
+        "acquisition_authorized", "new_order_authorized"))
+    assert report == review_regression_fixture(root)
+    pin = report.pop("report_sha256")
+    assert pin == tf.digest(tf.encoded(report))
+
+
+@pytest.mark.parametrize("change", [
+    "wrong_revision", "wrong_report_pin", "wrong_before", "wrong_after",
+    "same_wrong_marker", "invalid_marker_pin", "duplicate", "wrong_module",
+    "missing", "hidden_failure", "skip",
+])
+def test_review_41_local_regression_rejects_invalid_claims(change):
+    from xml.etree import ElementTree as ET
+
+    root = local_regression_xml()
+    suite = root[0]
+    options = {}
+    if change == "wrong_revision":
+        options["checkout_revision"] = operator.LOCAL_RESILIENCE_BASE
+    elif change == "wrong_report_pin":
+        options["expected_sha256"] = "f"*64
+    elif change == "wrong_before":
+        options["marker_before_sha256"] = "b"*64
+    elif change == "wrong_after":
+        options["marker_after_sha256"] = "b"*64
+    elif change == "same_wrong_marker":
+        options.update(marker_before_sha256="b"*64, marker_after_sha256="b"*64)
+    elif change == "invalid_marker_pin":
+        options["expected_marker_sha256"] = "not a digest"
+    elif change == "duplicate":
+        suite[0].attrib.update(suite[1].attrib)
+    elif change == "wrong_module":
+        suite[0].set("classname", "wrong")
+    elif change == "missing":
+        suite.remove(suite[0])
+    elif change == "hidden_failure":
+        ET.SubElement(ET.SubElement(suite[0], "system-out"), "failure")
+    else:
+        ET.SubElement(suite[0], "skipped")
+    with pytest.raises(ValueError):
+        review_regression_fixture(root, **options)
+
+
+def test_review_41_local_regression_does_not_replace_15_case_contract():
+    with pytest.raises(ValueError, match="totals"):
+        review_regression_fixture(local_resilience_xml())
+    with pytest.raises(ValueError, match="totals"):
+        review_local_fixture(local_regression_xml())
+    assert review_local_fixture(local_resilience_xml())["reported_passing_cases"] == 15
+
+def test_review_41_local_regression_exact_expanded_parameter_alias():
+    from xml.etree import ElementTree as ET
+
+    root = local_regression_xml()
+    suite = root[0]
+    case = next(c for c in suite if c.get("name", "").endswith("[raw3]"))
+    prefix = case.get("name").removesuffix("raw3]")
+    case.set("name", prefix+"x"*(256*1024+1)+"]")
+    assert review_regression_fixture(root)["reported_passing_cases"] == 41
+    # A different expanded payload must never be silently normalized.
+    case.set("name", prefix+"x"*(256*1024)+"]")
+    with pytest.raises(ValueError, match="identity"):
+        review_regression_fixture(root)
+    case.set("name", prefix+"x"*(256*1024+1)+"]")
+    suite.append(ET.Element("testcase", classname=case.get("classname"), name=prefix+"raw3]"))
+    with pytest.raises(ValueError, match="duplicate"):
+        review_regression_fixture(root)
+
+
+def test_review_41_local_regression_has_separate_bounded_budget():
+    from scripts import agent_timeframe_registry as tf
+
+    raw = b"x"*(512*1024+1)
+    with pytest.raises(ValueError, match="byte budget"):
+        operator.review_local_regression_report(
+            raw, tf.digest(raw), checkout_revision=operator.LOCAL_REGRESSION_BASE,
+            expected_marker_sha256="a"*64, marker_before_sha256="a"*64,
+            marker_after_sha256="a"*64)
+
+
+def test_review_41_local_regression_actual_pytest_xml(tmp_path):
+    """Run the original selection using installed pytest, not our inventory fixture."""
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    from scripts import agent_timeframe_registry as tf
+
+    root = Path(__file__).resolve().parents[1]
+    xml = tmp_path/"actual.xml"
+    appdata = tmp_path/"isolated-appdata"
+    appdata.mkdir()
+    env = dict(os.environ, LOCALAPPDATA=str(appdata))
+    env.pop("PYTEST_ADDOPTS", None)
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests/test_agent_native_mtf_operator.py",
+         "tests/test_agent_native_mtf_campaign.py", "-o", "addopts=",
+         "-k", "premature_run_rejected or launch_window_rechecked or "
+         "premature_launch_diagnostic or review_local_resilience or test_campaign_pair_",
+         "--basetemp", str(tmp_path/"fixtures"), "--junitxml", str(xml), "-q"],
+        cwd=root, env=env, capture_output=True, timeout=120, check=False)
+    assert result.returncode == 0
+    raw = xml.read_bytes()
+    report = operator.review_local_regression_report(
+        raw, tf.digest(raw), checkout_revision=operator.LOCAL_REGRESSION_BASE,
+        expected_marker_sha256="a"*64, marker_before_sha256="a"*64,
+        marker_after_sha256="a"*64)
+    assert report["reported_passing_cases"] == 41

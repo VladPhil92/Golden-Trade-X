@@ -54,18 +54,12 @@ LOCAL_RESILIENCE_CASES = {
 }
 
 
-def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
-    """Inspect the exact preregistered pytest inventory, not test provenance.
-
-    Only the local 15-case selection for LOCAL_RESILIENCE_BASE is supported.
-    A caller-supplied revision and an XML digest cannot attest execution.
-    Do not interpret this result as an operational gate or authorization.
-    """
+def _review_local_test_inventory(raw, expected_sha256, cases, *,
+                                 max_bytes=MAX_LOCAL_TEST_REPORT_BYTES, aliases=None):
+    """Shared bounded JUnit structure screen; no execution attestation."""
     from xml.etree import ElementTree as ET
 
-    if checkout_revision != LOCAL_RESILIENCE_BASE:
-        raise ValueError("unsupported local resilience test revision")
-    if type(raw) is not bytes or not 0 < len(raw) <= MAX_LOCAL_TEST_REPORT_BYTES:
+    if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
         raise ValueError("local test report byte budget exceeded")
     if tf.digest(raw) != tf.pin(expected_sha256):
         raise ValueError("local test report digest mismatch")
@@ -80,7 +74,7 @@ def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
     if root.tag != "testsuites" or len(root) != 1 or root[0].tag != "testsuite":
         raise ValueError("expected one pytest test suite")
     suite = root[0]
-    expected = {(module, case) for module, names in LOCAL_RESILIENCE_CASES.items()
+    expected = {(module, case) for module, names in cases.items()
                 for case in names}
     if (suite.get("tests") != str(len(expected))
             or any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))):
@@ -99,6 +93,8 @@ def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
         if case.tag != "testcase":
             raise ValueError("unexpected local test suite element")
         identity = (case.get("classname"), case.get("name"))
+        if aliases is not None:
+            identity = aliases.get(identity, identity)
         if identity not in expected or identity in seen:
             raise ValueError("unexpected or duplicate local test identity")
         for child in case:
@@ -112,6 +108,21 @@ def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
         seen.add(identity)
     if seen != expected:
         raise ValueError("local test inventory incomplete")
+    return seen
+
+
+def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
+    """Inspect the exact preregistered pytest inventory, not test provenance.
+
+    Only the local 15-case selection for LOCAL_RESILIENCE_BASE is supported.
+    A caller-supplied revision and an XML digest cannot attest execution.
+    Do not interpret this result as an operational gate or authorization.
+    """
+    if checkout_revision != LOCAL_RESILIENCE_BASE:
+        raise ValueError("unsupported local resilience test revision")
+    seen = _review_local_test_inventory(raw, expected_sha256, LOCAL_RESILIENCE_CASES)
+    expected = {(module, case) for module, names in LOCAL_RESILIENCE_CASES.items()
+                for case in names}
     report = {
         "schema": 1, "model": "GTX_LOCAL_RESILIENCE_REPORT_REVIEW_V1",
         "status": "TEST_REPORT_STRUCTURE_REVIEW_REQUIRED",
@@ -125,6 +136,105 @@ def review_local_resilience_report(raw, expected_sha256, *, checkout_revision):
         "windows_host_verified": False,
         "independent_acceptance_verified": False,
         "runtime_continuity_verified": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
+
+# Exact inventory for the separate 41-case local checkout of the #355 merge.
+LOCAL_REGRESSION_BASE = "2a93680dc2b6595e298296ddfd4c2c33d0ce89f0"
+LOCAL_REGRESSION_GROUPS = {
+    "launch_guard": (
+        "test_premature_run_rejected_before_runtime_prompt_and_lease[False-61]",
+        "test_premature_run_rejected_before_runtime_prompt_and_lease[False-324]",
+        "test_premature_run_rejected_before_runtime_prompt_and_lease[True-61]",
+        "test_premature_run_rejected_before_runtime_prompt_and_lease[True-324]",
+        "test_launch_window_rechecked_after_identity_prompt[60]",
+        "test_launch_window_rechecked_after_identity_prompt[61]",
+        "test_premature_launch_diagnostic_does_not_authorize_retry",
+    ),
+    "report_integrity": (
+        "test_review_local_resilience_exact_inventory_is_not_acceptance",
+        *(f"test_review_local_resilience_rejects_false_positive_inventory[{change}]"
+          for change in ("wrong_case", "duplicate", "missing", "failure", "error",
+                         "skipped", "counts", "extra_suite", "wrong_revision", "wrong_pin")),
+        'test_review_local_resilience_rejects_unsafe_or_invalid_xml[<!DOCTYPE testsuites [<!ENTITY x "test">]><testsuites/>]',
+        "test_review_local_resilience_rejects_unsafe_or_invalid_xml[<testsuites>]",
+        r"test_review_local_resilience_rejects_unsafe_or_invalid_xml[\xff]",
+        "test_review_local_resilience_rejects_unsafe_or_invalid_xml[raw3]",
+        "test_review_local_resilience_accepts_leaf_pytest_metadata",
+        *(f"test_review_local_resilience_rejects_hidden_test_metadata[{case}]"
+          for case in ("suite_properties-testcase", "suite_properties-failure",
+                       "case_properties-skipped", "case_properties-testsuite",
+                       "suite_property-error", "case_property-testcase",
+                       "system-out-failure", "system-err-testcase")),
+    ),
+    "campaign_pair": (
+        "test_campaign_pair_keeps_reconciliations_and_deduplicates_origins",
+        "test_campaign_pair_exposes_gap_and_partial_evidence",
+        "test_campaign_pair_quarantines_shared_conflict",
+        "test_campaign_pair_preserves_missing_evidence[first]",
+        "test_campaign_pair_preserves_missing_evidence[both]",
+        *(f"test_campaign_pair_rejects_invalid_inputs[{change}]"
+          for change in ("duplicate", "swapped", "cutoff", "tamper", "budget")),
+    ),
+}
+LOCAL_REGRESSION_CASES = {
+    "tests.test_agent_native_mtf_operator":
+        LOCAL_REGRESSION_GROUPS["launch_guard"] + LOCAL_REGRESSION_GROUPS["report_integrity"],
+    "tests.test_agent_native_mtf_campaign": LOCAL_REGRESSION_GROUPS["campaign_pair"],
+}
+
+
+# pytest versions may serialize the oversized-bytes parameter literally
+# instead of using the fallback raw3 ID. Admit only that exact alternative.
+MAX_LOCAL_REGRESSION_REPORT_BYTES = 512 * 1024
+_OVERSIZED_CASE_PREFIX = "test_review_local_resilience_rejects_unsafe_or_invalid_xml["
+
+
+def _regression_identity_aliases():
+    module = "tests.test_agent_native_mtf_operator"
+    return {(module, _OVERSIZED_CASE_PREFIX + "x"*(256*1024+1) + "]"):
+            (module, _OVERSIZED_CASE_PREFIX + "raw3]")}
+
+
+def review_local_regression_report(raw, expected_sha256, *, checkout_revision,
+                                   expected_marker_sha256, marker_before_sha256,
+                                   marker_after_sha256):
+    """Review the 41 declared outcomes and three independently supplied pins.
+
+    Matching supplied strings cannot prove the original marker was observed,
+    the checkout executed, or a Windows process exited. No filesystem or
+    terminal access; no release, retry, acquisition or acceptance authority.
+    """
+    if checkout_revision != LOCAL_REGRESSION_BASE:
+        raise ValueError("unsupported local regression test revision")
+    marker_pin = tf.pin(expected_marker_sha256)
+    if (tf.pin(marker_before_sha256) != marker_pin
+            or tf.pin(marker_after_sha256) != marker_pin):
+        raise ValueError("declared marker digests do not match expected pin")
+    seen = _review_local_test_inventory(
+        raw, expected_sha256, LOCAL_REGRESSION_CASES,
+        max_bytes=MAX_LOCAL_REGRESSION_REPORT_BYTES, aliases=_regression_identity_aliases())
+    report = {
+        "schema": 1, "model": "GTX_LOCAL_REGRESSION_REPORT_REVIEW_V1",
+        "status": "TEST_REPORT_STRUCTURE_REVIEW_REQUIRED",
+        "claimed_checkout_revision": checkout_revision,
+        "junit_sha256": expected_sha256,
+        "expected_cases": 41, "reported_passing_cases": len(seen),
+        "reported_cases_by_group": {k: len(v) for k, v in LOCAL_REGRESSION_GROUPS.items()},
+        "case_inventory_matches": True,
+        "declared_marker_sha256": marker_pin, "declared_marker_digests_match": True,
+        "original_marker_observed": False,
+        "execution_provenance_verified": False,
+        "operator_process_exit_verified": False,
+        "windows_host_verified": False,
+        "independent_acceptance_verified": False,
+        "runtime_continuity_verified": False,
+        "marker_release_authorized": False, "resume_authorized": False,
         "training_authorized": False, "acquisition_authorized": False,
         "new_order_authorized": False,
     }
