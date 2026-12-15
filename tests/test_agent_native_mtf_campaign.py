@@ -325,3 +325,103 @@ def test_compare_plan_windows_rejects_incompatible_plans(change):
         bp = tf.digest(second)
     with pytest.raises(ValueError):
         campaign.compare_plan_windows(first, ap, second, bp, pr, cr)
+
+def pair_fixture(tmp_path, gap=0, partial=False, conflict=False):
+    from tests.test_agent_native_mtf_capture import setup as fake_setup, publish
+
+    mt5, pr, pin, cr = fake_setup()
+    start = mt5.now//60*60+10
+    options = dict(expected_profile_sha256=pin, expected_calendar_sha256=tf.digest(cr),
+                   server_offset_seconds=0, declared_at_utc=start-1,
+                   start_utc=start, slot_count=1)
+    a, ar = campaign.prepare_plan(pr, cr, **options)
+    b, br = campaign.prepare_plan(pr, cr, **dict(options, start_utc=start+60+gap*60))
+    mt5.now = start
+    x = publish(tmp_path, mt5, pr, pin, cr, name="first.json")
+    mt5.now = start+60+gap*60
+    if partial:
+        mt5.missing = "M1"
+    if conflict:
+        original = mt5.copy_rates_from_pos
+
+        def revised(*args):
+            rows = original(*args)
+            if rows is not None:
+                rows[0]["tick_volume"] += 1
+            return rows
+
+        mt5.copy_rates_from_pos = revised
+    y = publish(tmp_path, mt5, pr, pin, cr, name="second.json")
+    left = [(1, (tmp_path/"first.json").read_bytes(), x["artifact_sha256"])]
+    right = [(1, (tmp_path/"second.json").read_bytes(), y["artifact_sha256"])]
+    return [a, ar["plan_sha256"], b, br["plan_sha256"], pr, cr, left, right,
+            start+60, start+120+gap*60]
+
+
+def test_campaign_pair_keeps_reconciliations_and_deduplicates_origins(tmp_path):
+    args = pair_fixture(tmp_path)
+    report = campaign.compare_campaign_evidence(*args)
+    assert report["windows"]["planned_windows_adjacent"]
+    assert report["all_planned_slots_complete"]
+    assert not report["conflict_detected"]
+    assert report["first_reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 1
+    assert report["second_reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 1
+    assert report["frame_counts"]["M1"]["unique_origins"] == 2
+    assert report["frame_counts"]["H4"]["unique_origins"] == 1
+    assert report["frame_counts"]["H4"]["shared_origins"] == 1
+    assert report["frame_counts"]["H4"]["witnesses"] == 2
+    assert not any(report[k] for k in ("runtime_continuity_verified",
+        "operator_process_exit_verified", "independent_acceptance_verified",
+        "acquisition_authorized", "training_authorized", "new_order_authorized"))
+    assert report == campaign.compare_campaign_evidence(*args)
+    pin = report.pop("report_sha256")
+    assert pin == tf.digest(tf.encoded(report))
+
+
+def test_campaign_pair_exposes_gap_and_partial_evidence(tmp_path):
+    args = pair_fixture(tmp_path, gap=2, partial=True)
+    report = campaign.compare_campaign_evidence(*args)
+    assert report["windows"]["gap_slots"] == 2
+    assert report["second_reconciliation"]["counts"]["PARTIAL_ARTIFACT"] == 1
+    assert not report["all_planned_slots_complete"]
+
+
+def test_campaign_pair_quarantines_shared_conflict(tmp_path):
+    args = pair_fixture(tmp_path, conflict=True)
+    report = campaign.compare_campaign_evidence(*args)
+    assert report["conflict_detected"]
+    assert report["frame_counts"]["H4"]["shared_conflicted_origins"] == 1
+
+
+@pytest.mark.parametrize("empty", ["first", "both"])
+def test_campaign_pair_preserves_missing_evidence(tmp_path, empty):
+    args = pair_fixture(tmp_path)
+    args[6] = []
+    if empty == "both":
+        args[7] = []
+    report = campaign.compare_campaign_evidence(*args)
+    assert report["first_reconciliation"]["counts"]["MISSING_EVIDENCE"] == 1
+    assert not report["all_planned_slots_complete"]
+    if empty == "both":
+        assert report["ledger_report_sha256"] is None
+        assert all(v["witnesses"] == 0 for v in report["frame_counts"].values())
+
+
+@pytest.mark.parametrize("change", ["duplicate", "swapped", "cutoff", "tamper", "budget"])
+def test_campaign_pair_rejects_invalid_inputs(tmp_path, monkeypatch, change):
+    args = pair_fixture(tmp_path)
+    if change == "duplicate":
+        args[7] = args[6]
+    elif change == "swapped":
+        args[6], args[7] = args[7], args[6]
+    elif change == "cutoff":
+        args[8] -= 1
+    elif change == "tamper":
+        slot, raw, sha = args[7][0]
+        args[7] = [(slot, raw+b" ", sha)]
+    else:
+        from scripts import agent_native_mtf_ledger as ledger
+
+        monkeypatch.setattr(ledger, "MAX_ARTIFACTS", 1)
+    with pytest.raises(ValueError):
+        campaign.compare_campaign_evidence(*args)

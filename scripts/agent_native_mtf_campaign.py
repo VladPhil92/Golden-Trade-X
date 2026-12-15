@@ -347,6 +347,93 @@ def compare_plan_windows(first_raw, first_sha, second_raw, second_sha,
     return report
 
 
+
+def compare_campaign_evidence(first_raw, first_sha, second_raw, second_sha,
+                              profile_raw, calendar_raw, first_entries,
+                              second_entries, first_cutoff, second_cutoff):
+    """Screen two terminal slot inventories using original artifact bytes.
+
+    This is not a runtime audit: caller supplies the retained cutoffs and
+    artifact pins, not receipts, process-exit evidence or checkpoint chains.
+    Keep each campaign reconciliation separate; deduplicate only the ledger
+    projection. Never reconstruct missing observations.
+    """
+    from scripts import agent_native_mtf_ledger as ledger
+
+    windows = compare_plan_windows(first_raw, first_sha, second_raw, second_sha,
+                                   profile_raw, calendar_raw)
+    first_cutoff = tf.integer(first_cutoff, 1, tf.MAX_TIMESTAMP-1)
+    second_cutoff = tf.integer(second_cutoff, 1, tf.MAX_TIMESTAMP-1)
+    if (first_cutoff < windows["first_end_utc"]
+            or second_cutoff < windows["second_end_utc"]
+            or second_cutoff < first_cutoff):
+        raise ValueError("terminal campaign cutoffs required in order")
+    if type(first_entries) is not list or type(second_entries) is not list:
+        raise ValueError("invalid pair artifact inventory")
+    if len(first_entries)+len(second_entries) > ledger.MAX_ARTIFACTS:
+        raise ValueError("pair artifact count exceeds ledger budget")
+    combined, seen, total = [], set(), 0
+    for entries in (first_entries, second_entries):
+        for entry in entries:
+            if type(entry) not in (tuple, list) or len(entry) != 3 or type(entry[1]) is not bytes:
+                raise ValueError("original slot artifact required")
+            _, raw, sha = entry
+            tf.pin(sha)
+            if sha in seen:
+                raise ValueError("duplicate artifact in pair")
+            seen.add(sha)
+            total += len(raw)
+            if total > ledger.MAX_INPUT_BYTES:
+                raise ValueError("pair artifact bytes exceed ledger budget")
+            combined.append((raw, sha))
+
+    first = reconcile(first_raw, first_sha, profile_raw, calendar_raw,
+                      first_entries, first_cutoff)
+    second = reconcile(second_raw, second_sha, profile_raw, calendar_raw,
+                       second_entries, second_cutoff)
+    left = {entry[2] for entry in first_entries}
+    right = {entry[2] for entry in second_entries}
+    frames = {name: {"unique_origins": 0, "conflicted_origins": 0,
+                     "witnesses": 0, "shared_origins": 0,
+                     "shared_conflicted_origins": 0} for name in tf.FRAMES}
+    ledger_sha = None
+    if combined:
+        merged = ledger.consolidate(combined, windows["profile_sha256"],
+                                    windows["calendar_sha256"], second_cutoff)
+        ledger_sha = merged["report_sha256"]
+        for name in tf.FRAMES:
+            frames[name].update(merged["frame_counts"][name])
+        for row in merged["origins"]:
+            members = {w["artifact_sha256"] for v in row["variants"] for w in v["witnesses"]}
+            if members & left and members & right:
+                frame = frames[row["timeframe"]]
+                frame["shared_origins"] += 1
+                if row["status"] == "QUARANTINED_CONFLICT":
+                    frame["shared_conflicted_origins"] += 1
+    complete = all(r["counts"]["COMPLETE_ARTIFACT"] == r["slot_count"]
+                   for r in (first, second))
+    report = {
+        "schema": 1, "model": "GTX_NATIVE_MTF_CAMPAIGN_PAIR_REVIEW_V1",
+        "status": "CAMPAIGN_PAIR_REVIEW_REQUIRED",
+        "windows": windows,
+        "first_reconciliation": first, "second_reconciliation": second,
+        "ledger_report_sha256": ledger_sha, "frame_counts": frames,
+        "all_planned_slots_complete": complete,
+        "conflict_detected": any(v["conflicted_origins"] for v in frames.values()),
+        "first_cutoff_minus_second_start_seconds": first_cutoff-windows["second_start_utc"],
+        "runtime_continuity_verified": False,
+        "operator_process_exit_verified": False,
+        "historical_artifact_availability_verified": False,
+        "source_authentication_verified": False,
+        "market_completeness_verified": False,
+        "independent_acceptance_verified": False,
+        "acquisition_authorized": False, "training_authorized": False,
+        "new_order_authorized": False,
+    }
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
 def publish_plan(output, profile_raw, calendar_raw, **policy):
     destination = publication.output_path(output, ())
     if not destination.parent.is_dir():
