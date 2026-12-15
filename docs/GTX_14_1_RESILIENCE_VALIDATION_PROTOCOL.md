@@ -112,3 +112,28 @@ Límite conjunto: 512 artefactos y 64 MiB de entrada, sujeto al límite de
 salida del ledger. No entrenar, reanudar, rellenar huecos ni abrir 14.2.
 Diez instancias de regresión sintética cubren deduplicación, hueco,
 parcial, conflicto, inventario vacío, asignación, pin, corte y presupuesto.
+
+## 6. R5-C — Verificación exacta del informe local preregistrado
+
+La selección R1-A/R2-A/R3-A de 15 casos corresponde exclusivamente al
+checkout operativo `573ce4f71dbe24fbd9da944ca92ce94f8c0cd4a8`. El
+conteo global de pytest no basta: un XML con 15 pruebas distintas o
+duplicadas podría aparentar éxito. La API offline
+`agent_native_mtf_operator.review_local_resilience_report(raw,
+expected_sha256, checkout_revision=...)` exige bytes originales
+UTF-8 (máximo 256 KiB), pin externo, revisión declarada exacta,
+una suite y las 15 identidades de prueba con sus parámetros concretos.
+Rechaza inventario distinto, duplicados, ausencias, fallos, errores,
+omisiones y declaraciones XML innecesarias. No conecta a MT5 ni escribe
+archivos. El informe derivado no expone stdout, hostname ni rutas.
+
+Conservar además logs, salida del proceso, revisión verificada en el
+host, hora, plataforma, marker antes/después y hashes independientes.
+El XML por sí solo no autentica ejecución ni plataforma; el estado
+siempre requiere revisión. No se transfiere este inventario a futuras
+revisiones, que deben preregistrarse por separado. Veinticuatro instancias
+sintéticas de regresión cubren el caso positivo, inventario falso, XML
+inválido y metadatos anidados. Los elementos properties solo admiten
+hijos property sin descendientes; system-out/system-err solo texto.
+No se ignoran subárboles que puedan ocultar pruebas o resultados. No se han ejecutado las 15 pruebas locales del operador con
+este cambio, ni se modifica el criterio de aceptación.

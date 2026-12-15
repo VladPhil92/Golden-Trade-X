@@ -739,3 +739,131 @@ def test_interruption_inspection_detects_clock_temp_change(tmp_path, monkeypatch
     with pytest.raises(ValueError, match="inventory changed"):
         inspect_fixture(args)
     assert temp.read_bytes() == b"after"
+
+def local_resilience_xml():
+    from xml.etree import ElementTree as ET
+
+    root = ET.Element("testsuites")
+    suite = ET.SubElement(root, "testsuite", tests="15", failures="0", errors="0", skipped="0")
+    for module, names in operator.LOCAL_RESILIENCE_CASES.items():
+        for name in names:
+            ET.SubElement(suite, "testcase", classname=module, name=name)
+    return root
+
+
+def review_local_fixture(root, **overrides):
+    from xml.etree import ElementTree as ET
+    from scripts import agent_timeframe_registry as tf
+
+    raw = ET.tostring(root, encoding="utf-8")
+    options = {"expected_sha256": tf.digest(raw),
+               "checkout_revision": operator.LOCAL_RESILIENCE_BASE}
+    options.update(overrides)
+    return operator.review_local_resilience_report(raw, **options)
+
+
+def test_review_local_resilience_exact_inventory_is_not_acceptance():
+    from scripts import agent_timeframe_registry as tf
+
+    root = local_resilience_xml()
+    report = review_local_fixture(root)
+    assert report["expected_cases"] == report["reported_passing_cases"] == 15
+    assert report["reported_cases_by_group"] == {"R1": 4, "R2_R3": 11}
+    assert report["case_inventory_matches"]
+    assert report["status"] == "TEST_REPORT_STRUCTURE_REVIEW_REQUIRED"
+    assert not any(report[k] for k in (
+        "execution_provenance_verified", "operator_process_exit_verified",
+        "windows_host_verified", "independent_acceptance_verified",
+        "runtime_continuity_verified", "training_authorized",
+        "acquisition_authorized", "new_order_authorized"))
+    assert report == review_local_fixture(root)
+    pin = report.pop("report_sha256")
+    assert pin == tf.digest(tf.encoded(report))
+
+
+@pytest.mark.parametrize("change", ["wrong_case", "duplicate", "missing", "failure",
+                                     "error", "skipped", "counts", "extra_suite",
+                                     "wrong_revision", "wrong_pin"])
+def test_review_local_resilience_rejects_false_positive_inventory(change):
+    from xml.etree import ElementTree as ET
+
+    root = local_resilience_xml()
+    suite = root[0]
+    options = {}
+    if change == "wrong_case":
+        suite[0].set("name", "test_unrelated")
+    elif change == "duplicate":
+        suite[0].attrib.update(suite[1].attrib)
+    elif change == "missing":
+        suite.remove(suite[0])
+    elif change in ("failure", "error", "skipped"):
+        ET.SubElement(suite[0], change)
+    elif change == "counts":
+        suite.set("tests", "14")
+    elif change == "extra_suite":
+        ET.SubElement(root, "testsuite")
+    elif change == "wrong_revision":
+        options["checkout_revision"] = "f"*40
+    else:
+        options["expected_sha256"] = "f"*64
+    with pytest.raises(ValueError):
+        review_local_fixture(root, **options)
+
+
+@pytest.mark.parametrize("raw", [
+    b'<!DOCTYPE testsuites [<!ENTITY x "test">]><testsuites/>',
+    b"<testsuites>",
+    b"\xff",
+    b"x"*(256*1024+1),
+])
+def test_review_local_resilience_rejects_unsafe_or_invalid_xml(raw):
+    from scripts import agent_timeframe_registry as tf
+
+    with pytest.raises(ValueError):
+        operator.review_local_resilience_report(
+            raw, tf.digest(raw), checkout_revision=operator.LOCAL_RESILIENCE_BASE)
+
+def test_review_local_resilience_accepts_leaf_pytest_metadata():
+    from xml.etree import ElementTree as ET
+
+    root = local_resilience_xml()
+    suite = root[0]
+    case = suite[0]
+    for owner in (suite, case):
+        props = ET.SubElement(owner, "properties")
+        ET.SubElement(props, "property", name="example", value="value")
+    ET.SubElement(case, "system-out").text = "Captured stdout"
+    ET.SubElement(case, "system-err").text = "Captured stderr"
+    assert review_local_fixture(root)["reported_passing_cases"] == 15
+
+
+@pytest.mark.parametrize("location,tag", [
+    ("suite_properties", "testcase"),
+    ("suite_properties", "failure"),
+    ("case_properties", "skipped"),
+    ("case_properties", "testsuite"),
+    ("suite_property", "error"),
+    ("case_property", "testcase"),
+    ("system-out", "failure"),
+    ("system-err", "testcase"),
+])
+def test_review_local_resilience_rejects_hidden_test_metadata(location, tag):
+    from xml.etree import ElementTree as ET
+
+    root = local_resilience_xml()
+    suite = root[0]
+    case = suite[0]
+    if location.startswith(("suite_", "case_")):
+        owner = suite if location.startswith("suite_") else case
+        parent = ET.SubElement(owner, "properties")
+        if location.endswith("_property"):
+            parent = ET.SubElement(parent, "property", name="example", value="value")
+    else:
+        parent = ET.SubElement(case, location)
+    hidden = ET.SubElement(parent, tag)
+    if tag == "testcase":
+        hidden.set("classname", "hidden")
+        hidden.set("name", "test_unreported")
+        ET.SubElement(hidden, "failure")
+    with pytest.raises(ValueError, match="nested"):
+        review_local_fixture(root)
