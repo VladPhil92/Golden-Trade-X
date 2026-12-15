@@ -602,7 +602,9 @@ def test_r0_review_offline_reproducible_and_no_authority(tmp_path, monkeypatch):
     monkeypatch.setattr(operator, "lease_directory", forbidden)
     monkeypatch.setattr(operator.worker, "collect", forbidden)
     monkeypatch.setattr(operator.runtime, "initialize", forbidden)
-    clock = lambda: options["declared_at_utc"]
+    def clock():
+        return options["declared_at_utc"]
+
     args = operator.parser().parse_args(argv)
     result = operator.execute(args, clock=clock, prompt=forbidden)
     assert result["status"] == "R0_OFFLINE_REVIEW_REQUIRED"
