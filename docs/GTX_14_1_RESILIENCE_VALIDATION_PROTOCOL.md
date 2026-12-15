@@ -137,3 +137,76 @@ inválido y metadatos anidados. Los elementos properties solo admiten
 hijos property sin descendientes; system-out/system-err solo texto.
 No se ignoran subárboles que puedan ocultar pruebas o resultados. No se han ejecutado las 15 pruebas locales del operador con
 este cambio, ni se modifica el criterio de aceptación.
+
+## 7. R3 — Entrega al revisor del incidente de lanzamiento del 15/12
+
+Este anexo operacionaliza R2/R3 del protocolo, no crea otro gate ni
+cambia R4-A/R4-B. Referencias: [incidente y custodia](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7736544253),
+[comprobación local](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7736589921),
+[41 casos locales](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7737505860)
+y [cierre del validador](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7737837041).
+Estos enlaces registran comprobaciones anteriores; no son un dictamen
+independiente del host. El revisor debe cotejar los originales en custodia
+privada, no confiar únicamente en los comentarios o capturas.
+
+### Alcance y resultado pendiente
+
+- El incidente reportado ocurrió antes de la primera adquisición: espera
+  de 324 segundos frente al límite de 60, salida 2, cero tripletas y
+  seis slots NOT_DUE al corte. El marcador global quedó retenido.
+- PR #355 corrige el lanzamiento prematuro; PR #356 amplía la revisión
+  estructural del informe local. Se han comunicado 15+41 casos locales
+  sintéticos aprobados. Ninguno prueba una recuperación efectiva de MT5.
+- Decisión actual: **DEFERRED**. No se dispone de dictamen independiente
+  de salida del operador y ausencia de escritores pertinentes. No se
+  autoriza archivar el marcador, iniciar otro ensayo ni reanudar el anterior.
+
+### Ficha de revisión (completar fuera del repositorio)
+
+| Campo | Evidencia requerida |
+|---|---|
+| Identidad y alcance del revisor | Persona distinta del ejecutor, fecha UTC, acceso a originales y al host; declarar relación y limitaciones. |
+| Revisión y plan | SHA exacto del checkout del incidente, bytes originales del plan, perfil y calendario y pins retenidos antes de la ejecución. |
+| Cronología | Transcript original, código de salida, cutoff y hora prevista; comprobar que el incidente precede a la primera ventana. |
+| Inventario y cadena | Recomputar SHA-256 de los originales y copias, revisar manifiesto y checkpoint, ausencia de intentos, recibos o artefactos ambiguos. |
+| Marcador | Cotejar bytes del marcador global actual y copia preservada con el pin retenido; no sustituir ni editar el archivo. |
+| Procesos | Comprobación independiente, contemporánea, de finalización de operador/worker y ausencia de colectores pertinentes. Identificar procesos mediante ejecutable, propietario, PID y hora de inicio cuando sea accesible; revisar otras sesiones/instalaciones y tareas programadas relevantes. El filtro por nombre aislado y la ausencia de python.exe no son prueba universal. No detener procesos ajenos ni cerrar MT5 por inferencia. |
+| Exclusividad | Confirmar con operador y otros usuarios pertinentes que no se iniciarán escritores durante la revisión y posible archivo supervisado. Si no puede garantizarse, diferir. |
+| Dictamen | ARCHIVE_MARKER_APPROVED o DEFERRED; razones, hallazgos, alcance temporal, evidencia revisada y responsable. |
+| Autorización | Aprobación explícita del propietario para el archivo supervisado del marcador identificado, separada de cualquier permiso de adquisición. |
+
+No publicar nombres privados, identificadores de cuenta, rutas de usuario,
+comandos completos de procesos ni credenciales. Conservar evidencia
+detallada y dictamen en custodia privada; registrar solo alcance,
+limitaciones, resultado y digests no sensibles en #302.
+
+### Secuencia tras la revisión
+
+1. Si falta evidencia o existe duda de propiedad/procesos, mantener
+   DEFERRED y conservar todo. No generar certificados sintéticos para
+   sustituir observación del host.
+2. Si el dictamen y autorización son favorables, revalidar inmediatamente
+   exclusividad, identidad y bytes del marcador. Preparar un procedimiento
+   separado de archivo manual sin sobrescritura, conservar original y
+   copia, y verificar la identidad del archivo archivado. Si cambia el
+   estado entre revisión y acción, detenerse. Este anexo no es un
+   comando de desbloqueo ni implementa la operación.
+3. Solo después del archivo revisado y del postmerge aprobado, evaluar
+   R0 de un ensayo nuevo y separado: calendario vigente, pins, recursos,
+   identidad DEMO dedicada y bloqueo de órdenes. Conservar checkout y
+   runtime previos. No reutilizar el plan expirado.
+4. Preregistrar seis slots y la intervención después de dos completos.
+   Preparar e inicializar antes del inicio; esperar externamente sin
+   lease hasta una ventana compatible con el límite de 60 s. Si falla
+   algún control o el tiempo vence, detener y preservar, sin retry.
+5. Solo con autorización específica de nueva adquisición, ejecutar el
+   ensayo mediante la ruta oficial. Revisar salida, cadena retenida y
+   copia detenida. Una interrupción visible sin salida inequívoca del
+   worker no acredita R3. No reanudar automáticamente.
+6. R4 empírico posterior: dos planes independientes y revisión de la
+   transición. No iniciar el segundo escritor para forzar adyacencia;
+   registrar huecos. R5 emite el alcance comprobado, no un GO implícito.
+
+Este anexo no requiere repetir las 56 pruebas locales ya comunicadas,
+no cambia código, permisos, política, datos, horizonte 15.10 ni
+automatización. 14.1 sigue DEFERRED y 14.2 permanece congelada.
