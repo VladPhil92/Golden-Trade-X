@@ -20,6 +20,45 @@ Run explicitly with `python -m tests.test_agent_native_mtf_foreground_benchmark 
 
 The expected runtime evidence verification count for N successful slots plus the elapsed step is N(N+3)/2, including 45,450 for 300 slots. Exact final original-byte replay parity, coverage, expected status progression and seven native fake reads per slot are mandatory. Normal pytest runs only one- and three-slot regressions.
 
-The workflow retains report, exact commit and SHA256SUMS; verify all five results and integrity before interpreting measurements. No comparison to historical full-campaign timings is available; hosted environments vary. No operational performance threshold, new authorization, live MT5 or change to acquisition is introduced. Base #329 post-merge checks, candidate CI, all five jobs and independent review must pass before integration.
+The workflow retains report, exact commit and SHA256SUMS; verify all five results and integrity before interpreting measurements. Historical full-campaign timings are recorded below; hosted environments vary. No operational performance threshold, new authorization, live MT5 or change to acquisition is introduced. Base #329 post-merge checks, candidate CI, all five jobs and independent review must pass before integration.
 
-Status: candidate implementation; new benchmark results NOT_PROVIDED.
+Status: historical full-campaign baseline observed in hosted job logs; new instrumented candidate results NOT_PROVIDED.
+
+
+## Historical full foreground baseline (PR #330)
+
+Candidate bc2c0793acae552814a53561609096e88b7c0041,
+[run 48873215490](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/48873215490),
+five jobs successful on 2026-12-11. Transcribed from job logs; the
+historical ZIP contents and SHA256SUMS were not independently revalidated.
+
+| Slots | Wall ns | CPU ns | Verify calls | Job |
+|---:|---:|---:|---:|---:|
+| 1 | 8593739 | 6172742 | 2 | 150294968939 |
+| 30 | 679993364 | 522817338 | 495 | 150294968923 |
+| 60 | 1547184716 | 1369820021 | 1890 | 150294968875 |
+| 150 | 12129334007 | 10847656985 | 11475 | 150294968479 |
+| 300 | 29823115761 | 28038044713 | 45450 | 150294968895 |
+
+Every historical result logged exact final report parity. These are
+synthetic hosted observations, not real MT5, RAM or per-slot latency.
+
+## Cost attribution extension (instrumentation schema 1)
+
+The existing benchmark now wraps seven existing functions only during the
+synthetic foreground loop: step, recovery, runtime read, evidence verify,
+reconciliation, capture, and publication. Each reports call count,
+cumulative and maximum wall/CPU nanoseconds. Timings are inclusive and
+nested, therefore **not additive**; read excludes other file-access
+paths, verify is not isolated cryptographic cost, publication includes
+its own work. Instrumentation overhead is included. Initialization and
+unpatched final original-byte replay stay outside measured foreground
+time. The total input bytes passed to evidence verification must match
+the independently replayed sum of artifact length times (N-slot+2).
+Existing status, seven-frame, verification count and replay parity checks
+remain mandatory. Exact phase call counts are checked where defined.
+A maximum step exceeding the synthetic 60-second budget is reported,
+not used to pass or fail actual market operation. No actual wait, RSS,
+broker access or operational wall budget verification. No cache, runtime
+modification, permission, or new acquisition. The existing five-scale
+workflow is reused; results must be collected before claiming improvement.

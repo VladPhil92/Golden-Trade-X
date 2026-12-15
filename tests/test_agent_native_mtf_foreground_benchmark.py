@@ -1,5 +1,6 @@
 """Opt-in synthetic end-to-end foreground benchmark; no terminal or credentials."""
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import tempfile
@@ -29,18 +30,48 @@ def measure(root, slots):
     mt5.now = start-1
     runtime.initialize(root, raw, sha, pr, cr, now=mt5.now)
     statuses = []
-    verify_calls = 0
-    original = runtime.evidence.verify
+    verified_bytes = 0
+    phases = {}
 
-    def counted(*args, **kwargs):
-        nonlocal verify_calls
-        verify_calls += 1
-        return original(*args, **kwargs)
+    def instrument(stack, module, attribute, name):
+        original = getattr(module, attribute)
+        stats = {"calls": 0, "wall_ns": 0, "cpu_ns": 0,
+                 "max_wall_ns": 0, "max_cpu_ns": 0}
+        phases[name] = stats
+
+        def timed(*args, **kwargs):
+            nonlocal verified_bytes
+            if name == "evidence_verify":
+                verified_bytes += len(args[0] if args else kwargs["raw"])
+            start_wall = time.perf_counter_ns()
+            start_cpu = time.process_time_ns()
+            result = original(*args, **kwargs)
+            cpu = time.process_time_ns()-start_cpu
+            wall = time.perf_counter_ns()-start_wall
+            stats["calls"] += 1
+            stats["wall_ns"] += wall
+            stats["cpu_ns"] += cpu
+            stats["max_wall_ns"] = max(stats["max_wall_ns"], wall)
+            stats["max_cpu_ns"] = max(stats["max_cpu_ns"], cpu)
+            return result
+
+        stack.enter_context(patch.object(module, attribute, timed))
 
     def sleeper(seconds):
         mt5.now += seconds
 
-    with patch.object(runtime.evidence, "verify", counted):
+    # These are inclusive nested timings, not additive partitions.
+    with ExitStack() as stack:
+        for module, attribute, name in (
+            (runtime, "step", "foreground_step"),
+            (runtime, "_recover", "recover"),
+            (runtime, "read", "runtime_read"),
+            (runtime.evidence, "verify", "evidence_verify"),
+            (campaign, "_report_from_verified_slots", "reconcile"),
+            (runtime.capture, "capture_to_file", "capture"),
+            (runtime.publication, "publish_bytes", "publication"),
+        ):
+            instrument(stack, module, attribute, name)
         wall = time.perf_counter_ns()
         cpu = time.process_time_ns()
         outcome = runtime.run_foreground(
@@ -56,6 +87,22 @@ def measure(root, slots):
         entries, total = runtime.recover(root, plan, sha, mt5.now)
         replay = campaign.reconcile(raw, sha, pr, cr, entries, mt5.now)
     expected_calls = slots*(slots+3)//2
+    verify_calls = phases["evidence_verify"]["calls"]
+    expected_bytes = sum(
+        len(entry[1])*(slots-entry[0]+2) for entry in entries
+    )
+    expected_phase_calls = {
+        "foreground_step": slots+2, "recover": slots+2,
+        "evidence_verify": expected_calls, "reconcile": slots+2,
+        "capture": slots,
+    }
+    if (verified_bytes != expected_bytes
+            or any(phases[name]["calls"] != count
+                   for name, count in expected_phase_calls.items())
+            or any(not 0 <= row["max_wall_ns"] <= row["wall_ns"] <= wall
+                   or not 0 <= row["max_cpu_ns"] <= row["cpu_ns"] <= cpu
+                   or row["calls"] <= 0 for row in phases.values())):
+        raise ValueError("foreground instrumentation coverage or timing mismatch")
     if (statuses != ["WAITING"]+["SLOT_RETAINED"]*slots+["CAMPAIGN_ELAPSED"]
             or outcome["status"] != "CAMPAIGN_ELAPSED"
             or verify_calls != expected_calls
@@ -68,6 +115,16 @@ def measure(root, slots):
             "slots": slots, "wall_ns": wall, "cpu_ns": cpu,
             "artifact_bytes": total, "verify_calls": verify_calls,
             "expected_verify_calls": expected_calls,
+            "instrumentation_schema": 1,
+            "phase_timing_mode": "INCLUSIVE_NESTED_NOT_ADDITIVE",
+            "instrumentation_overhead_included": True,
+            "verified_artifact_input_bytes": verified_bytes,
+            "expected_verified_artifact_input_bytes": expected_bytes,
+            "phase_metrics": phases,
+            "synthetic_slot_wall_budget_ns": campaign.CADENCE*10**9,
+            "max_step_within_synthetic_slot_wall_budget": (
+                phases["foreground_step"]["max_wall_ns"] <= campaign.CADENCE*10**9),
+            "operational_wall_budget_verified": False,
             "native_frame_reads": len(mt5.calls),
             "simulated_elapsed_seconds": slots*campaign.CADENCE+1,
             "report_sha256": replay["report_sha256"], "counts": replay["counts"],
@@ -86,6 +143,27 @@ def test_foreground_benchmark_small(tmp_path, slots):
     assert result["native_frame_reads"] == 7*slots
     assert result["counts"]["COMPLETE_ARTIFACT"] == slots
     assert result["new_order_authorized"] is False
+    assert result["phase_timing_mode"] == "INCLUSIVE_NESTED_NOT_ADDITIVE"
+    assert result["instrumentation_overhead_included"] is True
+    assert result["verified_artifact_input_bytes"] == (
+        result["expected_verified_artifact_input_bytes"])
+    phases = result["phase_metrics"]
+    assert phases["foreground_step"]["calls"] == slots+2
+    assert phases["recover"]["calls"] == slots+2
+    assert phases["reconcile"]["calls"] == slots+2
+    assert phases["capture"]["calls"] == slots
+    assert phases["evidence_verify"]["calls"] == result["verify_calls"]
+    assert result["synthetic_slot_wall_budget_ns"] == 60*10**9
+    assert result["max_step_within_synthetic_slot_wall_budget"] == (
+        phases["foreground_step"]["max_wall_ns"] <= 60*10**9)
+    assert result["operational_wall_budget_verified"] is False
+    assert result["rss_measured"] is False
+    assert not any(result[key] for key in (
+        "real_mt5_measured", "operational_acceptance_verified",
+        "acquisition_authorized", "training_authorized"))
+    for phase in phases.values():
+        assert 0 <= phase["max_wall_ns"] <= phase["wall_ns"] <= result["wall_ns"]
+        assert 0 <= phase["max_cpu_ns"] <= phase["cpu_ns"] <= result["cpu_ns"]
 
 
 def main():
