@@ -86,3 +86,29 @@ la adyacencia. Registrar cualquier transición no observada como hueco;
 no reconstruir recepción. Mantener cada cadena original y usar auditor
 terminal y ledger por separado. R4 empírico requiere revisión y
 autorización separadas tras R1–R3. No se modifica ningún gate.
+
+## 5. R4-B — Comparación offline de evidencias originales
+
+`agent_native_mtf_campaign.compare_campaign_evidence` recibe los bytes
+y pins de dos planes distintos, perfil/calendario compartidos, las
+listas originales (slot, bytes, SHA-256) y los dos cortes terminales
+retenidos. Reutiliza R4-A, la reconciliación por campaña y el ledger
+canónico; exige cortes terminales ordenados y presupuestos agregados,
+rechaza un artefacto repetido, asignado a otro slot o alterado. Los
+informes de cada campaña permanecen separados. El ledger derivado
+deduplica orígenes, conserva witnesses y señala variantes conflictivas,
+incluidas las compartidas entre campañas. Los huecos del plan y las
+ausencias de evidencia se mantienen distintos; se informa la diferencia
+entre el primer corte y el inicio del segundo. El informe es reproducible
+y no autoriza ninguna operación.
+
+Esta API de investigación offline no lee directorios ni valida recibos,
+checkpoints o salida de procesos: solo acepta inventarios de originales
+y cortes suministrados por el revisor. Requiere auditoría de las cadenas
+originales por separado, custodia independiente, evidencia de transición
+y revisión empírica antes de aceptar R4. No confundir origen compartido
+con una vela nueva, ni adyacencia de plan con continuidad operativa.
+Límite conjunto: 512 artefactos y 64 MiB de entrada, sujeto al límite de
+salida del ledger. No entrenar, reanudar, rellenar huecos ni abrir 14.2.
+Diez instancias de regresión sintética cubren deduplicación, hueco,
+parcial, conflicto, inventario vacío, asignación, pin, corte y presupuesto.
