@@ -1,6 +1,6 @@
 """Explicit Windows operator interface for bounded native MTF DEMO research.
 
-Offline preflight/init/status never connect. Run uses the isolated worker
+Offline preflight/review-preregistration/init/status never connect. Run uses the isolated worker
 only; no order, training, automatic initialization or credential entry.
 """
 from __future__ import annotations
@@ -40,6 +40,42 @@ def preflight(plan, profile):
             "frames": list(tf.FRAMES), "symbol": profile["source"]["symbol"],
             "terminal_connected": False, "training_authorized": False,
             "new_order_authorized": False}
+
+
+def review_preregistration(plan_raw, plan_sha, profile_raw, calendar_raw, *,
+                           expected_profile_sha256, expected_calendar_sha256,
+                           as_of_utc):
+    """Offline R0 screen for a future campaign, not an execution permit."""
+    plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    canonical, prepared = campaign.prepare_plan(
+        profile_raw, calendar_raw,
+        expected_profile_sha256=expected_profile_sha256,
+        expected_calendar_sha256=expected_calendar_sha256,
+        server_offset_seconds=plan["server_offset_seconds"],
+        declared_at_utc=plan["declared_at_utc"],
+        start_utc=plan["start_utc"], slot_count=plan["slot_count"],
+    )
+    if canonical != plan_raw:
+        raise ValueError("R0 requires original canonical plan bytes")
+    reviewed = tf.integer(as_of_utc, 1, tf.MAX_TIMESTAMP-1)
+    if not plan["declared_at_utc"] <= reviewed < plan["start_utc"]:
+        raise ValueError("R0 review must follow declaration and precede first slot")
+    report = dict(prepared, model="GTX_NATIVE_MTF_R0_REVIEW_V1",
+                  status="R0_OFFLINE_REVIEW_REQUIRED",
+                  review_as_of_utc=reviewed,
+                  seconds_until_start=plan["start_utc"]-reviewed,
+                  server_offset_seconds=plan["server_offset_seconds"],
+                  source_authentication_verified=False,
+                  independent_preregistration_verified=False,
+                  independent_acceptance_verified=False,
+                  external_clock_verified=False,
+                  demo_identity_verified=False,
+                  external_python_trading_block_verified=False,
+                  cooperative_exclusion_verified=False,
+                  windows_resource_validation_verified=False,
+                  owner_authorization_verified=False)
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
 
 
 def status(root, plan_raw, plan_sha, profile_raw, calendar_raw, plan):
@@ -256,6 +292,13 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
     plan_raw, pr, cr, p, profile = inputs(args)
     if args.command == "preflight":
         return preflight(p, profile)
+    if args.command == "review-preregistration":
+        return review_preregistration(
+            plan_raw, args.plan_sha256, pr, cr,
+            expected_profile_sha256=args.profile_sha256,
+            expected_calendar_sha256=args.calendar_sha256,
+            as_of_utc=int(clock()),
+        )
     if args.command == "init":
         runtime.initialize(args.runtime, plan_raw, args.plan_sha256, pr, cr, now=int(clock()))
         return dict(preflight(p, profile), status="RUNTIME_INITIALIZED")
@@ -304,6 +347,9 @@ def parser():
     p.add_argument("--calendar", type=Path, required=True)
     commands = p.add_subparsers(dest="command", required=True)
     commands.add_parser("preflight")
+    review = commands.add_parser("review-preregistration")
+    review.add_argument("--profile-sha256", required=True)
+    review.add_argument("--calendar-sha256", required=True)
     for name in ("init", "status", "audit", "inspect-interruption", "run"):
         sub = commands.add_parser(name)
         sub.add_argument("--runtime", type=Path, required=True)
