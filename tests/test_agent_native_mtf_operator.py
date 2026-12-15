@@ -1167,3 +1167,139 @@ def test_stopped_incident_crosscheck_rejects_discrepancy(tmp_path, change):
     with pytest.raises(ValueError):
         operator.review_stopped_incident(*args, **options)
     assert before == inventory(args[0])
+
+
+def restore_fixture(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+    from scripts import agent_native_mtf_runtime as runtime
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    runtime.advance_clock(root, sha, start+120)
+    attempt, _, _ = runtime.paths(root, 3)
+    runtime.put(attempt, {"schema": 1, "plan_sha256": sha, "slot": 3,
+                          "attempted_at_utc": start+120})
+    (root/".runtime.lock").write_bytes(b"retained lock")
+    result = inspect_fixture(args)
+    options = dict(expected_inspection_sha256=result["report_sha256"],
+                   confirm_stopped_copy=True, confirm_offline_restore=True)
+    return (root, raw, sha, pr, cr), result, options
+
+
+def test_restore_evidence_preserves_complete_and_partial_bytes(tmp_path):
+    from scripts import agent_timeframe_registry as tf
+
+    args, report, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    original = inventory(source)
+    target = tmp_path/"restored"
+    result = operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert result["status"] == "OFFLINE_EVIDENCE_RESTORED_REVIEW_REQUIRED"
+    assert result["verified_triplets"] == 1
+    assert result["interrupted_slots"][0]["slot"] == 3
+    assert result["retained_lock_present"]
+    assert result["restored_bytes_verified"]
+    assert result["inspection_sha256"] == report["report_sha256"]
+    assert original == inventory(source)
+    for name, entry in report["inventory"].items():
+        copied = (target/("retained-"+name)).read_bytes()
+        assert copied == (source/name).read_bytes()
+        assert tf.digest(copied) == entry["sha256"]
+    assert (target/"restore-complete.json").read_bytes() == tf.encoded(result)
+    assert not (target/"manifest.json").exists()
+    assert not (target/"clock.json").exists()
+    assert not (target/"slot-003.receipt.json").exists()
+    assert not any(result[k] for k in (
+        "operator_process_exit_verified", "independent_acceptance_verified",
+        "operational_restart_verified", "marker_release_authorized",
+        "resume_authorized", "training_authorized", "acquisition_authorized",
+        "new_order_authorized"))
+    plan = operator.campaign.parse_plan(raw, sha, pr, cr)
+    with pytest.raises(ValueError):
+        operator.runtime.recover(target, plan, sha, report["as_of_utc"])
+
+
+@pytest.mark.parametrize("case", ["wrong_pin", "unconfirmed_copy", "unconfirmed_restore",
+                                  "same", "inside", "existing", "changed_source"])
+def test_restore_evidence_rejects_before_output(tmp_path, case):
+    args, _, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    target = tmp_path/"restored"
+    if case == "wrong_pin":
+        options["expected_inspection_sha256"] = "a"*64
+    elif case == "unconfirmed_copy":
+        options["confirm_stopped_copy"] = False
+    elif case == "unconfirmed_restore":
+        options["confirm_offline_restore"] = False
+    elif case == "same":
+        target = source
+    elif case == "inside":
+        target = source/"restored"
+    elif case == "existing":
+        target.mkdir()
+        (target/"untouched").write_bytes(b"original")
+    elif case == "changed_source":
+        (source/".runtime.lock").write_bytes(b"changed")
+    before = inventory(source)
+    with pytest.raises((ValueError, FileExistsError)):
+        operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert before == inventory(source)
+    if case == "existing":
+        assert list(target.iterdir()) == [target/"untouched"]
+        assert (target/"untouched").read_bytes() == b"original"
+    elif case != "same":
+        assert not target.exists()
+
+
+@pytest.mark.parametrize("case", ["write_failure", "source_change", "target_change"])
+def test_restore_evidence_failure_never_seals(tmp_path, monkeypatch, case):
+    from scripts import agent_report_publication as publication
+
+    args, _, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    target = tmp_path/"restored"
+    before = inventory(source)
+    original = publication.publish_bytes
+
+    def changed(out, data, limit):
+        if out.name == "inspection.json" and case == "write_failure":
+            raise OSError("injected write failure")
+        original(out, data, limit)
+        if out.name == "inspection.json":
+            if case == "source_change":
+                (source/".runtime.lock").write_bytes(b"external change")
+            elif case == "target_change":
+                (target/"retained-clock.json").write_bytes(b"external change")
+
+    monkeypatch.setattr(publication, "publish_bytes", changed)
+    with pytest.raises((ValueError, OSError)):
+        operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert target.is_dir()
+    assert not (target/"restore-complete.json").exists()
+    assert not (target/"manifest.json").exists()
+    if case != "source_change":
+        assert before == inventory(source)
+
+
+def test_restore_evidence_cli_never_connects(tmp_path, monkeypatch):
+    p, args = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    operator.execute(operator.parser().parse_args(args+["init", "--runtime", str(root)]),
+                     clock=lambda: p["start_utc"]-1)
+    report = operator.execute(operator.parser().parse_args(
+        args+["inspect-interruption", "--runtime", str(root), "--confirm-stopped-copy"]))
+
+    def forbidden(*a, **kw):
+        pytest.fail("offline restore must not prompt, connect or acquire lease")
+
+    monkeypatch.setattr(operator.worker, "collect", forbidden)
+    monkeypatch.setattr(operator, "operator_lease", forbidden)
+    target = tmp_path/"restored"
+    result = operator.execute(operator.parser().parse_args(args+[
+        "restore-evidence", "--runtime", str(root), "--destination", str(target),
+        "--inspection-sha256", report["report_sha256"], "--confirm-stopped-copy",
+        "--confirm-offline-restore"]), prompt=forbidden, clock=forbidden)
+    assert result["restored_bytes_verified"]
+    assert (target/"restore-complete.json").is_file()
