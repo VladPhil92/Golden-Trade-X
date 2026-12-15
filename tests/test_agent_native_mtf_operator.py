@@ -434,8 +434,8 @@ def test_shared_marker_blocks_an_actual_child_process(tmp_path):
         "from scripts import agent_native_mtf_operator as op; "
         "op.is_windows = lambda: True; "
         "op.lease_directory = lambda: Path(sys.argv[1]); "
-        "exec('try:\n with op.legacy_cli_lease(\"legacy-r1-session\"):\n  pass\n"
-        "except FileExistsError:\n sys.exit(23)')"
+        "exec('try:\\n with op.legacy_cli_lease(\"legacy-r1-session\"):\\n  pass\\n"
+        "except FileExistsError:\\n sys.exit(23)')"
     )
     marker = tmp_path/"native-mtf-campaign.lock"
     with operator.operator_lease(tmp_path, "a"*64):
