@@ -1030,3 +1030,62 @@ def test_review_41_local_regression_does_not_replace_15_case_contract():
     with pytest.raises(ValueError, match="totals"):
         review_local_fixture(local_regression_xml())
     assert review_local_fixture(local_resilience_xml())["reported_passing_cases"] == 15
+
+def test_review_41_local_regression_exact_expanded_parameter_alias():
+    from xml.etree import ElementTree as ET
+
+    root = local_regression_xml()
+    suite = root[0]
+    case = next(c for c in suite if c.get("name", "").endswith("[raw3]"))
+    prefix = case.get("name").removesuffix("raw3]")
+    case.set("name", prefix+"x"*(256*1024+1)+"]")
+    assert review_regression_fixture(root)["reported_passing_cases"] == 41
+    # A different expanded payload must never be silently normalized.
+    case.set("name", prefix+"x"*(256*1024)+"]")
+    with pytest.raises(ValueError, match="identity"):
+        review_regression_fixture(root)
+    case.set("name", prefix+"x"*(256*1024+1)+"]")
+    suite.append(ET.Element("testcase", classname=case.get("classname"), name=prefix+"raw3]"))
+    with pytest.raises(ValueError, match="duplicate"):
+        review_regression_fixture(root)
+
+
+def test_review_41_local_regression_has_separate_bounded_budget():
+    from scripts import agent_timeframe_registry as tf
+
+    raw = b"x"*(512*1024+1)
+    with pytest.raises(ValueError, match="byte budget"):
+        operator.review_local_regression_report(
+            raw, tf.digest(raw), checkout_revision=operator.LOCAL_REGRESSION_BASE,
+            expected_marker_sha256="a"*64, marker_before_sha256="a"*64,
+            marker_after_sha256="a"*64)
+
+
+def test_review_41_local_regression_actual_pytest_xml(tmp_path):
+    """Run the original selection using installed pytest, not our inventory fixture."""
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    from scripts import agent_timeframe_registry as tf
+
+    root = Path(__file__).resolve().parents[1]
+    xml = tmp_path/"actual.xml"
+    appdata = tmp_path/"isolated-appdata"
+    appdata.mkdir()
+    env = dict(os.environ, LOCALAPPDATA=str(appdata))
+    env.pop("PYTEST_ADDOPTS", None)
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "tests/test_agent_native_mtf_operator.py",
+         "tests/test_agent_native_mtf_campaign.py", "-o", "addopts=",
+         "-k", "premature_run_rejected or launch_window_rechecked or "
+         "premature_launch_diagnostic or review_local_resilience or test_campaign_pair_",
+         "--basetemp", str(tmp_path/"fixtures"), "--junitxml", str(xml), "-q"],
+        cwd=root, env=env, capture_output=True, timeout=120, check=False)
+    assert result.returncode == 0
+    raw = xml.read_bytes()
+    report = operator.review_local_regression_report(
+        raw, tf.digest(raw), checkout_revision=operator.LOCAL_REGRESSION_BASE,
+        expected_marker_sha256="a"*64, marker_before_sha256="a"*64,
+        marker_after_sha256="a"*64)
+    assert report["reported_passing_cases"] == 41

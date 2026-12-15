@@ -533,3 +533,12 @@ prove execution or observation of the actual Windows marker. The prior
 synthetic cases cover exact inventory, invalid claims and separation
 of the two contracts. No CLI acquisition path, marker release, resume,
 training, permission change or independent acceptance is introduced.
+
+Compatibility note: pytest versions can serialize the oversized-bytes
+test parameter as its literal 262,145-character x payload rather than
+raw3. The 41-case screen alone admits that exact alias and a 512 KiB
+byte ceiling; the 15-case ceiling stays 256 KiB. Alias normalization
+precedes duplicate detection and never accepts arbitrary parameter
+names. A subprocess regression generates actual JUnit XML with the
+installed pytest using the original 41-case selection and isolated
+LOCALAPPDATA; additional tests reject wrong aliases and overbudget XML.

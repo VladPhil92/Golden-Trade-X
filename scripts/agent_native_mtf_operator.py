@@ -54,11 +54,12 @@ LOCAL_RESILIENCE_CASES = {
 }
 
 
-def _review_local_test_inventory(raw, expected_sha256, cases):
+def _review_local_test_inventory(raw, expected_sha256, cases, *,
+                                 max_bytes=MAX_LOCAL_TEST_REPORT_BYTES, aliases=None):
     """Shared bounded JUnit structure screen; no execution attestation."""
     from xml.etree import ElementTree as ET
 
-    if type(raw) is not bytes or not 0 < len(raw) <= MAX_LOCAL_TEST_REPORT_BYTES:
+    if type(raw) is not bytes or not 0 < len(raw) <= max_bytes:
         raise ValueError("local test report byte budget exceeded")
     if tf.digest(raw) != tf.pin(expected_sha256):
         raise ValueError("local test report digest mismatch")
@@ -92,6 +93,8 @@ def _review_local_test_inventory(raw, expected_sha256, cases):
         if case.tag != "testcase":
             raise ValueError("unexpected local test suite element")
         identity = (case.get("classname"), case.get("name"))
+        if aliases is not None:
+            identity = aliases.get(identity, identity)
         if identity not in expected or identity in seen:
             raise ValueError("unexpected or duplicate local test identity")
         for child in case:
@@ -186,6 +189,18 @@ LOCAL_REGRESSION_CASES = {
 }
 
 
+# pytest versions may serialize the oversized-bytes parameter literally
+# instead of using the fallback raw3 ID. Admit only that exact alternative.
+MAX_LOCAL_REGRESSION_REPORT_BYTES = 512 * 1024
+_OVERSIZED_CASE_PREFIX = "test_review_local_resilience_rejects_unsafe_or_invalid_xml["
+
+
+def _regression_identity_aliases():
+    module = "tests.test_agent_native_mtf_operator"
+    return {(module, _OVERSIZED_CASE_PREFIX + "x"*(256*1024+1) + "]"):
+            (module, _OVERSIZED_CASE_PREFIX + "raw3]")}
+
+
 def review_local_regression_report(raw, expected_sha256, *, checkout_revision,
                                    expected_marker_sha256, marker_before_sha256,
                                    marker_after_sha256):
@@ -201,7 +216,9 @@ def review_local_regression_report(raw, expected_sha256, *, checkout_revision,
     if (tf.pin(marker_before_sha256) != marker_pin
             or tf.pin(marker_after_sha256) != marker_pin):
         raise ValueError("declared marker digests do not match expected pin")
-    seen = _review_local_test_inventory(raw, expected_sha256, LOCAL_REGRESSION_CASES)
+    seen = _review_local_test_inventory(
+        raw, expected_sha256, LOCAL_REGRESSION_CASES,
+        max_bytes=MAX_LOCAL_REGRESSION_REPORT_BYTES, aliases=_regression_identity_aliases())
     report = {
         "schema": 1, "model": "GTX_LOCAL_REGRESSION_REPORT_REVIEW_V1",
         "status": "TEST_REPORT_STRUCTURE_REVIEW_REQUIRED",
