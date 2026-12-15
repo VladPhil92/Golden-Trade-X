@@ -437,6 +437,9 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
         raise ValueError("unknown operator action")
     if not is_windows() or not args.confirm_dedicated_demo:
         raise ValueError("run requires Windows and explicit dedicated DEMO confirmation")
+    # Reject the known premature-launch case before touching runtime or lease.
+    if p["start_utc"]-int(clock()) > campaign.CADENCE:
+        raise worker.DiagnosticError("OPERATOR_START_TOO_EARLY")
     # Verify existing state before prompting or launching a native connector.
     status(args.runtime, plan_raw, args.plan_sha256, pr, cr, p)
     terminal = worker.terminal_path(args.terminal)
@@ -455,6 +458,10 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
                          "slot_count": r["slot_count"], "counts": r["counts"],
                          "new_order_authorized": False}).decode("utf-8"))
 
+    # The clock can change during the identity prompt. Check again before
+    # taking the lease; the runtime retains its own bounded wait guard.
+    if p["start_utc"]-int(clock()) > campaign.CADENCE:
+        raise worker.DiagnosticError("OPERATOR_START_TOO_EARLY")
     with operator_lease(lease_directory(), args.plan_sha256):
         return runtime.run_foreground(
             args.runtime, plan_raw, args.plan_sha256, pr, cr, None,

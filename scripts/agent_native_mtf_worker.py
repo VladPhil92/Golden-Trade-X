@@ -48,6 +48,7 @@ MESSAGES = {
     "PARENT_REFERENCE": "isolated connector clock reference mismatch",
     "PARENT_PUBLISH_CLOCK": "isolated connector publication clock or deadline rejected",
     "PARENT_PUBLICATION": "isolated connector publication rejected",
+    "OPERATOR_START_TOO_EARLY": "GTX launch more than 60 seconds before the planned start; review schedule.",
     "OPERATOR_REJECTED": "GTX rejected operation; inspect retained inputs and runtime. No automatic retry.",
     "OPERATOR_UNEXPECTED": "GTX unexpected operator failure; preserve evidence for inspection.",
     "OPERATOR_INTERRUPTED": "GTX stopped; inspect retained runtime and operator lease before resuming.",

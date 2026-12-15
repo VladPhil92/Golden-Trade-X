@@ -495,3 +495,25 @@ Verify those prerequisites separately under the resilience protocol.
 No change to existing preflight/init/status/audit/run or historical
 evidence interpretation. Do not apply this prospective command to
 historical campaign plans. No new local campaign is authorized.
+
+### R2-B — Prevent premature operator launch
+
+The native foreground runtime supports a bounded initial wait of at most
+one cadence (60 seconds). On 15 December 2026 a reviewed retained incident
+recorded a 324-second lead, zero attempted slots, and an abnormal exit
+retaining the global lease. The CLI now checks this upper bound before
+runtime status/prompt/lease and again after the identity prompt, before
+lease acquisition. A premature invocation returns the redacted diagnostic
+OPERATOR_START_TOO_EARLY, without retry authority. The existing runtime
+guard and abnormal-exit retention are unchanged; clock movement after
+lease acquisition can still cause a fail-closed exit.
+
+Wait outside the operator until the supported launch window; review the
+exact plan, revision, independent pins, resource policy and dedicated
+DEMO authorization. No automated wait loop or permission is introduced.
+Seven synthetic regression instances cover leads of 61 and 324 seconds,
+preservation of an existing marker, the 60-second boundary, a changed
+clock during prompting and the redacted diagnostic. This change neither
+releases the existing retained marker nor repairs, resumes or accepts
+the original runtime. Independent process-exit and evidence review
+remain mandatory for marker recovery.

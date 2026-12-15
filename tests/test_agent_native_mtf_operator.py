@@ -867,3 +867,78 @@ def test_review_local_resilience_rejects_hidden_test_metadata(location, tag):
         ET.SubElement(hidden, "failure")
     with pytest.raises(ValueError, match="nested"):
         review_local_fixture(root)
+
+@pytest.mark.parametrize("lead", [61, 324])
+@pytest.mark.parametrize("existing_marker", [False, True])
+def test_premature_run_rejected_before_runtime_prompt_and_lease(tmp_path, monkeypatch,
+                                                        lead, existing_marker):
+    p, argv = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    marker = tmp_path/"native-mtf-campaign.lock"
+    if existing_marker:
+        marker.write_bytes(b"retained original marker")
+    monkeypatch.setattr(operator, "is_windows", lambda: True)
+
+    def forbidden(*a, **kw):
+        pytest.fail("premature run must not inspect runtime, prompt or acquire lease")
+
+    monkeypatch.setattr(operator, "status", forbidden)
+    monkeypatch.setattr(operator, "lease_directory", forbidden)
+    monkeypatch.setattr(operator.worker, "terminal_path", forbidden)
+    monkeypatch.setattr(operator.runtime, "run_foreground", forbidden)
+    args = operator.parser().parse_args(argv+[
+        "run", "--runtime", str(root), "--terminal", "terminal64.exe",
+        "--clock-reference", "BTCUSD", "--confirm-dedicated-demo"])
+    with pytest.raises(operator.worker.DiagnosticError) as error:
+        operator.execute(args, clock=lambda: p["start_utc"]-lead, prompt=forbidden)
+    assert error.value.code == "OPERATOR_START_TOO_EARLY"
+    assert not root.exists()
+    if existing_marker:
+        assert marker.read_bytes() == b"retained original marker"
+    else:
+        assert not marker.exists()
+
+
+@pytest.mark.parametrize("second_lead", [60, 61])
+def test_launch_window_rechecked_after_identity_prompt(tmp_path, monkeypatch, second_lead):
+    p, argv = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    marker = tmp_path/"native-mtf-campaign.lock"
+    args = operator.parser().parse_args(argv+[
+        "run", "--runtime", str(root), "--terminal", "terminal64.exe",
+        "--clock-reference", "BTCUSD", "--confirm-dedicated-demo"])
+    _, _, _, _, profile = operator.inputs(args)
+    calls = []
+    monkeypatch.setattr(operator, "is_windows", lambda: True)
+    monkeypatch.setattr(operator, "status", lambda *a: calls.append("status"))
+    monkeypatch.setattr(operator.worker, "terminal_path", lambda path: path)
+    monkeypatch.setattr(operator.capture, "account_binding",
+                        lambda server, login: profile["source"]["account_binding_sha256"])
+    monkeypatch.setattr(operator, "lease_directory", lambda: tmp_path)
+
+    def fake_run(*a, **kw):
+        assert marker.exists()
+        calls.append("run")
+        return {"status": "SYNTHETIC_ONLY"}
+
+    monkeypatch.setattr(operator.runtime, "run_foreground", fake_run)
+    times = iter([p["start_utc"]-60, p["start_utc"]-second_lead])
+    if second_lead == 61:
+        with pytest.raises(operator.worker.DiagnosticError) as error:
+            operator.execute(args, clock=lambda: next(times), prompt=lambda _: "123")
+        assert error.value.code == "OPERATOR_START_TOO_EARLY"
+        assert calls == ["status"]
+    else:
+        result = operator.execute(args, clock=lambda: next(times), prompt=lambda _: "123")
+        assert result == {"status": "SYNTHETIC_ONLY"}
+        assert calls == ["status", "run"]
+    assert not marker.exists()
+
+
+def test_premature_launch_diagnostic_does_not_authorize_retry():
+    report = operator.worker.failure_record("OPERATOR_START_TOO_EARLY")
+    assert report["code"] == "OPERATOR_START_TOO_EARLY"
+    assert report["status"] == "OPERATOR_REVIEW_REQUIRED"
+    assert not any(report[k] for k in ("root_cause_verified", "retry_authorized",
+                                     "acquisition_authorized", "training_authorized",
+                                     "new_order_authorized"))
