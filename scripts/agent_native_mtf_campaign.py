@@ -291,6 +291,62 @@ def prepare_plan(profile_raw, calendar_raw, *, expected_profile_sha256,
     return raw, report
 
 
+
+def compare_plan_windows(first_raw, first_sha, second_raw, second_sha,
+                         profile_raw, calendar_raw):
+    """Compare two separately pinned plans, not their executed evidence.
+
+    The first R4 pair deliberately uses one retained profile/calendar and
+    fixed offset. A gap is reported, never filled. Both plans must have
+    been declared before the first start for the preregistration screen.
+    """
+    first = parse_plan(first_raw, first_sha, profile_raw, calendar_raw)
+    second = parse_plan(second_raw, second_sha, profile_raw, calendar_raw)
+    if first_sha == second_sha:
+        raise ValueError("distinct campaign plans required")
+    if first["server_offset_seconds"] != second["server_offset_seconds"]:
+        raise ValueError("campaign fixed offset mismatch")
+    # Replay the authoring checks, including prospective calendar coverage.
+    for plan in (first, second):
+        prepare_plan(
+            profile_raw, calendar_raw,
+            expected_profile_sha256=plan["profile_sha256"],
+            expected_calendar_sha256=plan["calendar_sha256"],
+            server_offset_seconds=plan["server_offset_seconds"],
+            declared_at_utc=plan["declared_at_utc"],
+            start_utc=plan["start_utc"], slot_count=plan["slot_count"],
+        )
+    first_end = first["start_utc"] + first["slot_count"] * CADENCE
+    second_end = second["start_utc"] + second["slot_count"] * CADENCE
+    gap = second["start_utc"] - first_end
+    if gap < 0:
+        raise ValueError("overlapping or reversed campaign windows")
+    declared_before_first = second["declared_at_utc"] < first["start_utc"]
+    report = {
+        "schema": 1, "model": "GTX_NATIVE_MTF_PLAN_WINDOW_REVIEW_V1",
+        "status": "PLAN_WINDOWS_REVIEW_REQUIRED",
+        "first_plan_sha256": first_sha, "second_plan_sha256": second_sha,
+        "profile_sha256": first["profile_sha256"],
+        "calendar_sha256": first["calendar_sha256"],
+        "server_offset_seconds": first["server_offset_seconds"],
+        "first_start_utc": first["start_utc"], "first_end_utc": first_end,
+        "second_start_utc": second["start_utc"], "second_end_utc": second_end,
+        "first_declared_at_utc": first["declared_at_utc"],
+        "second_declared_at_utc": second["declared_at_utc"],
+        "gap_seconds": gap, "gap_slots": gap // CADENCE,
+        "planned_windows_adjacent": gap == 0,
+        "both_declared_before_first_start": declared_before_first,
+        "independent_preregistration_verified": False,
+        "runtime_continuity_verified": False,
+        "market_completeness_verified": False,
+        "source_authentication_verified": False,
+        "acquisition_authorized": False, "training_authorized": False,
+        "new_order_authorized": False,
+    }
+    report["report_sha256"] = tf.digest(tf.encoded(report))
+    return report
+
+
 def publish_plan(output, profile_raw, calendar_raw, **policy):
     destination = publication.output_path(output, ())
     if not destination.parent.is_dir():

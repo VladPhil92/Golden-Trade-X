@@ -273,3 +273,55 @@ def test_prepare_plan_cli_only_publishes_plan(tmp_path, capsys):
     with pytest.raises(SystemExit) as exc:
         campaign.main(argv, clock=lambda: options["declared_at_utc"])
     assert exc.value.code == 2
+
+@pytest.mark.parametrize("gap_slots,late", [(0, False), (2, False), (0, True)])
+def test_compare_plan_windows_reports_adjacency_gap_and_declaration(gap_slots, late):
+    pr, cr, options = prepare_fixture(slot_count=3)
+    first, a = campaign.prepare_plan(pr, cr, **options)
+    successor = dict(options, start_utc=options["start_utc"]+(3+gap_slots)*60)
+    if late:
+        successor["declared_at_utc"] = options["start_utc"]
+    second, b = campaign.prepare_plan(pr, cr, **successor)
+    args = (first, a["plan_sha256"], second, b["plan_sha256"], pr, cr)
+    report = campaign.compare_plan_windows(*args)
+    assert report["gap_seconds"] == gap_slots*60
+    assert report["gap_slots"] == gap_slots
+    assert report["planned_windows_adjacent"] is (gap_slots == 0)
+    assert report["both_declared_before_first_start"] is (not late)
+    assert report["status"] == "PLAN_WINDOWS_REVIEW_REQUIRED"
+    assert not any(report[k] for k in (
+        "independent_preregistration_verified", "runtime_continuity_verified",
+        "market_completeness_verified", "source_authentication_verified",
+        "acquisition_authorized", "training_authorized", "new_order_authorized",
+    ))
+    assert report == campaign.compare_plan_windows(*args)
+    pin = report.pop("report_sha256")
+    assert pin == tf.digest(tf.encoded(report))
+
+
+@pytest.mark.parametrize("change", ["duplicate", "overlap", "reverse", "offset", "pin", "coverage"])
+def test_compare_plan_windows_rejects_incompatible_plans(change):
+    pr, cr, options = prepare_fixture(slot_count=3)
+    first, a = campaign.prepare_plan(pr, cr, **options)
+    successor = dict(options, start_utc=options["start_utc"]+180)
+    if change == "overlap":
+        successor["start_utc"] -= 60
+    elif change == "offset":
+        successor["server_offset_seconds"] = 900
+    second, b = campaign.prepare_plan(pr, cr, **successor)
+    ap, bp = a["plan_sha256"], b["plan_sha256"]
+    if change == "duplicate":
+        second, bp = first, ap
+    elif change == "reverse":
+        first, second, ap, bp = second, first, bp, ap
+    elif change == "pin":
+        bp = "f"*64
+    elif change == "coverage":
+        import json
+
+        p = campaign.parse_plan(second, bp, pr, cr)
+        p["start_utc"] = json.loads(cr)["coverage_end_utc"]//60*60+10
+        second = tf.encoded(p)
+        bp = tf.digest(second)
+    with pytest.raises(ValueError):
+        campaign.compare_plan_windows(first, ap, second, bp, pr, cr)
