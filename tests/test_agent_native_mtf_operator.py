@@ -1167,3 +1167,228 @@ def test_stopped_incident_crosscheck_rejects_discrepancy(tmp_path, change):
     with pytest.raises(ValueError):
         operator.review_stopped_incident(*args, **options)
     assert before == inventory(args[0])
+
+
+def restore_fixture(tmp_path):
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+    from scripts import agent_native_mtf_runtime as runtime
+
+    args = runtime_setup(tmp_path)
+    root, raw, sha, pr, cr, mt5, start = args
+    mt5.now = start
+    step(root, raw, sha, pr, cr, mt5)
+    runtime.advance_clock(root, sha, start+120)
+    attempt, _, _ = runtime.paths(root, 3)
+    runtime.put(attempt, {"schema": 1, "plan_sha256": sha, "slot": 3,
+                          "attempted_at_utc": start+120})
+    (root/".runtime.lock").write_bytes(b"retained lock")
+    result = inspect_fixture(args)
+    options = dict(expected_inspection_sha256=result["report_sha256"],
+                   confirm_stopped_copy=True, confirm_offline_restore=True)
+    return (root, raw, sha, pr, cr), result, options
+
+
+def test_restore_evidence_preserves_complete_and_partial_bytes(tmp_path):
+    from scripts import agent_timeframe_registry as tf
+
+    args, report, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    original = inventory(source)
+    target = tmp_path/"restored"
+    result = operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert result["status"] == "OFFLINE_EVIDENCE_RESTORED_REVIEW_REQUIRED"
+    assert result["verified_triplets"] == 1
+    assert result["interrupted_slots"][0]["slot"] == 3
+    assert result["retained_lock_present"]
+    assert result["restored_bytes_verified"]
+    assert result["inspection_sha256"] == report["report_sha256"]
+    assert original == inventory(source)
+    for name, entry in report["inventory"].items():
+        copied = (target/("retained-"+name)).read_bytes()
+        assert copied == (source/name).read_bytes()
+        assert tf.digest(copied) == entry["sha256"]
+    assert (target/"restore-complete.json").read_bytes() == tf.encoded(result)
+    assert not (target/"manifest.json").exists()
+    assert not (target/"clock.json").exists()
+    assert not (target/"slot-003.receipt.json").exists()
+    assert not any(result[k] for k in (
+        "operator_process_exit_verified", "independent_acceptance_verified",
+        "operational_restart_verified", "marker_release_authorized",
+        "resume_authorized", "training_authorized", "acquisition_authorized",
+        "new_order_authorized"))
+    plan = operator.campaign.parse_plan(raw, sha, pr, cr)
+    with pytest.raises(ValueError):
+        operator.runtime.recover(target, plan, sha, report["as_of_utc"])
+
+
+@pytest.mark.parametrize("case", ["wrong_pin", "unconfirmed_copy", "unconfirmed_restore",
+                                  "same", "inside", "existing", "changed_source"])
+def test_restore_evidence_rejects_before_output(tmp_path, case):
+    args, _, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    target = tmp_path/"restored"
+    if case == "wrong_pin":
+        options["expected_inspection_sha256"] = "a"*64
+    elif case == "unconfirmed_copy":
+        options["confirm_stopped_copy"] = False
+    elif case == "unconfirmed_restore":
+        options["confirm_offline_restore"] = False
+    elif case == "same":
+        target = source
+    elif case == "inside":
+        target = source/"restored"
+    elif case == "existing":
+        target.mkdir()
+        (target/"untouched").write_bytes(b"original")
+    elif case == "changed_source":
+        (source/".runtime.lock").write_bytes(b"changed")
+    before = inventory(source)
+    with pytest.raises((ValueError, FileExistsError)):
+        operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert before == inventory(source)
+    if case == "existing":
+        assert list(target.iterdir()) == [target/"untouched"]
+        assert (target/"untouched").read_bytes() == b"original"
+    elif case != "same":
+        assert not target.exists()
+
+
+@pytest.mark.parametrize("case", ["write_failure", "source_change", "target_change"])
+def test_restore_evidence_failure_never_seals(tmp_path, monkeypatch, case):
+    from scripts import agent_report_publication as publication
+
+    args, _, options = restore_fixture(tmp_path)
+    source, raw, sha, pr, cr = args
+    target = tmp_path/"restored"
+    before = inventory(source)
+    original = publication.publish_bytes
+
+    def changed(out, data, limit):
+        if out.name == "inspection.json" and case == "write_failure":
+            raise OSError("injected write failure")
+        original(out, data, limit)
+        if out.name == "inspection.json":
+            if case == "source_change":
+                (source/".runtime.lock").write_bytes(b"external change")
+            elif case == "target_change":
+                (target/"retained-clock.json").write_bytes(b"external change")
+
+    monkeypatch.setattr(publication, "publish_bytes", changed)
+    with pytest.raises((ValueError, OSError)):
+        operator.restore_stopped_evidence(source, target, raw, sha, pr, cr, **options)
+    assert target.is_dir()
+    assert not (target/"restore-complete.json").exists()
+    assert not (target/"manifest.json").exists()
+    if case != "source_change":
+        assert before == inventory(source)
+
+
+def test_restore_evidence_cli_never_connects(tmp_path, monkeypatch):
+    p, args = arguments(tmp_path)
+    root = tmp_path/"runtime"
+    operator.execute(operator.parser().parse_args(args+["init", "--runtime", str(root)]),
+                     clock=lambda: p["start_utc"]-1)
+    report = operator.execute(operator.parser().parse_args(
+        args+["inspect-interruption", "--runtime", str(root), "--confirm-stopped-copy"]))
+
+    def forbidden(*a, **kw):
+        pytest.fail("offline restore must not prompt, connect or acquire lease")
+
+    monkeypatch.setattr(operator.worker, "collect", forbidden)
+    monkeypatch.setattr(operator, "operator_lease", forbidden)
+    target = tmp_path/"restored"
+    result = operator.execute(operator.parser().parse_args(args+[
+        "restore-evidence", "--runtime", str(root), "--destination", str(target),
+        "--inspection-sha256", report["report_sha256"], "--confirm-stopped-copy",
+        "--confirm-offline-restore"]), prompt=forbidden, clock=forbidden)
+    assert result["restored_bytes_verified"]
+    assert (target/"restore-complete.json").is_file()
+
+
+@pytest.mark.parametrize("interrupted_third", [False, True])
+def test_r3_restoration_then_independent_synthetic_restart(tmp_path, interrupted_third):
+    """Exercise the full synthetic transition, not a real marker release."""
+    from scripts import agent_timeframe_registry as tf
+    from scripts import agent_native_mtf_runtime as runtime
+    from tests.test_agent_native_mtf_runtime import setup as runtime_setup, step
+    from tests.test_agent_native_mtf_capture import FakeMT5
+
+    source, raw, sha, pr, cr, mt5, start = runtime_setup(tmp_path)
+    # This is a disposable lease directory, never LOCALAPPDATA.
+    lease_root = tmp_path/"fixture-lease"
+    lease_root.mkdir()
+    marker = lease_root/"native-mtf-campaign.lock"
+    with pytest.raises(KeyboardInterrupt):
+        with operator.operator_lease(lease_root, sha):
+            for i in range(2):
+                mt5.now = start+i*60
+                assert step(source, raw, sha, pr, cr, mt5)["status"] == "SLOT_RETAINED"
+            if interrupted_third:
+                runtime.advance_clock(source, sha, start+120)
+                attempt, _, _ = runtime.paths(source, 3)
+                runtime.put(attempt, {"schema": 1, "plan_sha256": sha, "slot": 3,
+                                      "attempted_at_utc": start+120})
+            raise KeyboardInterrupt
+    assert len(mt5.calls) == 14
+    marker_bytes = marker.read_bytes()
+    source_before = inventory(source)
+    report = operator.inspect_interruption(source, raw, sha, pr, cr,
+                                           confirm_stopped_copy=True)
+    assert report["verified_triplets"] == 2
+    assert len(report["interrupted_slots"]) == int(interrupted_third)
+    target = tmp_path/"offline-archive"
+    restored = operator.restore_stopped_evidence(
+        source, target, raw, sha, pr, cr,
+        expected_inspection_sha256=report["report_sha256"],
+        confirm_stopped_copy=True, confirm_offline_restore=True)
+    assert restored["verified_triplets"] == 2
+    assert not restored["operational_restart_verified"]
+    assert not restored["resume_authorized"]
+    archive_before = inventory(target)
+    assert marker.read_bytes() == marker_bytes
+    assert source_before == inventory(source)
+
+    # A prospective distinct plan begins after the old plan's end.
+    old_plan = operator.campaign.parse_plan(raw, sha, pr, cr)
+    new_start = start+240
+    new_plan = dict(old_plan, declared_at_utc=start+180,
+                    start_utc=new_start, slot_count=1)
+    new_raw = tf.encoded(new_plan)
+    new_sha = tf.digest(new_raw)
+    assert new_sha != sha
+    assert new_start >= start+old_plan["slot_count"]*60
+    fresh = tmp_path/"new-runtime"
+    runtime.initialize(fresh, new_raw, new_sha, pr, cr, now=new_start-1)
+    fresh_before = inventory(fresh)
+    fresh_mt5 = FakeMT5(new_start)
+    # Restoration alone must not clear the old exclusion marker.
+    with pytest.raises(FileExistsError):
+        with operator.operator_lease(lease_root, new_sha):
+            pytest.fail("new acquisition must remain blocked")
+    assert not fresh_mt5.calls
+    assert fresh_before == inventory(fresh)
+    assert marker.read_bytes() == marker_bytes
+
+    # Fixture-only stand-in for a separately approved manual archive.
+    # This is NOT a production archive procedure or independent attestation.
+    saved_marker = tmp_path/"fixture-marker-archive"
+    assert not saved_marker.exists()
+    marker.rename(saved_marker)
+    assert saved_marker.read_bytes() == marker_bytes
+    with operator.operator_lease(lease_root, new_sha):
+        outcome = step(fresh, new_raw, new_sha, pr, cr, fresh_mt5)
+        assert outcome["status"] == "SLOT_RETAINED"
+        assert outcome["reconciliation"]["counts"]["COMPLETE_ARTIFACT"] == 1
+        assert not outcome["new_order_authorized"]
+        assert not outcome["training_authorized"]
+        fresh_mt5.now = new_start+60
+        final = step(fresh, new_raw, new_sha, pr, cr, fresh_mt5)
+        assert final["status"] == "CAMPAIGN_ELAPSED"
+    assert len(fresh_mt5.calls) == 7
+    assert not marker.exists()
+    assert saved_marker.read_bytes() == marker_bytes
+    assert source_before == inventory(source)
+    assert archive_before == inventory(target)
+    assert report == operator.inspect_interruption(source, raw, sha, pr, cr,
+                                                     confirm_stopped_copy=True)
+    assert not (source/"slot-003.receipt.json").exists()

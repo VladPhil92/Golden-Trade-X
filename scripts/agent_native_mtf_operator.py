@@ -534,6 +534,78 @@ def review_stopped_incident(root, plan_raw, plan_sha, profile_raw, calendar_raw,
     return result
 
 
+def restore_stopped_evidence(root, destination, plan_raw, plan_sha, profile_raw,
+                             calendar_raw, *, expected_inspection_sha256,
+                             confirm_stopped_copy=False, confirm_offline_restore=False):
+    """Restore retained bytes to a new, non-runnable evidence directory.
+
+    A separate reviewer and owner must authorize any real use. Confirmations
+    are caller assertions, not attestations. No live lease, clock update,
+    repair, retry, or acquisition; preserve partial outputs on failure.
+    """
+    from scripts import agent_report_publication as publication
+
+    if confirm_stopped_copy is not True or confirm_offline_restore is not True:
+        raise ValueError("explicit stopped-copy and offline restore confirmations required")
+    expected = tf.pin(expected_inspection_sha256)
+    source = runtime.directory(root)
+    target = publication.output_path(destination, (source,))
+    before = inspect_interruption(source, plan_raw, plan_sha, profile_raw, calendar_raw,
+                                  confirm_stopped_copy=True)
+    if before["report_sha256"] != expected:
+        raise ValueError("inspection pin mismatch before restore")
+    # Exclusive creation, no overwrite or cleanup of a failed destination.
+    # Retained names are prefixed so even a partial output lacks runtime
+    # manifest/clock names and cannot be used as a native acquisition root.
+    target.mkdir(mode=0o700, parents=False, exist_ok=False)
+    target = runtime.directory(target)
+    restored = {}
+    for name, entry in before["inventory"].items():
+        raw = runtime.read(source/name, entry["bytes"])
+        if len(raw) != entry["bytes"] or tf.digest(raw) != entry["sha256"]:
+            raise ValueError("source bytes changed during restore")
+        out_name = "retained-"+name
+        publication.publish_bytes(target/out_name, raw, entry["bytes"])
+        restored[out_name] = dict(entry)
+    for name, raw in (
+            ("config-plan.json", plan_raw), ("config-profile.json", profile_raw),
+            ("config-calendar.json", calendar_raw),
+            ("inspection.json", tf.encoded(before))):
+        publication.publish_bytes(target/name, raw, len(raw))
+        restored[name] = {"bytes": len(raw), "sha256": tf.digest(raw)}
+    after = inspect_interruption(source, plan_raw, plan_sha, profile_raw, calendar_raw,
+                                 confirm_stopped_copy=True)
+    if tf.encoded(after) != tf.encoded(before):
+        raise ValueError("source inventory changed during restore")
+    if {p.name for p in target.iterdir()} != set(restored):
+        raise ValueError("unexpected restored evidence entry")
+    for name, entry in restored.items():
+        raw = runtime.read(target/name, entry["bytes"])
+        if len(raw) != entry["bytes"] or tf.digest(raw) != entry["sha256"]:
+            raise ValueError("restored evidence byte mismatch")
+    result = {
+        "schema": 1, "model": "GTX_OFFLINE_EVIDENCE_RESTORE_V1",
+        "status": "OFFLINE_EVIDENCE_RESTORED_REVIEW_REQUIRED",
+        "plan_sha256": plan_sha, "inspection_sha256": expected,
+        "restored_inventory": restored,
+        "verified_triplets": before["verified_triplets"],
+        "interrupted_slots": before["interrupted_slots"],
+        "retained_lock_present": before["retained_lock_present"],
+        "restored_bytes_verified": True,
+        "operator_process_exit_verified": False,
+        "independent_acceptance_verified": False,
+        "operational_restart_verified": False,
+        "marker_release_authorized": False, "resume_authorized": False,
+        "training_authorized": False, "acquisition_authorized": False,
+        "new_order_authorized": False,
+    }
+    result["report_sha256"] = tf.digest(tf.encoded(result))
+    seal = tf.encoded(result)
+    # Only successful verification creates the completion record.
+    publication.publish_bytes(target/"restore-complete.json", seal, len(seal))
+    return result
+
+
 def lease_directory():
     raw = os.environ.get("LOCALAPPDATA")
     if not raw or not Path(raw).is_absolute() or not Path(raw).is_dir():
@@ -610,6 +682,12 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
     if args.command == "inspect-interruption":
         return inspect_interruption(args.runtime, plan_raw, args.plan_sha256, pr, cr,
                                     confirm_stopped_copy=args.confirm_stopped_copy)
+    if args.command == "restore-evidence":
+        return restore_stopped_evidence(
+            args.runtime, args.destination, plan_raw, args.plan_sha256, pr, cr,
+            expected_inspection_sha256=args.inspection_sha256,
+            confirm_stopped_copy=args.confirm_stopped_copy,
+            confirm_offline_restore=args.confirm_offline_restore)
     if args.command != "run":
         raise ValueError("unknown operator action")
     if not is_windows() or not args.confirm_dedicated_demo:
@@ -658,11 +736,15 @@ def parser():
     review = commands.add_parser("review-preregistration")
     review.add_argument("--profile-sha256", required=True)
     review.add_argument("--calendar-sha256", required=True)
-    for name in ("init", "status", "audit", "inspect-interruption", "run"):
+    for name in ("init", "status", "audit", "inspect-interruption", "restore-evidence", "run"):
         sub = commands.add_parser(name)
         sub.add_argument("--runtime", type=Path, required=True)
-        if name == "inspect-interruption":
+        if name in ("inspect-interruption", "restore-evidence"):
             sub.add_argument("--confirm-stopped-copy", action="store_true", required=True)
+        if name == "restore-evidence":
+            sub.add_argument("--destination", type=Path, required=True)
+            sub.add_argument("--inspection-sha256", required=True)
+            sub.add_argument("--confirm-offline-restore", action="store_true", required=True)
         if name == "run":
             sub.add_argument("--terminal", type=Path, required=True)
             sub.add_argument("--clock-reference", required=True)

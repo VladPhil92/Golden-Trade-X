@@ -210,3 +210,48 @@ limitaciones, resultado y digests no sensibles en #302.
 Este anexo no requiere repetir las 56 pruebas locales ya comunicadas,
 no cambia código, permisos, política, datos, horizonte 15.10 ni
 automatización. 14.1 sigue DEFERRED y 14.2 permanece congelada.
+
+
+## 8. R3-D — Restauración offline de evidencia retenida (candidato)
+
+La API `restore_stopped_evidence` y el subcomando `restore-evidence`
+reconstruyen en un directorio nuevo los bytes de una copia detenida,
+incluidos tripletas completas, archivos parciales, checkpoint y lock si
+existen, sin adoptar datos ambiguos. Exigen confirmaciones explícitas de
+copia detenida y restauración offline y un pin de inspección retenido
+independientemente. Reutilizan el inspector canónico antes y después,
+verifican tamaño y SHA-256 de cada archivo copiado y publican
+`restore-complete.json` solo tras las comprobaciones. Los originales se
+mantienen intactos; ante fallo se conserva el destino parcial sin sello.
+No se sobrescribe un destino ni se escribe dentro del origen.
+Todos los nombres del runtime se prefijan con `retained-`; la carpeta
+restaurada carece de manifest.json y clock.json operativos y no puede
+usarse directamente como runtime. No se libera ningún marcador global,
+no se cambia el reloj, no se reconstruyen receipts faltantes ni se
+habilita un reinicio. La equivalencia por bytes no garantiza una
+instantánea atómica frente a escritores no cooperantes ni durabilidad
+ante pérdida de energía.
+
+Uso futuro exclusivamente sobre copia detenida revisada, con
+autorización específica e independiente conforme a §7, no sobre el
+runtime operativo. Ejemplo de contrato (rutas y pin son marcadores
+de posición, no un comando listo para ejecutar):
+
+    python -m scripts.agent_native_mtf_operator --plan PLAN --plan-sha256 PIN --profile PROFILE --calendar CALENDAR restore-evidence --runtime STOPPED_COPY --destination NEW_EVIDENCE_DIR --inspection-sha256 INSPECTION_PIN --confirm-stopped-copy --confirm-offline-restore
+
+Las confirmaciones no son atestaciones de salida de procesos ni
+autorizaciones por sí solas. El ensayo sintético y la restauración
+offline no acreditan recuperación operativa/reinicio empírico R3.
+No cambia §7 ni la aceptación 14.1 (DEFERRED); no iniciar adquisición.
+
+
+La prueba integrada sintética R3 cubre dos variantes (interrupción
+entre slots e intento parcial después de dos tripletas completas):
+restauración en destino no ejecutable, exclusión por marcador retenido,
+nuevo plan no solapado y adquisición simulada solo tras una acción de
+archivo manual en un directorio desechable del fixture. La acción del
+fixture no implementa un desbloqueo productivo, no simula un dictamen
+independiente y no toca LOCALAPPDATA. Comprueba que origen, archivo
+offline y marcador archivado conservan exactamente sus bytes y que el
+plan nuevo no rellena el slot anterior. No sustituye el ensayo empírico
+R2/R3, ni autoriza ejecutar el ejemplo.
