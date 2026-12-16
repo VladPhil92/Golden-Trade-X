@@ -293,6 +293,14 @@ int OnInit()
      { Print("GoldenTradeX: InpPartialTPPct debe estar en (0,100)"); return INIT_PARAMETERS_INCORRECT; }
    if(InpAtrSlMultiplier <= 0 || InpAtrTpMultiplier <= 0 || InpTrailAtrMult <= 0)
      { Print("GoldenTradeX: multiplicadores ATR deben ser > 0"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpMaxDailyDD <= 0 || InpMaxDailyDD > 100 || InpMaxWeeklyDD < 0 || InpMaxMonthlyDD < 0)
+     { Print("GoldenTradeX: límites de drawdown inválidos (diario debe estar en (0,100])"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpMaxPositions < 1)
+     { Print("GoldenTradeX: InpMaxPositions debe ser >= 1"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpOrderMaxRetries < 0 || InpOrderRetryDelay < 0)
+     { Print("GoldenTradeX: reintentos/retardo de órdenes no pueden ser negativos"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpEmaFast < 1 || InpRsiPeriod < 1 || InpAtrPeriod < 1 || InpAdxPeriod < 1)
+     { Print("GoldenTradeX: períodos de indicadores deben ser >= 1"); return INIT_PARAMETERS_INCORRECT; }
 
    ENUM_ACCOUNT_TRADE_MODE mode = (ENUM_ACCOUNT_TRADE_MODE)AccountInfoInteger(ACCOUNT_TRADE_MODE);
    Print("GoldenTradeX: cuenta tipo=",
@@ -652,6 +660,21 @@ void OnTick()
         }
      }
 
+   // Geometría ejecutable final (stops_level del bróker) ANTES de calcular RR,
+   // lote, margen y reserva de cartera: el riesgo medido es el de la orden enviada.
+   sl = NormalizeDouble(sl, _Digits);
+   tp = NormalizeDouble(tp, _Digits);
+   if(!orderMgr.PrepareExecutableStops(_Symbol, type, price, sl, tp))
+     {
+      researchTelemetry.LogSignal(g_lastBarTime,
+                                  "GEOMETRY", "REJECTED", "EXECUTABLE_STOPS_INVALID", direction,
+                                  conf.total, (int)g_lastRegime,
+                                  conf.baseSignal, conf.regimeBonus, conf.smcBonus,
+                                  conf.htfBonus, conf.fibBonus,
+                                  atr, price, sl, tp, 0.0, 0.0);
+      return;
+     }
+
    double riskDistance = MathAbs(price - sl);
    double rewardDistance = MathAbs(tp - price);
    if(riskDistance <= 0 || rewardDistance <= 0)
@@ -733,6 +756,27 @@ void OnTick()
 
    double requestedSL = NormalizeDouble(sl, _Digits);
    double requestedTP = NormalizeDouble(tp, _Digits);
+
+   // Riesgo planificado sobre el volumen FINAL (tras filtro de equity/margen).
+   double plannedRiskPct = riskManager.CalcRiskPctForPosition(_Symbol, price, requestedSL, lots);
+   double reservedRiskPct = 0.0;
+   if(InpUsePortfolioCap)
+     {
+      // Reserva atómica entre instancias ANTES de enviar: dos EA no pueden
+      // admitir a la vez riesgo que en conjunto supere el cap.
+      if(plannedRiskPct <= 0 || !riskManager.ReservePortfolioRisk(plannedRiskPct))
+        {
+         researchTelemetry.LogSignal(g_lastBarTime,
+                                     "SIZING", "REJECTED", "PORTFOLIO_RISK_RESERVATION_FAILED", direction,
+                                     conf.total, (int)g_lastRegime,
+                                     conf.baseSignal, conf.regimeBonus, conf.smcBonus,
+                                     conf.htfBonus, conf.fibBonus,
+                                     atr, price, sl, tp, initialRR, lots);
+         return;
+        }
+      reservedRiskPct = plannedRiskPct;
+     }
+
    bool ok = orderMgr.OpenPosition(_Symbol, type, lots, price,
                                    requestedSL,
                                    requestedTP,
@@ -803,13 +847,34 @@ void OnTick()
             riskManager.SetKillSwitch(true);
             return;
            }
-         riskManager.RegisterOpenRisk(positionId, riskPct);
+         riskManager.CommitPortfolioRisk(positionId, reservedRiskPct, riskPct);
+        }
+
+      // Riesgo confirmado vs planificado: el deslizamiento de ejecución puede
+      // ensanchar la distancia al SL. Se registra para auditoría de la prueba.
+      if(plannedRiskPct > 0 && PositionSelectByTicket(positionTicket))
+        {
+         double confirmedRiskPct = riskManager.CalcRiskPctForPosition(
+            _Symbol, PositionGetDouble(POSITION_PRICE_OPEN),
+            PositionGetDouble(POSITION_SL), PositionGetDouble(POSITION_VOLUME));
+         if(confirmedRiskPct > plannedRiskPct * 1.10)
+            Print("GoldenTradeX: ADVERTENCIA slippage — riesgo confirmado ",
+                  DoubleToString(confirmedRiskPct, 3), "% > planificado ",
+                  DoubleToString(plannedRiskPct, 3), "% (+10%).");
         }
      }
-   else if(orderMgr.LastErrorIsFatal() || orderMgr.GetLastResultClass() == OM_RESULT_UNKNOWN)
+   else
      {
-      Print("GoldenTradeX: apertura fatal o incierta — Kill Switch; requiere conciliación manual.");
-      riskManager.SetKillSwitch(true);
+      bool uncertain = (orderMgr.GetLastResultClass() == OM_RESULT_UNKNOWN);
+      // Solo se libera la reserva si está demostrado que no hay posición;
+      // un resultado incierto la conserva hasta la conciliación manual.
+      if(!uncertain)
+         riskManager.CancelPortfolioReservation(reservedRiskPct);
+      if(orderMgr.LastErrorIsFatal() || uncertain)
+        {
+         Print("GoldenTradeX: apertura fatal o incierta — Kill Switch; requiere conciliación manual.");
+         riskManager.SetKillSwitch(true);
+        }
      }
   }
 

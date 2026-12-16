@@ -61,6 +61,25 @@ private:
       return false;
      }
 
+   // Ajuste atómico del riesgo agregado compartido entre instancias del EA.
+   // GlobalVariableSetOnCondition es compare-and-set: si otra instancia cambió
+   // el total entre la lectura y la escritura, reintenta con el valor nuevo.
+   // Con cap >= 0 y delta > 0 rechaza (false) si el nuevo total superaría el cap.
+   bool AdjustPortfolioTotal(double delta, double cap = -1.0)
+     {
+      if(!MathIsValidNumber(delta)) return false;
+      for(int attempt = 0; attempt < 25; attempt++)
+        {
+         if(!GlobalVariableCheck(m_gvPortfolioRiskKey))
+            GlobalVariableSet(m_gvPortfolioRiskKey, 0.0);
+         double used = GlobalVariableGet(m_gvPortfolioRiskKey);
+         double next = MathMax(0.0, used + delta);
+         if(cap >= 0.0 && delta > 0.0 && next > cap + 1e-9) return false;
+         if(GlobalVariableSetOnCondition(m_gvPortfolioRiskKey, next, used)) return true;
+        }
+      return false;
+     }
+
    bool CalcWinRateAndR(double &winRate, double &avgR)
      {
       datetime from = TimeCurrent() - 90 * 24 * 3600;
@@ -173,15 +192,18 @@ private:
          int p = (int)GlobalVariableGet(m_gvWeekKey);
          if(p == weekIndex && GlobalVariableCheck(m_gvWeekEquityKey))
            {
+            // Misma semana tras un reinicio: se conserva el contador de
+            // pérdidas consecutivas restaurado en Init(); resetearlo aquí
+            // permitiría eludir el límite reiniciando el EA.
             m_currentWeek = weekIndex;
             m_weekStartEquity = GlobalVariableGet(m_gvWeekEquityKey);
-            m_consecutiveLosses = 0;
             return;
            }
         }
       m_currentWeek = weekIndex;
       m_weekStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
       m_consecutiveLosses = 0;
+      GlobalVariableSet(m_gvConsecLossKey, 0.0);
       GlobalVariableSet(m_gvWeekKey, (double)m_currentWeek);
       GlobalVariableSet(m_gvWeekEquityKey, m_weekStartEquity);
      }
@@ -331,9 +353,48 @@ public:
       string key = m_gvPortfolioPrefix + IntegerToString(positionId);
       // Idempotencia: si ya existe, ajustar total por diferencia en lugar de duplicar.
       double previous = GlobalVariableCheck(key) ? GlobalVariableGet(key) : 0.0;
-      double total = MathMax(0.0, GetPortfolioRiskUsed() - previous + riskPct);
-      GlobalVariableSet(m_gvPortfolioRiskKey, total);
+      if(!AdjustPortfolioTotal(riskPct - previous))
+         Print("RiskManager: ADVERTENCIA — no se pudo ajustar el riesgo agregado (contención).");
       GlobalVariableSet(key, riskPct);
+     }
+
+   // Reserva atómica ANTES de enviar la orden. Devuelve false si el cap se
+   // superaría o si no se pudo reservar (fail-closed). Cap OFF: siempre true
+   // sin tocar estado compartido.
+   bool ReservePortfolioRisk(double riskPct)
+     {
+      if(!m_usePortfolioCap) return true;
+      if(!MathIsValidNumber(riskPct) || riskPct <= 0) return false;
+      if(!AdjustPortfolioTotal(riskPct, m_maxPortfolioRiskPct))
+        {
+         Print("RiskManager: reserva de riesgo de cartera rechazada (",
+               DoubleToString(riskPct, 3), "% solicitado, usado=",
+               DoubleToString(GetPortfolioRiskUsed(), 3), "%, cap=",
+               DoubleToString(m_maxPortfolioRiskPct, 2), "%).");
+         return false;
+        }
+      return true;
+     }
+
+   // Devuelve una reserva cuando se demuestra que NO se abrió posición.
+   // No usar si el resultado de la orden es incierto: la reserva permanece
+   // hasta ReconcilePortfolioRisk() en el próximo arranque.
+   void CancelPortfolioReservation(double reservedPct)
+     {
+      if(!m_usePortfolioCap || !MathIsValidNumber(reservedPct) || reservedPct <= 0) return;
+      AdjustPortfolioTotal(-reservedPct);
+     }
+
+   // Convierte una reserva previa en el riesgo real de la posición confirmada.
+   void CommitPortfolioRisk(ulong positionId, double reservedPct, double actualPct)
+     {
+      if(!m_usePortfolioCap || positionId == 0 || !MathIsValidNumber(actualPct) || actualPct <= 0) return;
+      string key = m_gvPortfolioPrefix + IntegerToString(positionId);
+      double previous = GlobalVariableCheck(key) ? GlobalVariableGet(key) : 0.0;
+      double reserved = (MathIsValidNumber(reservedPct) && reservedPct > 0 && previous <= 0) ? reservedPct : previous;
+      if(!AdjustPortfolioTotal(actualPct - reserved))
+         Print("RiskManager: ADVERTENCIA — no se pudo confirmar el riesgo agregado (contención).");
+      GlobalVariableSet(key, actualPct);
      }
 
    void ReleaseOpenRisk(ulong positionId)
@@ -342,8 +403,7 @@ public:
       string key = m_gvPortfolioPrefix + IntegerToString(positionId);
       if(!GlobalVariableCheck(key)) return;
       double riskPct = GlobalVariableGet(key);
-      double total = MathMax(0.0, GetPortfolioRiskUsed() - riskPct);
-      GlobalVariableSet(m_gvPortfolioRiskKey, total);
+      AdjustPortfolioTotal(-riskPct);
       GlobalVariableDel(key);
      }
 
@@ -373,7 +433,9 @@ public:
         }
 
       double riskMoney = equity * effectiveRisk / 100.0;
-      if(riskMoney <= 0 || MathAbs(entryPrice - slPrice) <= 0) return 0;
+      if(!MathIsValidNumber(riskMoney) || riskMoney <= 0 ||
+         !MathIsValidNumber(entryPrice) || !MathIsValidNumber(slPrice) ||
+         MathAbs(entryPrice - slPrice) <= 0) return 0;
 
       ENUM_ORDER_TYPE ordType = (slPrice < entryPrice) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
       double oneLotAtStop = 0.0;
@@ -385,7 +447,9 @@ public:
          return 0;
         }
       double lossPerLot = MathAbs(oneLotAtStop);
+      if(!MathIsValidNumber(lossPerLot) || lossPerLot <= 0) return 0;
       double lots = riskMoney / lossPerLot * GetPositionSizeMultiplier();
+      if(!MathIsValidNumber(lots) || lots <= 0) return 0;
 
       double minLot = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MIN);
       double maxLot = SymbolInfoDouble(symbol, SYMBOL_VOLUME_MAX);
@@ -396,24 +460,36 @@ public:
       if(lots < minLot) return 0;
       lots = MathMin(maxLot, lots);
 
+      // Fail-closed: un margen no verificable (fallo de OrderCalcMargin, cero,
+      // negativo o NaN) NUNCA se interpreta como "sin restricción de margen".
       double marginReq = 0.0;
-      if(OrderCalcMargin(ordType, symbol, lots, entryPrice, marginReq) && marginReq > 0)
+      bool marginCalcOk = OrderCalcMargin(ordType, symbol, lots, entryPrice, marginReq);
+      if(!MarginGuardAllows(marginCalcOk, marginReq))
         {
-         double marginCap = AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.80;
-         if(marginReq > marginCap)
+         Print("RiskManager: margen no verificable (ok=", marginCalcOk ? "true" : "false",
+               " req=", DoubleToString(marginReq, 2), " error=", GetLastError(),
+               ") — trade omitido.");
+         return 0;
+        }
+      double marginCap = AccountInfoDouble(ACCOUNT_MARGIN_FREE) * 0.80;
+      if(!MathIsValidNumber(marginCap) || marginCap <= 0)
+        {
+         Print("RiskManager: margen libre no disponible — trade omitido.");
+         return 0;
+        }
+      if(marginReq > marginCap)
+        {
+         double scaled = MathFloor(lots * marginCap / marginReq / lotStep) * lotStep;
+         if(!MathIsValidNumber(scaled) || scaled < minLot)
            {
-            double scaled = MathFloor(lots * marginCap / marginReq / lotStep) * lotStep;
-            if(scaled < minLot)
-              {
-               Print("RiskManager: margen libre insuficiente (req=",
-                     DoubleToString(marginReq, 2), " cap=",
-                     DoubleToString(marginCap, 2), ") — trade omitido.");
-               return 0;
-              }
-            Print("RiskManager: lote reducido por margen libre ",
-                  DoubleToString(lots, 2), " → ", DoubleToString(scaled, 2));
-            lots = scaled;
+            Print("RiskManager: margen libre insuficiente (req=",
+                  DoubleToString(marginReq, 2), " cap=",
+                  DoubleToString(marginCap, 2), ") — trade omitido.");
+            return 0;
            }
+         Print("RiskManager: lote reducido por margen libre ",
+               DoubleToString(lots, 2), " → ", DoubleToString(scaled, 2));
+         lots = scaled;
         }
 
       int decimals;
@@ -425,6 +501,13 @@ public:
       return NormalizeDouble(lots, decimals);
      }
 
+   // Seam determinista: el margen solo es utilizable si el cálculo tuvo éxito
+   // y el resultado es finito y estrictamente positivo.
+   bool MarginGuardAllows(bool calcOk, double marginRequired)
+     {
+      return calcOk && MathIsValidNumber(marginRequired) && marginRequired > 0.0;
+     }
+
    double CalcRiskPctForPosition(string symbol, double entryPrice, double slPrice, double lots)
      {
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -433,6 +516,7 @@ public:
       double pnlAtStop = 0.0;
       if(!OrderCalcProfit(ordType, symbol, lots, entryPrice, slPrice, pnlAtStop)) return 0;
       double moneyAtRisk = MathAbs(pnlAtStop);
+      if(!MathIsValidNumber(moneyAtRisk) || moneyAtRisk <= 0) return 0;
       return moneyAtRisk / equity * 100.0;
      }
 

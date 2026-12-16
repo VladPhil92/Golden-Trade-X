@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## EA risk remediation — 2026-12-16 (unreleased)
+
+Auditoría de código del EA y remediación de los defectos P0 de CEP-01. Versión del EA sin cambios (2.64); no se modifican inputs, presets ni límites de riesgo. Detalle en [docs/audits/GTX_EA_AUDIT_20261216.md](docs/audits/GTX_EA_AUDIT_20261216.md).
+
+- CEP-01-A: la geometría ejecutable de SL/TP (stops_level) se resuelve antes de calcular RR, lote y margen (`PrepareExecutableStops`); `OpenPosition` rechaza si SL/TP cambian tras el dimensionamiento.
+- CEP-01-B: reserva atómica (compare-and-set) del riesgo de cartera antes de enviar la orden; se conserva ante resultado incierto y se libera solo ante rechazo demostrado.
+- CEP-01-C: margen no verificable (fallo, cero, negativo o NaN) rechaza el volumen en lugar de omitir el guard.
+- `ModifyPosition` nunca afloja ni elimina un SL vigente al ajustar a stops_level.
+- El reinicio del EA dentro de la misma semana ya no borra el contador de pérdidas consecutivas.
+- Offset servidor-UTC calculado con `TimeTradeServer()` (válido con el mercado cerrado).
+- Validación de inputs de riesgo en `OnInit` (DD diario, posiciones, reintentos, períodos).
+- Pruebas MQL5 nuevas en TestRiskManager/TestOrderManager y regresiones Python CEP-01. No ejecutadas en MetaTrader desde este entorno: requieren el job `mql5-windows`.
+
+---
+
 ## Research engineering — snapshot 2026-12-07 (unreleased)
 
 The EA remains version 2.64; GTX phase numbers are engineering milestones, not release versions.

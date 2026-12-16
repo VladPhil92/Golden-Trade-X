@@ -21,7 +21,9 @@ private:
 
    int DetectServerOffsetUtc()
      {
-      return (int)MathRound((double)(TimeCurrent() - TimeGMT()) / 3600.0);
+      datetime serverNow = TimeTradeServer();
+      if(serverNow <= 0) serverNow = TimeCurrent();
+      return (int)MathRound((double)(serverNow - TimeGMT()) / 3600.0);
      }
 
    void WarnIfOffsetChanged()
