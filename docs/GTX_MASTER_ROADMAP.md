@@ -1,5 +1,10 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04D — Correctivo de coherencia previo a CEP-04E (16 diciembre 2026)
+
+Base main `18c1c72c40d8079938a016da8a0a72648a7b1a2b` (#375, calendario de investigación sin aprobar). #374 integrado, cuatro workflows exact-head y cuatro postmerge success; el comentario Codex disponible corresponde al head anterior f413054, no al definitivo 30dcabe. Se corrige la aceptación ambigua de salida del worker antes de solicitud o confirmación de entrega: diferir y preservar sin reintento; salida worker-first tras confirmación válida, regresión diferida. [Contrato](GTX_CEP04D_STOP_HANDOFF.md). 25/25 pytest sintéticos aprobados en entorno aislado; blobs del módulo y pruebas cotejados con GitHub. Candidato único en `gtx/cep04d-worker-exit-guard-20261216`; pendiente CI de base completo, revisión exact-head, CI integral y eventual integración. No sustituye ensayo Windows ni prueba causal de parada. #302 / 14.1 DEFERRED; no nuevas capturas, entrenamiento, órdenes o cambios de autoridad. CEP-04E (empaquetado sin autorreferencia) sigue pendiente hasta revisión e integración del correctivo.
+
+
 ## CEP-04D — Contrato offline de entrega de parada (16 diciembre 2026)
 
 Ampliación del único candidato CEP-04C, rama `gtx/cep04c-monitor-adapter`; [modelo de parada](../scripts/cep04_stop_handoff.py), 21 casos sintéticos aprobados con blobs de código cotejados y [protocolo](GTX_CEP04D_STOP_HANDOFF.md). Solicitud consultiva única, dos pins distintos, identidad de sesión, confirmación coherente de salida padre/worker, código 130 y marcador retenido; diferir ante timeout o contradicción. Gracia sintética de 5 s no autorizada como límite operativo. No es señal real, prueba de proceso Windows, verificación de tripletas ni persistencia de control. Pendiente CI exact-head, revisión e integración posterior. #302/14.1 DEFERRED; sin nuevas capturas, órdenes, entrenamiento o reintentos. Próximo componente aislado: validación de empaquetado de evidencia sin autorreferencia y sin modificar originales, después de revisión de candidato.
