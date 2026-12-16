@@ -1,0 +1,43 @@
+# CEP-04J — Write-ahead stop journal and Windows stop backend (candidate)
+
+Base dd29575 (#383). Isolated candidate; no collector wiring, no CLI, no
+workflow change. #302 / 14.1 stays DEFERRED. Not R2/R3 acceptance.
+
+Closes two gaps named in CEP-04D and the R2 launch contract:
+
+1. **Durable one-shot stop state.** `StopJournal` (scripts/cep04_stop_runner.py)
+   is hash-chained, exclusive-create, fsync per record, no resume. The stop
+   *intent* is fsynced BEFORE delivery. A crash between intent and delivery
+   leaves `delivery_unknown=True` on inspection: the stop is never retried
+   and the copy is preserved for review. Duplicate intent/delivery records
+   are rejected by `inspect_bytes`.
+2. **Native Windows control path.** `WindowsStopBackend`
+   (scripts/cep04_windows_stop.py) sends one CTRL_BREAK_EVENT to a process
+   group created with CREATE_NEW_PROCESS_GROUP, and observes parent/worker
+   exit through handles opened before delivery (no PID-reuse ambiguity).
+   It never terminates processes and never touches MT5.
+
+`run()` drives the pure CEP-04D model: any backend error, failed delivery,
+early exit, wrong exit code (not 130), unstable inventory, marker mismatch
+or the 5 s grace expiring (synthetic design value, not an approved limit)
+ends in `DEFERRED`, with no retry.
+
+## Tests
+
+Everywhere (synthetic backend):
+`python -m pytest -q tests/test_cep04_stop_runner.py`
+
+Native, Windows only, synthetic child processes only (parent plus worker in
+one new process group, each handling SIGBREAK and exiting 130):
+`python -m pytest -q tests/test_cep04_stop_runner.py -k native -v`
+
+The native test is NOT in the CI workflow yet: CTRL_BREAK delivery depends
+on a console being attached, which hosted runners may not give. Run it on
+the owner's PC first; add it to CI only after it proves stable.
+
+## Not covered
+
+Triplet-byte verification, authentication of inputs, a prospective R2 plan
+and owner scope, integration with the real collector, durability of the
+physical medium, independent review. A new R2 rehearsal still needs
+explicit preregistration and authorization.

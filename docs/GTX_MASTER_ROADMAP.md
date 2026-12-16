@@ -1,5 +1,10 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04J — Diario de parada write-ahead y backend Windows (16 diciembre 2026)
+
+Candidato aislado sobre #383: [runner y diario](../scripts/cep04_stop_runner.py), [backend Windows](../scripts/cep04_windows_stop.py), [pruebas](../tests/test_cep04_stop_runner.py), [contrato](GTX_CEP04J_STOP_RUNNER.md). La intención de parada se persiste (fsync) antes de la entrega; un fallo entre intención y entrega queda como `delivery_unknown` sin reintento. Un solo CTRL_BREAK a un grupo de procesos sintético; salida observada con handles abiertos antes de la entrega. Pruebas nativas Windows pendientes de ejecutar en el PC del propietario; no están en CI. No acredita R2/R3, no integra el colector. #302/14.1 DEFERRED; sin capturas, órdenes, entrenamiento ni cambios de autoridad.
+
+
 ## CEP-04I — Endurecimiento de publicación nativa Windows (16 diciembre 2026)
 
 #380 postmerge 4/4 success; #381 integrado en main `9ae3426a7a2eecbba840668f3dc2571833513087`, 4/4 exact-head y revisión Codex sin hallazgos sobre 13aa352; paso nativo NTFS aprobado en PR y postmerge, CI agregado postmerge aún pendiente al preparar candidato. [Adaptador endurecido](../scripts/cep04_windows_publication.py), [regresiones](../tests/test_cep04_windows_publication.py), [contrato](GTX_CEP04I_WINDOWS_HARDENING.md). Ruta local estricta, rechazo de componentes ambiguos, apertura de cada ancestro sin seguir reparse final y retención de handles sin delete-sharing; cotejo de volumen. Solo error 2 al abrir en lectura acredita ausencia, no fallos posteriores. 24 passed / 7 skipped en Linux (0.08 s); cinco blobs cotejados; cuatro nuevas pruebas nativas de junction e interrupción requieren Windows CI. No certifica durabilidad física, seguridad ante concurrencia hostil ni custodia independiente; conserva exigencia de directorio confiable/exclusivo. #382 no modificado. Pendiente CI/revisión exact-head, evidencia nativa y postmerge de base. Tras integración, evaluar contrato de entrega offline acotado y precondiciones nativas del colector sin conectarlo. #302/14.1 DEFERRED; sin capturas, órdenes, entrenamiento ni cambios de autoridad.
