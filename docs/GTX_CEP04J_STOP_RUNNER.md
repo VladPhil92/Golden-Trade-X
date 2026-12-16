@@ -22,6 +22,14 @@ early exit, wrong exit code (not 130), unstable inventory, marker mismatch
 or the 5 s grace expiring (synthetic design value, not an approved limit)
 ends in `DEFERRED`, with no retry.
 
+## Revisión técnica (exact head d9cfb66) — correcciones
+
+- `run()` rechaza un diario de otro plan o ya usado, antes de cualquier entrega; `begin` persiste plan, identidades parent/worker y las dos receipt pins.
+- `inspect_bytes` aplica gramática estricta (header, begin, observation*, [intent, delivery, observation*], final), esquema por registro, coherencia terminal y cola siempre INCOMPLETE. Una excepción en `deliver()` se registra como `effect_unknown` y mantiene `delivery_unknown`.
+- Backend Windows: el parent se crea dentro del backend con grupo propio; el worker solo se acepta si es hijo directo del parent propio (Toolhelp) y creado después; `WAIT_FAILED` lanza error; handles se cierran en errores; argumentos validados. `deliver()` indica solicitud aceptada, no recepción. El inventario compara hashes de contenido en dos lecturas: no prueba que estén todas las salidas de todos los workers (limitación explícita).
+- Presupuesto acumulado de bytes antes de cada append; pruebas con fallo de fsync y escritura corta inyectados. Prueba nativa con readiness del worker y limpieza del árbol sintético en `finally`.
+- Nada de esto se ejecutó en Windows; el gate nativo sigue pendiente y fuera de CI.
+
 ## Tests
 
 Everywhere (synthetic backend):

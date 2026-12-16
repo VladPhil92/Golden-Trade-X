@@ -1,5 +1,6 @@
 """Synthetic runner/journal checks everywhere; native process cases only on Windows."""
 import hashlib
+import os
 import subprocess
 import sys
 import time
@@ -7,6 +8,7 @@ import time
 import pytest
 
 from scripts import cep04_stop_runner as r
+from scripts.cep04_resource_journal import ZERO, line
 
 def H(s):
     return hashlib.sha256(s.encode()).hexdigest()
@@ -74,6 +76,8 @@ def test_controlled_stop_delivers_once(tmp_path):
 def test_delivery_failure_defers_without_retry(tmp_path, fake, reason):
     out, rep, _ = go(tmp_path, fake)
     assert out == "DEFERRED" and fake.delivered == 1 and rep["final"]["reason"] == reason
+    # An exception may follow a partial effect; only a clean False means "not sent".
+    assert rep["delivery_unknown"] is (reason == "delivery_error")
 
 
 def test_exit_before_request_defers(tmp_path):
@@ -92,7 +96,8 @@ def test_wrong_exit_code_unstable_inventory_and_timeout_defer(tmp_path):
 def test_crash_between_intent_and_delivery_is_visible(tmp_path):
     path = tmp_path / "j.jsonl"
     with r.StopJournal(path, PLAN) as j:
-        j.record("begin", {})
+        j.record("begin", {"requested_ns": 1, "parent": PARENT, "worker_scope": WORKER,
+                           "receipts": list(RECEIPTS)})
         j.record("intent", {})
     rep = r.inspect_bytes(path.read_bytes(), PLAN)
     assert rep["delivery_unknown"] and rep["status"] == "INCOMPLETE_REVIEW_REQUIRED"
@@ -115,30 +120,145 @@ def test_journal_rejects_tamper_duplicate_intent_and_reuse(tmp_path):
         r.inspect_bytes(p2.read_bytes(), PLAN)
 
 
-def test_journal_poisoned_after_failed_write(tmp_path):
-    with r.StopJournal(tmp_path / "p.jsonl", PLAN) as j:
-        j.stream.close()
+def test_run_refuses_other_plan_and_used_journal(tmp_path):
+    clock = Clock()
+    with r.StopJournal(tmp_path / "a.jsonl", PLAN) as j:
+        fake = Fake()
         with pytest.raises(ValueError):
-            j.record("begin", {})
+            r.run(fake, j, H("plan B"), PARENT, WORKER, RECEIPTS, clock, clock.sleep)
+        assert fake.delivered == 0 and j.count == 1
+        j.record("begin", {})
+        with pytest.raises(ValueError):
+            r.run(fake, j, PLAN, PARENT, WORKER, RECEIPTS, clock, clock.sleep)
+        assert fake.delivered == 0
+
+
+def test_begin_persists_identities_and_receipts(tmp_path):
+    _, rep, _ = go(tmp_path, Fake())
+    assert rep["begin"]["parent"] == PARENT and rep["begin"]["worker_scope"] == WORKER
+    assert rep["begin"]["receipts"] == list(RECEIPTS)
+
+
+def chain(records, tail=b""):
+    previous, out = ZERO, b""
+    for seq, (kind, payload) in enumerate(records):
+        raw, previous = line(kind, seq, previous, payload)
+        out += raw
+    return out + tail
+
+
+HDR = ("header", {"schema": 1, "plan_sha256": PLAN})
+BEGIN = ("begin", {"requested_ns": 1, "parent": PARENT, "worker_scope": WORKER,
+                   "receipts": list(RECEIPTS)})
+OBS = ("observation", {"phase": "PENDING", "action": "OBSERVE_ONLY", "now_ns": 2,
+                       "parent_exited": False, "workers_exited": False,
+                       "exit_code": None, "delivery_confirmed": False})
+INTENT = ("intent", {})
+DELIV = ("delivery", {"ok": True, "effect_unknown": False})
+STOPPED = ("final", {"phase": "STOPPED_REVIEW_REQUIRED"})
+DEFER = ("final", {"phase": "DEFERRED", "reason": "model_deferred"})
+
+
+@pytest.mark.parametrize("records", [
+    [HDR, BEGIN, DELIV, INTENT],                       # delivery before intent
+    [HDR, BEGIN, STOPPED],                             # stopped with no intent/delivery
+    [HDR, BEGIN, INTENT, STOPPED],                     # stopped without delivery
+    [HDR, OBS],                                        # observation before begin
+    [HDR, HDR, BEGIN],                                 # repeated header
+    [HDR, BEGIN, BEGIN],                               # repeated begin
+    [HDR, BEGIN, INTENT, DELIV, INTENT],               # duplicate intent
+    [HDR, BEGIN, ("final", {"phase": "STOPPED_REVIEW_REQUIRED", "x": 1})],
+    [HDR, BEGIN, ("final", {"phase": "WHATEVER", "reason": "x"})],
+    [HDR, BEGIN, INTENT, ("delivery", {"ok": False, "effect_unknown": False}),
+     ("final", {"phase": "DEFERRED", "reason": "model_deferred"})],  # incoherent terminal
+    [HDR, BEGIN, ("begin", {})],
+    [HDR, ("begin", {**BEGIN[1], "parent": "nothex"})],
+    [HDR, BEGIN, STOPPED, OBS],                        # data after final
+    [HDR, BEGIN, INTENT, DELIV, STOPPED, DEFER],
+])
+def test_inspect_rejects_hash_correct_but_ungrammatical_journals(records):
+    with pytest.raises(ValueError):
+        r.inspect_bytes(chain(records), PLAN)
+
+
+def test_inspect_accepts_valid_and_classifies_tails_conservatively():
+    ok = [HDR, BEGIN, OBS, INTENT, DELIV, OBS, STOPPED]
+    rep = r.inspect_bytes(chain(ok), PLAN)
+    assert rep["status"] == "COMPLETE_REVIEW_REQUIRED" and not rep["delivery_unknown"]
+    torn = r.inspect_bytes(chain(ok, b'{"kind":"fin'), PLAN)
+    assert torn["status"] == "INCOMPLETE_REVIEW_REQUIRED" and torn["uncommitted_tail_bytes"] == 12
+    cut = r.inspect_bytes(chain([HDR, BEGIN, INTENT], b'{"kind":"deliv'), PLAN)
+    assert cut["delivery_unknown"] and cut["status"] == "INCOMPLETE_REVIEW_REQUIRED"
+    dfr = r.inspect_bytes(chain([HDR, BEGIN, DEFER]), PLAN)
+    assert dfr["status"] == "COMPLETE_REVIEW_REQUIRED" and not dfr["intent_recorded"]
+
+
+def test_injected_fsync_failure_poisons_and_blocks_further_writes(tmp_path, monkeypatch):
+    j = r.StopJournal(tmp_path / "f.jsonl", PLAN)
+    monkeypatch.setattr(r.os, "fsync", lambda fd: (_ for _ in ()).throw(OSError("fsync")))
+    with pytest.raises(OSError):
+        j.record("begin", BEGIN[1])
+    monkeypatch.undo()
+    with pytest.raises(ValueError):
+        j.record("observation", OBS[1])
+    j.close()
+
+
+def test_injected_short_write_poisons(tmp_path):
+    j = r.StopJournal(tmp_path / "s.jsonl", PLAN)
+    real = j.stream
+
+    class Short:
+        closed = False
+
+        def write(self, raw):
+            return len(raw) - 1
+
+        def fileno(self):
+            return real.fileno()
+
+    j.stream = Short()
+    with pytest.raises(OSError):
+        j.record("begin", BEGIN[1])
+    with pytest.raises(ValueError):
+        j.record("observation", OBS[1])
+    real.close()
+
+
+def test_cumulative_byte_budget_enforced_before_append(tmp_path, monkeypatch):
+    monkeypatch.setattr(r, "MAX_BYTES", 600)
+    path = tmp_path / "b.jsonl"
+    with r.StopJournal(path, PLAN) as j:
+        with pytest.raises(ValueError):
+            for _ in range(20):
+                j.record("observation", OBS[1])
+        assert j.bytes <= 600 and path.stat().st_size == j.bytes
+        assert not j.poisoned
 
 
 # ---- native Windows: synthetic processes only, never MT5 ----
-PARENT_SRC = r'''
+WORKER_SRC = (
+    "import signal,sys,time,pathlib\n"
+    "signal.signal(signal.SIGBREAK, lambda *a: sys.exit(130))\n"
+    "pathlib.Path(sys.argv[1]).write_text('1')\n"   # readiness AFTER the handler is installed
+    "while True: time.sleep(0.05)\n")
+
+PARENT_SRC = """
 import signal, subprocess, sys, time, pathlib
 d = pathlib.Path(sys.argv[1]); plan = sys.argv[2]
-worker = subprocess.Popen([sys.executable, "-c", WORKER])
+worker = subprocess.Popen([sys.executable, "-c", sys.argv[3], str(d / "worker.ready")])
 (d / "worker.pid").write_text(str(worker.pid))
 def stop(*_):
     worker.wait(timeout=3)
     sys.exit(130)
 signal.signal(signal.SIGBREAK, stop)
+while not (d / "worker.ready").exists():
+    time.sleep(0.02)
 (d / "marker.txt").write_text(plan)
 (d / "ready").write_text("1")
 while True:
     time.sleep(0.05)
-'''.replace("WORKER", repr(
-    "import signal,sys,time\nsignal.signal(signal.SIGBREAK, lambda *a: sys.exit(130))\n"
-    "while True: time.sleep(0.05)"))
+"""
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native Windows control path")
@@ -147,23 +267,45 @@ def test_native_ctrl_break_stops_synthetic_group(tmp_path):
     ev = tmp_path / "ev"
     ev.mkdir()
     (tmp_path / "parent.py").write_text(PARENT_SRC)
-    proc = subprocess.Popen(
-        [sys.executable, str(tmp_path / "parent.py"), str(ev), PLAN],
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    argv = [sys.executable, str(tmp_path / "parent.py"), str(ev), PLAN, WORKER_SRC]
+    backend = w.WindowsStopBackend(argv, ev / "marker.txt", ev)
     try:
-        deadline = time.time() + 10
+        deadline = time.time() + 15
         while not (ev / "ready").exists() and time.time() < deadline:
             time.sleep(0.05)
         assert (ev / "ready").exists()
-        backend = w.WindowsStopBackend(proc.pid, int((ev / "worker.pid").read_text()),
-                                       ev / "marker.txt", ev)
+        backend.attach_worker(int((ev / "worker.pid").read_text()))
         clock = time.monotonic_ns
         with r.StopJournal(tmp_path / "stop.jsonl", PLAN) as j:
             out = r.run(backend, j, PLAN, PARENT, WORKER, RECEIPTS, clock, time.sleep)
-        backend.close()
         rep = r.inspect_bytes((tmp_path / "stop.jsonl").read_bytes(), PLAN)
         assert out == "STOPPED_REVIEW_REQUIRED", rep
-        assert rep["delivery_recorded"] and proc.wait(timeout=5) == 130
+        assert rep["delivery_recorded"] and backend.process.wait(timeout=5) == 130
     finally:
-        if proc.poll() is None:
-            proc.kill()  # test-owned synthetic process only
+        pid = backend.process.pid
+        backend.close()
+        # Test-owned synthetic tree only: parent and its worker, then handles are gone.
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
+        backend.process.wait(timeout=10)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="native Windows control path")
+def test_native_rejects_foreign_worker_and_bad_arguments(tmp_path):
+    from scripts import cep04_windows_stop as w
+    with pytest.raises(ValueError):
+        w.WindowsStopBackend("not a list", tmp_path / "m", tmp_path)
+    with pytest.raises(ValueError):
+        w.WindowsStopBackend([sys.executable], tmp_path / "m", tmp_path / "missing")
+    backend = w.WindowsStopBackend(
+        [sys.executable, "-c", "import time; time.sleep(30)"], tmp_path / "m", tmp_path)
+    try:
+        with pytest.raises(ValueError):
+            backend.attach_worker(backend.process.pid)       # parent itself
+        with pytest.raises((ValueError, OSError)):
+            backend.attach_worker(os.getpid())               # not its child
+        with pytest.raises(RuntimeError):
+            backend.deliver()                                # no worker attached
+    finally:
+        backend.close()
+        backend.process.kill()
+        backend.process.wait(timeout=10)
