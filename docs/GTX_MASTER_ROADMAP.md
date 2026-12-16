@@ -1,5 +1,15 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04D — Contrato offline de entrega de parada (16 diciembre 2026)
+
+Ampliación del único candidato CEP-04C, rama `gtx/cep04c-monitor-adapter`; [modelo de parada](../scripts/cep04_stop_handoff.py), 21 casos sintéticos aprobados con blobs de código cotejados y [protocolo](GTX_CEP04D_STOP_HANDOFF.md). Solicitud consultiva única, dos pins distintos, identidad de sesión, confirmación coherente de salida padre/worker, código 130 y marcador retenido; diferir ante timeout o contradicción. Gracia sintética de 5 s no autorizada como límite operativo. No es señal real, prueba de proceso Windows, verificación de tripletas ni persistencia de control. Pendiente CI exact-head, revisión e integración posterior. #302/14.1 DEFERRED; sin nuevas capturas, órdenes, entrenamiento o reintentos. Próximo componente aislado: validación de empaquetado de evidencia sin autorreferencia y sin modificar originales, después de revisión de candidato.
+
+
+## CEP-04C — Adaptador de monitor offline (16 diciembre 2026)
+
+Candidato sobre main `6b62f49a68ad2db9b4645bdfa9b949293bc63f1a` (#371 integrado, postmerge todavía pendiente al corte). Se prepara [adaptador de diario incremental](../scripts/cep04_monitor_adapter.py), 11 instancias sintéticas y [protocolo](GTX_CEP04C_MONITOR_ADAPTER.md). Conserva cada muestra antes de notificar recepción, registra alertas antes de diferir, y coteja el informe canónico antes del sello. No se modifica el monitor operativo, runtime, CLI ni EA; no se acredita cobertura continua o detención de procesos. Pendiente postmerge de base, CI y revisión del candidato. #302 / 14.1 continúa DEFERRED; sin capturas, entrenamiento ni órdenes. La siguiente preparación, tras revisión de este candidato, es el contrato de entrega de parada y comprobación de salida del worker con procesos sintéticos.
+
+
 ## CEP-03 — Consolidación offline del expediente R0 (15 diciembre 2026)
 
 Base `99c00fe6d3990b634b238379f414747b106d8003` (#368), cuatro workflows postmerge success. CEP-02 ingeniería integrada; #227 sigue abierto por verificación nativa PowerShell y protección administrativa efectiva. CEP-03 es la única preparación offline; #302 / 14.1 W02 sigue DEFERRED. Se añade [reproducción aislada del informe R0 retenido](../scripts/cep03_r0_retained_review.py), que coteja SHA-256 de transporte, reproduce el informe mediante la función canónica con su fecha original, exige igualdad de JSON canónico (incluidos tipos y flags) y repite la pantalla prospectiva con un reloj suministrado no regresivo. Rechaza alteraciones, duplicados, pins incompatibles y ventanas iniciadas; 24 instancias de regresión previstas. No se modifica runtime, CLI de adquisición ni permisos; no se crea un nuevo lanzador. El resultado R0_RETAINED_REPORT_MATCH_REVIEW_REQUIRED no prueba reloj externo, custodia independiente, identidad DEMO, recursos o exclusividad ni autoriza capturas, entrenamiento u órdenes.
