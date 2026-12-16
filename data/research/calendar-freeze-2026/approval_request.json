@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "decision_requested": "APPROVE_OFFICIAL_ECONOMIC_CALENDAR",
+  "approved_by": "VladPhil92",
+  "approval_note": "Aprobado por Pablo el 2026-12-16 tras revisar la auditoría; solo DEMO, sin autorizar trading real",
+  "approved_at_utc": "2026-12-16T20:24:02Z",
+  "source_merge_commit": "04f15f86cdbf1124b46cddf88f09ffe2941bb7de",
+  "validation_scope": "OFFICIAL_VALIDATION_ONLY",
+  "live_trading_authorized": false,
+  "real_capital_authorized": false
+}
