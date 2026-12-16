@@ -150,9 +150,14 @@ def chain(records, tail=b""):
 HDR = ("header", {"schema": 1, "plan_sha256": PLAN})
 BEGIN = ("begin", {"requested_ns": 1, "parent": PARENT, "worker_scope": WORKER,
                    "receipts": list(RECEIPTS)})
-OBS = ("observation", {"phase": "PENDING", "action": "OBSERVE_ONLY", "now_ns": 2,
-                       "parent_exited": False, "workers_exited": False,
-                       "exit_code": None, "delivery_confirmed": False})
+OBS = ("observation", {"phase": "DELIVERY_REQUESTED", "action": "REQUEST_STOP_ONCE",
+                       "now_ns": 2, "parent_exited": False, "workers_exited": False,
+                       "exit_code": None, "delivery_confirmed": False,
+                       "marker_plan": PLAN, "inventory_stable": False})
+EXIT_OBS = ("observation", {**OBS[1], "phase": "STOPPED_REVIEW_REQUIRED",
+                            "action": "PRESERVE", "now_ns": 3, "parent_exited": True,
+                            "workers_exited": True, "exit_code": 130,
+                            "delivery_confirmed": True, "inventory_stable": True})
 INTENT = ("intent", {})
 DELIV = ("delivery", {"ok": True, "effect_unknown": False})
 STOPPED = ("final", {"phase": "STOPPED_REVIEW_REQUIRED"})
@@ -182,7 +187,7 @@ def test_inspect_rejects_hash_correct_but_ungrammatical_journals(records):
 
 
 def test_inspect_accepts_valid_and_classifies_tails_conservatively():
-    ok = [HDR, BEGIN, OBS, INTENT, DELIV, OBS, STOPPED]
+    ok = [HDR, BEGIN, OBS, INTENT, DELIV, EXIT_OBS, STOPPED]
     rep = r.inspect_bytes(chain(ok), PLAN)
     assert rep["status"] == "COMPLETE_REVIEW_REQUIRED" and not rep["delivery_unknown"]
     torn = r.inspect_bytes(chain(ok, b'{"kind":"fin'), PLAN)
@@ -191,6 +196,24 @@ def test_inspect_accepts_valid_and_classifies_tails_conservatively():
     assert cut["delivery_unknown"] and cut["status"] == "INCOMPLETE_REVIEW_REQUIRED"
     dfr = r.inspect_bytes(chain([HDR, BEGIN, DEFER]), PLAN)
     assert dfr["status"] == "COMPLETE_REVIEW_REQUIRED" and not dfr["intent_recorded"]
+
+
+@pytest.mark.parametrize("records", [
+    [HDR, BEGIN, INTENT, DELIV, STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "exit_code": 0}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "marker_plan": None}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "inventory_stable": False}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "workers_exited": False}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "delivery_confirmed": False}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, ("observation", {**EXIT_OBS[1], "now_ns": 0}), STOPPED],
+    [HDR, BEGIN, OBS, INTENT, DELIV, EXIT_OBS, EXIT_OBS, STOPPED],
+    [HDR, ("begin", {**BEGIN[1], "receipts": [RECEIPTS[0]] * 2}),
+     OBS, INTENT, DELIV, EXIT_OBS, STOPPED],
+])
+def test_hash_correct_claimed_stop_requires_model_replay(records):
+    with pytest.raises(ValueError):
+        r.inspect_bytes(chain(records), PLAN)
 
 
 def test_injected_fsync_failure_poisons_and_blocks_further_writes(tmp_path, monkeypatch):

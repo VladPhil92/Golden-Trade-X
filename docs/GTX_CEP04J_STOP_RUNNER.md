@@ -49,3 +49,17 @@ Triplet-byte verification, authentication of inputs, a prospective R2 plan
 and owner scope, integration with the real collector, durability of the
 physical medium, independent review. A new R2 rehearsal still needs
 explicit preregistration and authorization.
+
+## Semantic replay of a claimed stop (CEP-04J follow-up)
+
+The journal now records marker and inventory-stability observations. A claimed
+STOPPED_REVIEW_REQUIRED is accepted for review only if replay of CEP-04D from
+its bound plan, identities and receipt pins reproduces every phase/action and
+the final controlled stop. Hash-correct but logically contradictory claims are
+rejected; ten regression fixtures cover missing exit observations, inconsistent
+marker, exit code, worker state, delivery, clock and duplicate receipts or
+terminal observations. Deferred/incomplete copies remain diagnostic only;
+this change does not authenticate supplied observations, prove physical
+durability or establish independent custody. Earlier candidate stop journals
+without these observation fields cannot establish a successful stop under the
+new reader. No migration, repair or retry. Native validation remains pending.

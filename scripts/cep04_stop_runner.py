@@ -84,9 +84,11 @@ def _begin_ok(p):
 def _obs_ok(p):
     return (_is(p, dict) and set(p) == {
         "phase", "action", "now_ns", "parent_exited", "workers_exited",
-        "exit_code", "delivery_confirmed"}
+        "exit_code", "delivery_confirmed", "marker_plan", "inventory_stable"}
         and _is(p["phase"], str) and _is(p["action"], str) and _is(p["now_ns"], int)
-        and all(_is(p[k], bool) for k in ("parent_exited", "workers_exited", "delivery_confirmed"))
+        and all(_is(p[k], bool) for k in ("parent_exited", "workers_exited",
+                                           "delivery_confirmed", "inventory_stable"))
+        and (p["marker_plan"] is None or _is(p["marker_plan"], str))
         and (p["exit_code"] is None or _is(p["exit_code"], int)))
 
 
@@ -108,6 +110,45 @@ def _final_ok(p, delivery):
                  == (delivery is not None and delivery["ok"] is False)))
 
 
+def _replay_stopped(plan, begin, events):
+    """A claimed controlled stop must replay the exact advisory state machine.
+
+    This checks internal consistency, not authenticity of supplied observations.
+    """
+    receipts = tuple(begin["receipts"])
+    state = model.begin(plan, begin["parent"], begin["worker_scope"],
+                        begin["requested_ns"], receipts)
+    action = None
+    requested = accepted = False
+    for kind, payload in events:
+        if kind == "observation":
+            if state.phase in TERMINAL or action == "REQUEST_STOP_ONCE":
+                raise ValueError("observation after terminal or undelivered request")
+            if payload["delivery_confirmed"] is not accepted:
+                raise ValueError("delivery observation mismatch")
+            obs = model.Observation(
+                now_ns=payload["now_ns"], plan=plan, parent=begin["parent"],
+                worker_scope=begin["worker_scope"], receipts=receipts,
+                marker_plan=payload["marker_plan"], parent_exited=payload["parent_exited"],
+                workers_exited=payload["workers_exited"],
+                inventory_stable=payload["inventory_stable"],
+                delivery_confirmed=accepted, exit_code=payload["exit_code"])
+            state, action = model.advance(state, obs)
+            if (state.phase, action) != (payload["phase"], payload["action"]):
+                raise ValueError("stop observation contradicts model")
+        elif kind == "intent":
+            if action != "REQUEST_STOP_ONCE" or requested:
+                raise ValueError("intent without model request")
+            requested = True
+        elif kind == "delivery":
+            if not requested or accepted or payload["ok"] is not True:
+                raise ValueError("successful stop requires accepted request")
+            accepted, action = True, None
+    if not (requested and accepted and state.phase == "STOPPED_REVIEW_REQUIRED"
+            and action == "PRESERVE"):
+        raise ValueError("terminal stop not established by observations")
+
+
 def inspect_bytes(raw, expected_plan_sha256):
     """Strictly review a stopped copy. Never repairs or adopts a torn tail.
 
@@ -124,6 +165,7 @@ def inspect_bytes(raw, expected_plan_sha256):
         raise ValueError("journal bounds exceeded")
     previous = ZERO
     stage, intent, delivery, final, begin = "start", False, None, None, None
+    events = []
     for seq, chunk in enumerate(chunks):
         record = json.loads(chunk.decode("ascii"))
         if not _is(record, dict) or set(record) != {
@@ -153,9 +195,13 @@ def inspect_bytes(raw, expected_plan_sha256):
             final, stage = payload, "done"
         else:
             raise ValueError("record out of order or invalid for its kind")
+        if kind in ("observation", "intent", "delivery"):
+            events.append((kind, payload))
         previous = checksum
     if stage == "start":
         raise ValueError("missing header")
+    if final is not None and final["phase"] == "STOPPED_REVIEW_REQUIRED":
+        _replay_stopped(expected_plan_sha256, begin, events)
     unknown = intent and (delivery is None or delivery["effect_unknown"])
     complete = final is not None and not tail
     return {
@@ -202,7 +248,8 @@ def run(backend, journal, plan, parent, worker_scope, receipts, clock_ns, sleep,
         journal.record("observation", {
             "phase": state.phase, "action": action, "now_ns": obs.now_ns,
             "parent_exited": obs.parent_exited, "workers_exited": obs.workers_exited,
-            "exit_code": obs.exit_code, "delivery_confirmed": delivered})
+            "exit_code": obs.exit_code, "delivery_confirmed": delivered,
+            "marker_plan": obs.marker_plan, "inventory_stable": obs.inventory_stable})
         if action == "REQUEST_STOP_ONCE":
             if attempted:
                 raise RuntimeError("second stop request refused")
