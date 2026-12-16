@@ -537,9 +537,18 @@ def native_case(case):
 
 
 def _cleanup(backend, info):
-    """Retained handles, bounded waits; nothing is released before exit is confirmed."""
+    """Retained handles, bounded waits; nothing is released before exit is confirmed.
+
+    A cleanup failure is recorded in the evidence. It never replaces an exception
+    already in flight (the original result is kept); with none in flight it fails the case.
+    """
+    in_flight = sys.exc_info()[0] is not None
     try:
         info["cleanup"] = backend.cleanup_synthetic()
+    except Exception as exc:  # noqa: BLE001 - recorded, see docstring
+        info["cleanup_error"] = f"{type(exc).__name__}: {exc}"[:300]
+        if not in_flight:
+            raise
     finally:
         backend.close()
 
@@ -627,3 +636,25 @@ def _foreign_worker_case(tmp_path, info):
         _cleanup(backend, info)
         backend.process.wait(timeout=10)
     assert info["cleanup"]["parent"]["forced"] is True and info["cleanup"]["worker"] is None
+
+
+def test_cleanup_failure_is_recorded_without_masking_original_error():
+    class Broken:
+        closed = False
+
+        def cleanup_synthetic(self):
+            raise OSError("worker still alive after cleanup")
+
+        def close(self):
+            self.closed = True
+
+    info, backend = {}, Broken()
+    with pytest.raises(AssertionError, match="original"):
+        try:
+            raise AssertionError("original failure")
+        finally:
+            _cleanup(backend, info)
+    assert info["cleanup_error"].startswith("OSError") and backend.closed
+    info = {}
+    with pytest.raises(OSError):  # no original error: the cleanup failure fails the case
+        _cleanup(Broken(), info)
