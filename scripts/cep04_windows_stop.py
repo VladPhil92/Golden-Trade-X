@@ -165,25 +165,29 @@ class WindowsStopBackend:
                 out.append((e.name, hashlib.sha256(fh.read()).hexdigest()))
         return tuple(out)
 
+    def _marker(self):
+        try:
+            with open(self.marker_path, "r", encoding="ascii") as fh:
+                return fh.read().strip()
+        except FileNotFoundError:
+            return None
+
     def snapshot(self):
         if self.worker is None:
             raise RuntimeError("worker not attached")
-        try:
-            with open(self.marker_path, "r", encoding="ascii") as fh:
-                marker = fh.read().strip()
-        except FileNotFoundError:
-            marker = None
-        # Exits first, inventory after: a write that lands before the exit is
-        # then visible in the listings. Stability needs both processes exited
-        # and two consecutive content-hash listings taken AFTER that point to
-        # match. It does not prove every worker's output is present or final.
+        # Exits first; marker and inventory only afterwards, so what is
+        # persisted describes the stopped evidence, not its pre-exit state.
+        # Stability needs both exits and two consecutive post-exit reads of
+        # marker + content-hash listing to match. It does not prove every
+        # worker's output is present or final.
         parent_done = self.parent.exited()
         workers_done = self.worker.exited()
         code = self.parent.exit_code() if parent_done else None
+        marker = self._marker()
         stable = False
         if parent_done and workers_done:
             first = self._inventory()
-            stable = first == self._inventory()
+            stable = first == self._inventory() and marker == self._marker()
         return {"marker_plan": marker, "parent_exited": parent_done,
                 "workers_exited": workers_done, "inventory_stable": stable,
                 "exit_code": code}

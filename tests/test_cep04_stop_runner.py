@@ -351,6 +351,33 @@ def test_backend_inventory_is_read_after_exit_and_twice(tmp_path):
     assert b.snapshot()["inventory_stable"] is False and b.snapshot()["exit_code"] == 130
 
 
+def test_backend_marker_is_read_after_exits(tmp_path):
+    from scripts import cep04_windows_stop as w
+
+    marker = tmp_path / "m.txt"
+    marker.write_text(PLAN)
+
+    class Handle:
+        def __init__(self, hook=None):
+            self.hook = hook
+
+        def exited(self):
+            if self.hook:
+                self.hook()
+            return True
+
+        def exit_code(self):
+            return 130
+
+    b = object.__new__(w.WindowsStopBackend)
+    b.marker_path, b.evidence_dir = marker, tmp_path / "ev"
+    (tmp_path / "ev").mkdir()
+    b.parent = Handle(lambda: marker.write_text(H("other plan")))  # replaced during shutdown
+    b.worker = Handle()
+    snap = b.snapshot()
+    assert snap["marker_plan"] == H("other plan")  # the persisted marker is the post-exit one
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 WORKER_SRC = (
     "import signal,sys,time,pathlib\n"
