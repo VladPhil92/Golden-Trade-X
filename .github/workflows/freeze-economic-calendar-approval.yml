@@ -18,6 +18,24 @@ on:
         required: true
         default: data/research/calendar-review/economic_calendar.audit.json
         type: string
+      start_year:
+        description: First calendar year to freeze (2021 for V1, 2026 for the 2026 calendar)
+        required: true
+        default: "2021"
+        type: string
+      end_year:
+        description: Last calendar year to freeze (2025 for V1, 2026 for the 2026 calendar)
+        required: true
+        default: "2025"
+        type: string
+      freeze_dir:
+        description: Repository-relative output directory (data/research/calendar-freeze or data/research/calendar-freeze-2026)
+        required: true
+        default: data/research/calendar-freeze
+        type: choice
+        options:
+          - data/research/calendar-freeze
+          - data/research/calendar-freeze-2026
       confirmation:
         description: Type APPROVE_OFFICIAL_ECONOMIC_CALENDAR to freeze approval
         required: true
@@ -44,6 +62,9 @@ jobs:
       GTX_REVIEW_CALENDAR: ${{ inputs.review_calendar }}
       GTX_REVIEW_AUDIT: ${{ inputs.review_audit }}
       GTX_CONFIRMATION: ${{ inputs.confirmation }}
+      GTX_START_YEAR: ${{ inputs.start_year }}
+      GTX_END_YEAR: ${{ inputs.end_year }}
+      GTX_FREEZE_DIR: ${{ inputs.freeze_dir }}
       GTX_APPROVAL_NOTE: ${{ inputs.approval_note }}
       GTX_APPROVED_BY: ${{ github.actor }}
     steps:
@@ -58,6 +79,13 @@ jobs:
           set -euo pipefail
           test "$GTX_CONFIRMATION" = "APPROVE_OFFICIAL_ECONOMIC_CALENDAR"
           test "${#GTX_APPROVAL_NOTE}" -ge 8
+          [[ "$GTX_START_YEAR" =~ ^20[0-9]{2}$ && "$GTX_END_YEAR" =~ ^20[0-9]{2}$ ]]
+          test "$GTX_START_YEAR" -le "$GTX_END_YEAR"
+          case "$GTX_FREEZE_DIR" in
+            data/research/calendar-freeze) test "$GTX_START_YEAR-$GTX_END_YEAR" = "2021-2025"; echo "GTX_MQL5_PREFIX=GTX" >> "$GITHUB_ENV"; echo "GTX_MQL5_NAME=EconomicCalendarData.approved.mqh" >> "$GITHUB_ENV" ;;
+            data/research/calendar-freeze-2026) test "$GTX_START_YEAR-$GTX_END_YEAR" = "2026-2026"; echo "GTX_MQL5_PREFIX=GTX2" >> "$GITHUB_ENV"; echo "GTX_MQL5_NAME=EconomicCalendarData2026.approved.mqh" >> "$GITHUB_ENV" ;;
+            *) echo "freeze_dir is not an allowed output directory" >&2; exit 1 ;;
+          esac
           python - <<'PY'
           import os
           from pathlib import Path
@@ -97,8 +125,8 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/freeze_approved_economic_calendar.py \
-            --start-year 2021 \
-            --end-year 2025 \
+            --start-year "$GTX_START_YEAR" \
+            --end-year "$GTX_END_YEAR" \
             --source-dir "$GTX_SOURCE_DIR" \
             --review-calendar "$GTX_REVIEW_CALENDAR" \
             --review-audit "$GTX_REVIEW_AUDIT" \
@@ -106,21 +134,23 @@ jobs:
             --approval-note "$GTX_APPROVAL_NOTE" \
             --approved-at-utc "$GTX_APPROVED_AT_UTC" \
             --confirmation "$GTX_CONFIRMATION" \
-            --output data/research/calendar-freeze/economic_calendar.approved.json \
-            --approval-record data/research/calendar-freeze/economic_calendar.approval.json
+            --output "$GTX_FREEZE_DIR/economic_calendar.approved.json" \
+            --approval-record "$GTX_FREEZE_DIR/economic_calendar.approval.json"
 
       - name: Generate and verify exact MQL5 calendar include
         shell: bash
         run: |
           set -euo pipefail
           python scripts/economic_calendar_contract.py \
-            --contract data/research/calendar-freeze/economic_calendar.approved.json \
+            --contract "$GTX_FREEZE_DIR/economic_calendar.approved.json" \
             --require-approved \
-            --generate-mql5 data/research/calendar-freeze/EconomicCalendarData.approved.mqh
+            --mql5-prefix "$GTX_MQL5_PREFIX" \
+            --generate-mql5 "$GTX_FREEZE_DIR/$GTX_MQL5_NAME"
           python scripts/economic_calendar_contract.py \
-            --contract data/research/calendar-freeze/economic_calendar.approved.json \
+            --contract "$GTX_FREEZE_DIR/economic_calendar.approved.json" \
             --require-approved \
-            --verify-mql5 data/research/calendar-freeze/EconomicCalendarData.approved.mqh
+            --mql5-prefix "$GTX_MQL5_PREFIX" \
+            --verify-mql5 "$GTX_FREEZE_DIR/$GTX_MQL5_NAME"
 
       - name: Enforce approval remains validation-only
         shell: bash
@@ -128,8 +158,9 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
-          record = json.loads(Path("data/research/calendar-freeze/economic_calendar.approval.json").read_text())
+          record = json.loads((Path(os.environ["GTX_FREEZE_DIR"]) / "economic_calendar.approval.json").read_text())
           if record.get("decision") != "APPROVED_FOR_OFFICIAL_VALIDATION":
               raise SystemExit("calendar freeze decision is invalid")
           if record.get("live_trading_authorized") is not False:
@@ -146,4 +177,4 @@ jobs:
           name: economic-calendar-approval-freeze-${{ github.run_id }}
           retention-days: 90
           if-no-files-found: error
-          path: data/research/calendar-freeze/
+          path: ${{ inputs.freeze_dir }}/

@@ -1,0 +1,233 @@
+name: Calendar 2026 Approval Freeze Candidate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "data/research/calendar-freeze-2026/**"
+      - "data/research/calendar-sources/2026/**"
+      - "data/research/calendar-review-2026/**"
+      - "config/economic_calendar.2026.json"
+      - "MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh"
+      - "scripts/freeze_approved_economic_calendar.py"
+      - "scripts/official_calendar_snapshot.py"
+      - "scripts/materialize_official_calendar.py"
+      - "scripts/economic_calendar_contract.py"
+      - ".github/workflows/calendar-approval-freeze-pr-2026.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  freeze-candidate:
+    name: Reproduce 2026 validation-only calendar approval freeze
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Detect whether an approval request exists yet
+        id: detect
+        shell: bash
+        run: |
+          if [ -f data/research/calendar-freeze-2026/approval_request.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No approval_request.json for 2026 yet: nothing to reproduce (candidate is still unapproved)."
+          fi
+
+      - name: Without an approval request the 2026 calendar must remain an unapproved candidate
+        if: steps.detect.outputs.present != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          contract = json.loads(Path("config/economic_calendar.2026.json").read_text(encoding="utf-8"))
+          if contract.get("approved") is not False:
+              raise SystemExit("config/economic_calendar.2026.json is approved but no approval_request.json exists")
+          include = Path("MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh").read_text(encoding="utf-8")
+          if "GTX2_ECONOMIC_CALENDAR_APPROVED = false;" not in include:
+              raise SystemExit("EconomicCalendarData2026.mqh is approved but no approval_request.json exists")
+          orphans = [
+              name
+              for name in (
+                  "economic_calendar.approved.json",
+                  "economic_calendar.approval.json",
+                  "EconomicCalendarData2026.approved.mqh",
+              )
+              if (Path("data/research/calendar-freeze-2026") / name).exists()
+          ]
+          if orphans:
+              raise SystemExit(f"orphaned approval artifacts without approval_request.json: {orphans}")
+          print("2026 CALENDAR REMAINS AN UNAPPROVED CANDIDATE; nothing to reproduce")
+          PY
+
+      - name: Install exact parser dependency
+        run: python -m pip install --disable-pip-version-check "requests==2.34.2"
+
+      - name: Validate versioned approval request
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' >> "$GITHUB_ENV"
+          import json
+          from pathlib import Path
+
+          request = json.loads(Path("data/research/calendar-freeze-2026/approval_request.json").read_text(encoding="utf-8"))
+          if request.get("schema_version") != 1:
+              raise SystemExit("approval request schema_version must be 1")
+          if request.get("decision_requested") != "APPROVE_OFFICIAL_ECONOMIC_CALENDAR":
+              raise SystemExit("approval request decision is invalid")
+          if request.get("validation_scope") != "OFFICIAL_VALIDATION_ONLY":
+              raise SystemExit("approval request scope must remain validation-only")
+          if request.get("live_trading_authorized") is not False:
+              raise SystemExit("approval request must deny live trading")
+          if request.get("real_capital_authorized") is not False:
+              raise SystemExit("approval request must deny real capital")
+          approved_by = str(request.get("approved_by", "")).strip()
+          note = str(request.get("approval_note", "")).strip()
+          approved_at = str(request.get("approved_at_utc", "")).strip()
+          source_merge = str(request.get("source_merge_commit", "")).strip()
+          if not approved_by:
+              raise SystemExit("approved_by is required")
+          if len(note) < 8:
+              raise SystemExit("approval_note must contain at least 8 characters")
+          if not approved_at.endswith("Z"):
+              raise SystemExit("approved_at_utc must be UTC")
+          if len(source_merge) != 40:
+              raise SystemExit("source_merge_commit must be a full SHA")
+          print(f"GTX_APPROVED_BY={approved_by}")
+          print(f"GTX_APPROVAL_NOTE={note}")
+          print(f"GTX_APPROVED_AT_UTC={approved_at}")
+          print(f"GTX_SOURCE_MERGE_COMMIT={source_merge}")
+          PY
+
+      - name: Bind approval request to exact frozen source tree
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main --quiet
+          git merge-base --is-ancestor "$GTX_SOURCE_MERGE_COMMIT" HEAD
+          git merge-base --is-ancestor "$GTX_SOURCE_MERGE_COMMIT" origin/main
+          git diff --quiet "$GTX_SOURCE_MERGE_COMMIT" HEAD -- data/research/calendar-sources/2026
+          git diff --quiet "$GTX_SOURCE_MERGE_COMMIT" origin/main -- data/research/calendar-sources/2026
+
+      - name: Snapshot committed approved outputs
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$RUNNER_TEMP/calendar-freeze-expected"
+          mkdir -p "$expected"
+          for name in \
+            economic_calendar.approved.json \
+            economic_calendar.approval.json \
+            EconomicCalendarData2026.approved.mqh; do
+            test -f "data/research/calendar-freeze-2026/$name"
+            cp "data/research/calendar-freeze-2026/$name" "$expected/$name"
+          done
+
+      - name: Freeze approved contract from exact reviewed snapshots
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/freeze_approved_economic_calendar.py \
+            --start-year 2026 \
+            --end-year 2026 \
+            --source-dir data/research/calendar-sources/2026 \
+            --review-calendar data/research/calendar-review-2026/economic_calendar.generated.json \
+            --review-audit data/research/calendar-review-2026/economic_calendar.audit.json \
+            --approved-by "$GTX_APPROVED_BY" \
+            --approval-note "$GTX_APPROVAL_NOTE" \
+            --approved-at-utc "$GTX_APPROVED_AT_UTC" \
+            --confirmation APPROVE_OFFICIAL_ECONOMIC_CALENDAR \
+            --output data/research/calendar-freeze-2026/economic_calendar.approved.json \
+            --approval-record data/research/calendar-freeze-2026/economic_calendar.approval.json
+
+      - name: Generate and verify exact MQL5 include
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/economic_calendar_contract.py \
+            --contract data/research/calendar-freeze-2026/economic_calendar.approved.json \
+            --require-approved \
+            --mql5-prefix GTX2 \
+            --generate-mql5 data/research/calendar-freeze-2026/EconomicCalendarData2026.approved.mqh
+          python scripts/economic_calendar_contract.py \
+            --contract data/research/calendar-freeze-2026/economic_calendar.approved.json \
+            --require-approved \
+            --mql5-prefix GTX2 \
+            --verify-mql5 data/research/calendar-freeze-2026/EconomicCalendarData2026.approved.mqh
+
+      - name: Enforce validation-only decision
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          record = json.loads(Path("data/research/calendar-freeze-2026/economic_calendar.approval.json").read_text(encoding="utf-8"))
+          if record.get("decision") != "APPROVED_FOR_OFFICIAL_VALIDATION":
+              raise SystemExit("calendar freeze decision is invalid")
+          if record.get("live_trading_authorized") is not False:
+              raise SystemExit("calendar freeze must deny live trading")
+          if record.get("real_capital_authorized") is not False:
+              raise SystemExit("calendar freeze must deny real capital")
+          print("CALENDAR APPROVAL FREEZE CANDIDATE PASS — validation only")
+          PY
+
+      - name: Verify committed outputs are byte-identical to deterministic regeneration
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$RUNNER_TEMP/calendar-freeze-expected"
+          for name in \
+            economic_calendar.approved.json \
+            economic_calendar.approval.json \
+            EconomicCalendarData2026.approved.mqh; do
+            cmp "$expected/$name" "data/research/calendar-freeze-2026/$name"
+            sha256sum "data/research/calendar-freeze-2026/$name"
+          done
+          echo "COMMITTED CALENDAR FREEZE OUTPUTS MATCH DETERMINISTIC REGENERATION"
+
+      - name: Verify the wired 2026 contract and EA include equal the frozen outputs
+        if: steps.detect.outputs.present == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmp data/research/calendar-freeze-2026/economic_calendar.approved.json config/economic_calendar.2026.json
+          cmp data/research/calendar-freeze-2026/EconomicCalendarData2026.approved.mqh MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh
+          echo "WIRED 2026 CALENDAR MATCHES THE FROZEN APPROVED OUTPUTS"
+
+      - name: Upload immutable freeze candidate
+        if: steps.detect.outputs.present == 'true' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: economic-calendar-2026-approval-freeze-candidate-${{ github.run_id }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            data/research/calendar-freeze-2026/economic_calendar.approved.json
+            data/research/calendar-freeze-2026/economic_calendar.approval.json
+            data/research/calendar-freeze-2026/EconomicCalendarData2026.approved.mqh
