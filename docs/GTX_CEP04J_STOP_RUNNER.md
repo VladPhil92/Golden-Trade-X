@@ -22,13 +22,20 @@ early exit, wrong exit code (not 130), unstable inventory, marker mismatch
 or the 5 s grace expiring (synthetic design value, not an approved limit)
 ends in `DEFERRED`, with no retry.
 
+## Resultado nativo del 16 de diciembre de 2026
+
+El ensayo sintético del propietario corresponde a `8bf740f4f9d77475b209c9e99197fb534218f019` con estado Git limpio, Windows 11 y Python 3.12.10. Pytest registró 3 aprobadas y 54 deseleccionadas en 3,32 s, con salida 0. El padre y el worker salieron con 130 sin cierre forzado en el caso CTRL_BREAK. Los casos negativos verificaron limpieza del hijo sin adjuntar y rechazo de procesos ajenos. La revisión offline reprodujo siete registros, una intención, una entrega sin incertidumbre, inventario estable y cero bytes de cola. Resultado `STOPPED_REVIEW_REQUIRED`. La evidencia aportada cubre este ensayo sintético. La custodia externa y R2/R3 siguen pendientes.
+
+- SHA-256 del ZIP recibido `d2099619a60f9f588eb7f6765ccebae10cd93fb8b706d8b55e05985c17f656aa`
+- SHA-256 del diario `39935f4b345d7544a2d44b416b4a5c6a91e80193f4a5a8702f129822c1c48176`
+
 ## Revisión técnica (exact head d9cfb66) — correcciones
 
 - `run()` rechaza un diario de otro plan o ya usado, antes de cualquier entrega; `begin` persiste plan, identidades parent/worker y las dos receipt pins.
 - `inspect_bytes` aplica gramática estricta (header, begin, observation*, [intent, delivery, observation*], final), esquema por registro, coherencia terminal y cola siempre INCOMPLETE. Una excepción en `deliver()` se registra como `effect_unknown` y mantiene `delivery_unknown`.
 - Backend Windows: el parent se crea dentro del backend con grupo propio; el worker solo se acepta si es hijo directo del parent propio (Toolhelp) y creado después; `WAIT_FAILED` lanza error; handles se cierran en errores; argumentos validados. `deliver()` indica solicitud aceptada, no recepción. El inventario compara hashes de contenido en dos lecturas: no prueba que estén todas las salidas de todos los workers (limitación explícita).
 - Presupuesto acumulado de bytes antes de cada append; pruebas con fallo de fsync y escritura corta inyectados. Prueba nativa con readiness del worker y limpieza del árbol sintético en `finally`.
-- Nada de esto se ejecutó en Windows; el gate nativo sigue pendiente y fuera de CI.
+- La prueba CTRL_BREAK se ejecutó por separado en la consola del propietario.
 
 ## Tests
 
@@ -62,7 +69,7 @@ terminal observations. Deferred/incomplete copies remain diagnostic only;
 this change does not authenticate supplied observations, prove physical
 durability or establish independent custody. Earlier candidate stop journals
 without these observation fields cannot establish a successful stop under the
-new reader. No migration, repair or retry. Native validation remains pending.
+new reader. No migration, repair or retry.
 
 ## Bounded post-exit evidence reads (CEP-04J follow-up)
 
@@ -74,7 +81,7 @@ are rejected. These are conservative diagnostics for a trusted exclusive
 synthetic directory; they do not establish hostile-path safety, atomic
 snapshots, independent custody or complete worker inventory. Three additional
 regression tests exercise budgets, metadata changes and nonregular entries.
-Native Windows validation remains pending. No collector integration.
+No collector integration.
 
 ## Gate nativo: limpieza y evidencia (revisión de cierre)
 
@@ -82,7 +89,7 @@ Native Windows validation remains pending. No collector integration.
 - `deliver()` revalida el linaje del worker (hijo directo del parent propio) con el handle retenido antes de enviar.
 - Sin consola, la prueba falla (`DEFERRED`), no se omite.
 - Cada caso imprime `CEP04J_NATIVE_EVIDENCE {json}` con SHA git, Python/Windows, resultado, ruta y hash de transporte del diario, y confirmación de limpieza; con `GTX_CEP04J_EVIDENCE_DIR` también lo escribe a un archivo exclusivo. Los omitidos no cuentan como PASS.
-- Solo procesos sintéticos; nunca MT5 ni el colector. Sigue sin ejecutarse en Windows.
+- Solo procesos sintéticos; nunca MT5 ni el colector.
 
 - Si falla la preparación (readiness) y el worker no se adjuntó, `cleanup_synthetic` lo localiza como hijo directo del parent retenido (creado después de él) y lo termina por su propio handle; la prueba `unattached_worker_cleanup` lo verifica.
 - Todo caso nativo registra evidencia aunque falle pronto (sin consola, spawn, readiness): contexto `native_case` con etapa alcanzada y fallo.
@@ -96,7 +103,7 @@ also rechecks the direct parent relationship, and fails closed on mismatch.
 No success receipt is returned and no signal or termination is issued to
 that ambiguous process. Two injected-handle regression cases cover stale
 creation time and changed lineage. This is not a complete process-tree
-containment guarantee; native Windows validation remains required. No runtime
+containment guarantee; the recorded native run covers only the three tested cases. No runtime
 or collector use is authorized.
 
 ## Metadatos en Windows (medición del 16-dic)

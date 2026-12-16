@@ -1,8 +1,14 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04K — Entrega offline de evidencia de parada (16 diciembre 2026)
+
+[Implementación](../scripts/cep04_delivery.py) · [Pruebas](../tests/test_cep04_delivery.py) · [Contrato](GTX_CEP04K_DELIVERY.md)
+
+El candidato une la verificación del manifiesto y ZIP, la reproducción del diario y la comprobación posterior de la publicación. Ocho pruebas locales aprobadas en Linux. Pendientes de revisión e integración y de validación en Windows. Sigue vigente 14.1 / #302 DEFERRED. Sin autorización de adquisición, entrenamiento u órdenes.
+
 ## CEP-04J — Diario de parada write-ahead y backend Windows (16 diciembre 2026)
 
-Candidato aislado sobre #383: [runner y diario](../scripts/cep04_stop_runner.py), [backend Windows](../scripts/cep04_windows_stop.py), [pruebas](../tests/test_cep04_stop_runner.py), [contrato](GTX_CEP04J_STOP_RUNNER.md). La intención de parada se persiste (fsync) antes de la entrega; un fallo entre intención y entrega queda como `delivery_unknown` sin reintento. Un solo CTRL_BREAK a un grupo de procesos sintético; salida observada con handles abiertos antes de la entrega. Pruebas nativas Windows pendientes de ejecutar en el PC del propietario; no están en CI. No acredita R2/R3, no integra el colector. #302/14.1 DEFERRED; sin capturas, órdenes, entrenamiento ni cambios de autoridad.
+Integrado por [#385](https://github.com/VladPhil92/Golden-Trade-X/pull/385) en `8bf740f` con cuatro workflows postmerge aprobados. Véanse el [runner y diario](../scripts/cep04_stop_runner.py), [backend Windows](../scripts/cep04_windows_stop.py), [pruebas](../tests/test_cep04_stop_runner.py), [contrato](GTX_CEP04J_STOP_RUNNER.md). La intención de parada se persiste (fsync) antes de la entrega; un fallo entre intención y entrega queda como `delivery_unknown` sin reintento. Un solo CTRL_BREAK a un grupo de procesos sintético; salida observada con handles abiertos antes de la entrega. El propietario ejecutó las tres pruebas nativas en Windows 11 sobre ese commit. Las tres pasaron y la revisión del diario confirmó una única entrega y la salida controlada de ambos procesos sintéticos. No acredita R2/R3, no integra el colector. #302/14.1 DEFERRED; sin capturas, órdenes, entrenamiento ni cambios de autoridad.
 
 
 ## CEP-04I — Endurecimiento de publicación nativa Windows (16 diciembre 2026)
