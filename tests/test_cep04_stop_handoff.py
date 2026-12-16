@@ -77,3 +77,35 @@ def test_exit_or_delivery_regression_defers(changes):
     state, _ = advance(requested(), event)
     state, _ = advance(state, replace(event, **changes))
     assert state.phase == "DEFERRED"
+
+
+@pytest.mark.parametrize("stage", ["PENDING", "DELIVERY_REQUESTED"])
+def test_worker_exit_before_acknowledged_stop_defers(stage):
+    state = initial() if stage == "PENDING" else requested()
+    state, action = advance(state, obs(workers_exited=True))
+    assert state.phase == "DEFERRED"
+    assert action == "ISOLATE_AND_PRESERVE"
+    assert advance(state, obs(delivery_confirmed=True, parent_exited=True,
+                              workers_exited=True, inventory_stable=True,
+                              exit_code=130))[1] == "PRESERVE"
+
+
+def test_worker_exit_after_acknowledgement_can_be_verified():
+    state = requested()
+    state, action = advance(state, obs(now_ns=101, delivery_confirmed=True,
+                                      workers_exited=True))
+    assert state.phase == "VERIFY_EXIT"
+    assert action == "OBSERVE_ONLY"
+    state, action = advance(state, obs(now_ns=102, delivery_confirmed=True,
+                                      parent_exited=True, workers_exited=True,
+                                      inventory_stable=True, exit_code=130))
+    assert state.phase == "STOPPED_REVIEW_REQUIRED"
+    assert action == "PRESERVE"
+
+
+def test_worker_exit_regression_after_acknowledgement_defers():
+    state, _ = advance(requested(), obs(now_ns=101, delivery_confirmed=True,
+                                         workers_exited=True))
+    state, action = advance(state, obs(now_ns=102, delivery_confirmed=True))
+    assert state.phase == "DEFERRED"
+    assert action == "ISOLATE_AND_PRESERVE"
