@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "data/research/calendar-freeze-2026/**"
+      - "data/research/calendar-sources/2026/**"
+      - "data/research/calendar-review-2026/**"
       - "config/economic_calendar.2026.json"
       - "MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh"
       - "scripts/freeze_approved_economic_calendar.py"
@@ -45,6 +47,35 @@ jobs:
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "No approval_request.json for 2026 yet: nothing to reproduce (candidate is still unapproved)."
           fi
+
+      - name: Without an approval request the 2026 calendar must remain an unapproved candidate
+        if: steps.detect.outputs.present != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          contract = json.loads(Path("config/economic_calendar.2026.json").read_text(encoding="utf-8"))
+          if contract.get("approved") is not False:
+              raise SystemExit("config/economic_calendar.2026.json is approved but no approval_request.json exists")
+          include = Path("MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh").read_text(encoding="utf-8")
+          if "GTX2_ECONOMIC_CALENDAR_APPROVED = false;" not in include:
+              raise SystemExit("EconomicCalendarData2026.mqh is approved but no approval_request.json exists")
+          orphans = [
+              name
+              for name in (
+                  "economic_calendar.approved.json",
+                  "economic_calendar.approval.json",
+                  "EconomicCalendarData2026.approved.mqh",
+              )
+              if (Path("data/research/calendar-freeze-2026") / name).exists()
+          ]
+          if orphans:
+              raise SystemExit(f"orphaned approval artifacts without approval_request.json: {orphans}")
+          print("2026 CALENDAR REMAINS AN UNAPPROVED CANDIDATE; nothing to reproduce")
+          PY
 
       - name: Install exact parser dependency
         run: python -m pip install --disable-pip-version-check "requests==2.34.2"
