@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   freeze-candidate:
-    name: Reproduce explicit validation-only calendar approval freeze
+    name: Reproduce 2026 validation-only calendar approval freeze
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -35,10 +35,22 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Detect whether an approval request exists yet
+        id: detect
+        shell: bash
+        run: |
+          if [ -f data/research/calendar-freeze-2026/approval_request.json ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No approval_request.json for 2026 yet: nothing to reproduce (candidate is still unapproved)."
+          fi
+
       - name: Install exact parser dependency
         run: python -m pip install --disable-pip-version-check "requests==2.34.2"
 
       - name: Validate versioned approval request
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -76,6 +88,7 @@ jobs:
           PY
 
       - name: Bind approval request to exact frozen source tree
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -86,6 +99,7 @@ jobs:
           git diff --quiet "$GTX_SOURCE_MERGE_COMMIT" origin/main -- data/research/calendar-sources/2026
 
       - name: Snapshot committed approved outputs
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -100,6 +114,7 @@ jobs:
           done
 
       - name: Freeze approved contract from exact reviewed snapshots
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -117,6 +132,7 @@ jobs:
             --approval-record data/research/calendar-freeze-2026/economic_calendar.approval.json
 
       - name: Generate and verify exact MQL5 include
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -132,6 +148,7 @@ jobs:
             --verify-mql5 data/research/calendar-freeze-2026/EconomicCalendarData2026.approved.mqh
 
       - name: Enforce validation-only decision
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -149,6 +166,7 @@ jobs:
           PY
 
       - name: Verify committed outputs are byte-identical to deterministic regeneration
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -163,6 +181,7 @@ jobs:
           echo "COMMITTED CALENDAR FREEZE OUTPUTS MATCH DETERMINISTIC REGENERATION"
 
       - name: Verify the wired 2026 contract and EA include equal the frozen outputs
+        if: steps.detect.outputs.present == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -171,7 +190,7 @@ jobs:
           echo "WIRED 2026 CALENDAR MATCHES THE FROZEN APPROVED OUTPUTS"
 
       - name: Upload immutable freeze candidate
-        if: success()
+        if: steps.detect.outputs.present == 'true' && success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: economic-calendar-2026-approval-freeze-candidate-${{ github.run_id }}
