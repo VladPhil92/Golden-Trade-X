@@ -23,3 +23,16 @@ No automatic termination of MT5, retries, acquisition, training or orders.
 21 isolated pytest instances passed on locally reproduced source;
 compare Git blob hashes with publication. Full CI and native tests remain
 pending. #302 / 14.1 remains DEFERRED.
+
+
+## Fail-closed acknowledgement boundary — 2026-12-16
+
+A worker-exited observation before the advisory request or before
+delivery acknowledgement is ambiguous: it cannot establish that this
+controlled stop caused the exit. The contract now defers and preserves
+the evidence in either case, with no retry. After acknowledgement,
+worker-first or parent-first exit ordering remains valid when subsequent
+observations are consistent. A regression of the worker exit flag defers.
+Four additional synthetic test instances cover these paths. This is a
+conservative observation policy, not native process or causal proof;
+a native adapter must still establish owned handles and delivery.
