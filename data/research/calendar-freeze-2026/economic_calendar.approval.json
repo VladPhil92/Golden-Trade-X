@@ -1,0 +1,21 @@
+{
+  "approval_note": "Aprobado por Pablo el 2026-12-16 tras revisar la auditor\u00eda; solo DEMO, sin autorizar trading real",
+  "approved_at_utc": "2026-12-16T20:24:02Z",
+  "approved_by": "VladPhil92",
+  "approved_calendar_canonical_sha256": "1adf5897f3a518b5b912ba574f85b9699b5912670b06b7926c455ce30cb1ba82",
+  "calendar_id": "GTX-ECONOMIC-CALENDAR-2026-2026-V1",
+  "coverage": {
+    "end_utc": "2026-12-31T23:59:59Z",
+    "start_utc": "2026-01-01T00:00:00Z"
+  },
+  "decision": "APPROVED_FOR_OFFICIAL_VALIDATION",
+  "event_count": 32,
+  "live_trading_authorized": false,
+  "methodology": "OFFICIAL_ECONOMIC_CALENDAR_APPROVAL_FREEZE_V1",
+  "real_capital_authorized": false,
+  "review_audit_file_sha256": "0f667bb2a2ea4cb99d5a8a6ac98a6e564070e5afd863cc17c9cc4291c5bd81a1",
+  "review_calendar_canonical_sha256": "7fb397bb0d7e54bc185633a3e6561e752a311a6b9273b6ad5b8c9fd34cbca23c",
+  "review_calendar_file_sha256": "1d98cc2363e7cffa69c3f4abfc8bd89edabc023c4fdaedb6aecc08768eb4d9b0",
+  "schema_version": 1,
+  "source_manifest_sha256": "8e30a5939a2c9cf9f0bdbc6d6151430acae094616849e3e5733d3e60a95fd2ca"
+}
