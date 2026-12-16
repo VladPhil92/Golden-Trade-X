@@ -1,0 +1,13 @@
+# CEP-04H — Windows NTFS evidence publication candidate
+
+Base cd21caf13ac8cb1bc53f2a0217086d18fee65e57 (#380 integrated, four exact-head workflows success, Codex review of 04ab051 without findings). #379 postmerge now reports all four workflows success. Base #380 postmerge still pending at preparation.
+
+The separate candidate module calls CEP-04F ZIP verification before filesystem access. On Windows only, it requires an absolute fixed-drive path, verifies NTFS through a directory handle, and opens the directory and leaf entries with CreateFileW (OPEN_REPARSE_POINT and BACKUP_SEMANTICS). It rejects leaf reparse/device/directory mismatches and unavailable identities; checks volume serial and file index through GetFileInformationByHandle, uses CREATE_NEW for staging and shares no write/delete access on file handles. It flushes the new file, rechecks the retained SHA-256, creates a no-replacement hard link using os.link, and rechecks both names. It preserves existing or ambiguous entries without retry or cleanup. The result is diagnostic only; durability_verified is always false.
+
+Assumptions: trusted and exclusive directory including all ancestor paths, local fixed NTFS volume supporting hard links; callers must enforce these conditions independently. The directory handle does not establish ancestor safety or adversarial race resistance; path-based linking still assumes exclusivity. Both names share the same file, not independent copies. Windows namespace flush/power-loss durability, ACL enforcement, reparse points in ancestors, native runtime integration and empirical acceptance are not established. No live collector or dispatch changes.
+
+Local Linux verification: 8 passed, 3 Windows-native tests skipped (0.06 s). Five Git blobs (new module, tests and the three integrated dependencies) match executed copies. The Windows job in existing required CI is extended with this suite; actual Windows cases (valid ZIP, no-overwrite collision, directory entry rejection) must pass, not merely skip. Additional native reparse-point/failure-injection and durability tests remain needed before runtime use. No new gate removed or bypassed.
+
+API references: https://learn.microsoft.com/en-us/windows/desktop/api/fileapi/nf-fileapi-createfilew ; https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationbyhandlew ; https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw .
+
+Pending postmerge of base, exact-head CI and review, and integration decision. #302 / 14.1 remains DEFERRED; no capture, order, training, retry or change in financial authority.
