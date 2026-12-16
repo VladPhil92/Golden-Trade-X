@@ -50,4 +50,21 @@ desde una estación de trabajo con acceso directo.
 - Aprobación (decisión del propietario): poner `"approved": true` en `config/economic_calendar.2026.json`,
   regenerar el include (`python scripts/economic_calendar_contract.py --contract config/economic_calendar.2026.json --mql5-prefix GTX2 --generate-mql5 MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh`)
   y mergear. Las pruebas de `TestNewsFilter.mq5` para 2026 se activan solas con la aprobación.
-- Pendiente: el flujo `freeze-economic-calendar-approval.yml` hoy solo congela V1; el congelado formal del calendario 2026 debe añadirse aparte.
+## Congelado formal del calendario 2026
+
+El flujo `freeze-economic-calendar-approval.yml` ahora admite 2026 (V1 sigue igual por defecto).
+En GitHub Actions, "Run workflow" con:
+
+- `start_year`=2026, `end_year`=2026, `freeze_dir`=`data/research/calendar-freeze-2026`
+- `source_dir`=`data/research/calendar-sources/2026`
+- `review_calendar`=`data/research/calendar-review-2026/economic_calendar.generated.json`
+- `review_audit`=`data/research/calendar-review-2026/economic_calendar.audit.json`
+- `confirmation`=`APPROVE_OFFICIAL_ECONOMIC_CALENDAR` y una nota de aprobación.
+
+Genera `economic_calendar.approved.json`, `economic_calendar.approval.json` y
+`EconomicCalendarData2026.approved.mqh` (prefijo `GTX2`) como artefacto. Para dejarlos versionados, un PR
+añade esos tres archivos a `data/research/calendar-freeze-2026/` junto con `approval_request.json`
+(mismo formato que V1), copia el JSON aprobado a `config/economic_calendar.2026.json` y el `.mqh` a
+`MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh`. El workflow
+`calendar-approval-freeze-pr-2026.yml` reproduce el congelado y exige que esos archivos sean idénticos
+byte a byte. Aprobar sigue siendo decisión del propietario y nunca autoriza trading real.
