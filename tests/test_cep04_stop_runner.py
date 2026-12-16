@@ -8,7 +8,10 @@ import pytest
 
 from scripts import cep04_stop_runner as r
 
-H = lambda s: hashlib.sha256(s.encode()).hexdigest()
+def H(s):
+    return hashlib.sha256(s.encode()).hexdigest()
+
+
 PLAN, PARENT, WORKER = H("plan"), H("parent"), H("worker")
 RECEIPTS = (H("r1"), H("r2"))
 
