@@ -99,6 +99,31 @@ void OnStart()
    Assert(om.GetLastPositionIdentifier() == 0, "Initial position identifier = 0");
    Assert(om.GetLastPositionTicket() == 0, "Initial position ticket = 0");
 
+   // CEP-01-A: la geometría ejecutable se resuelve ANTES de dimensionar y
+   // OpenPosition rechaza (sin enviar) cualquier orden incoherente.
+   double slPrep = 2010.0, tpPrep = 1970.0;
+   Assert(!om.PrepareExecutableStops(_Symbol, ORDER_TYPE_BUY, 2000.0, slPrep, tpPrep),
+          "PrepareExecutableStops rechaza geometria BUY invertida");
+   double bidNow = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   if(bidNow > 0)
+     {
+      double slFar = bidNow * 0.5, tpFar = bidNow * 1.5;
+      bool preparedOk = om.PrepareExecutableStops(_Symbol, ORDER_TYPE_BUY, bidNow, slFar, tpFar);
+      double slAgain = slFar, tpAgain = tpFar;
+      bool preparedAgain = om.PrepareExecutableStops(_Symbol, ORDER_TYPE_BUY, bidNow, slAgain, tpAgain);
+      Assert(preparedOk && preparedAgain && slAgain == slFar && tpAgain == tpFar,
+             "PrepareExecutableStops es idempotente");
+     }
+   Assert(!om.OpenPosition(_Symbol, ORDER_TYPE_BUY, 0.0, 2000.0, 1990.0, 2030.0),
+          "OpenPosition rechaza volumen 0 sin enviar");
+   Assert(om.GetLastResultClass() == OM_RESULT_REJECTED, "Volumen 0 => REJECTED");
+   Assert(!om.OpenPosition(_Symbol, ORDER_TYPE_BUY, 0.1, 2000.0, 0.0, 2030.0),
+          "OpenPosition rechaza SL=0 sin enviar");
+   Assert(om.GetLastResultClass() == OM_RESULT_REJECTED, "SL=0 => REJECTED");
+   Assert(om.GetLastDealTicket() == 0 && om.GetSuccessCount() == 0,
+          "Rechazos previos al envio no producen identidad ni exitos");
+   Assert(!om.ModifyPosition(0, 1.0, 2.0), "ModifyPosition ticket inexistente => false");
+
    Print("=== TestOrderManager END | PASS=", g_pass, " FAIL=", g_fail, " ===");
    if(g_fail == 0) Print(">>> ALL TESTS PASSED <<<");
    else            Print(">>> ", g_fail, " FAILURE(S) — REVIEW LOG <<<");

@@ -242,12 +242,33 @@ public:
       return false;
      }
 
+   // Geometría ejecutable FINAL (stops_level del bróker + normalización).
+   // El llamador debe invocarla ANTES de dimensionar el lote y calcular el RR,
+   // de modo que presupuesto de riesgo, RR y margen se evalúen sobre los mismos
+   // SL/TP que se enviarán. Es idempotente: una segunda llamada no modifica nada.
+   bool PrepareExecutableStops(string symbol, ENUM_ORDER_TYPE type,
+                               double price, double &sl, double &tp)
+     {
+      if(!ValidateInitialStops(type, price, sl, tp)) return false;
+      EnforceStopsLevel(symbol, type, sl, tp);
+      int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
+      sl = NormalizeDouble(sl, digits);
+      tp = NormalizeDouble(tp, digits);
+      return ValidateInitialStops(type, price, sl, tp);
+     }
+
    bool OpenPosition(string symbol, ENUM_ORDER_TYPE type, double lots,
                      double price, double sl, double tp, string comment = "")
      {
       ResetLastOpenIdentity();
       m_lastResultClass = OM_RESULT_UNKNOWN;
 
+      if(!MathIsValidNumber(lots) || lots <= 0)
+        {
+         m_lastResultClass = OM_RESULT_REJECTED;
+         Print("OrderManager: REJECTED — volumen inválido.");
+         return false;
+        }
       if(!ValidateInitialStops(type, price, sl, tp))
         {
          m_lastResultClass = OM_RESULT_REJECTED;
@@ -255,14 +276,24 @@ public:
          return false;
         }
 
-      EnforceStopsLevel(symbol, type, sl, tp);
       int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
-      sl = NormalizeDouble(sl, digits);
-      tp = NormalizeDouble(tp, digits);
-      if(!ValidateInitialStops(type, price, sl, tp))
+      double point = SymbolInfoDouble(symbol, SYMBOL_POINT);
+      double slSized = NormalizeDouble(sl, digits);
+      double tpSized = NormalizeDouble(tp, digits);
+      if(!PrepareExecutableStops(symbol, type, price, sl, tp))
         {
          m_lastResultClass = OM_RESULT_REJECTED;
          Print("OrderManager: REJECTED — geometría ajustada SL/TP inválida.");
+         return false;
+        }
+      // Si el stops_level movió SL/TP después de dimensionar, el riesgo y el RR
+      // calculados por el llamador ya no describen la orden: fail-closed.
+      if(MathAbs(sl - slSized) > point * 0.5 || MathAbs(tp - tpSized) > point * 0.5)
+        {
+         m_lastResultClass = OM_RESULT_REJECTED;
+         Print("OrderManager: REJECTED — SL/TP cambiaron tras el dimensionamiento ",
+               "(SL ", slSized, "→", sl, " TP ", tpSized, "→", tp,
+               "); el llamador debe usar PrepareExecutableStops() antes de calcular lote.");
          return false;
         }
 
@@ -334,9 +365,26 @@ public:
       int digits = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
 
       long posType = PositionGetInteger(POSITION_TYPE);
+      double currentSL = PositionGetDouble(POSITION_SL);
       EnforceStopsLevel(symbol,
                         (posType == POSITION_TYPE_BUY) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL,
                         newSL, newTP);
+
+      // Una modificación nunca puede aumentar el riesgo: ni quitar el SL ni
+      // alejarlo (el ajuste a stops_level puede empujarlo hacia atrás).
+      if(currentSL > 0)
+        {
+         bool looser = (newSL <= 0) ||
+                       (posType == POSITION_TYPE_BUY  && newSL < currentSL - SymbolInfoDouble(symbol, SYMBOL_POINT) * 0.5) ||
+                       (posType == POSITION_TYPE_SELL && newSL > currentSL + SymbolInfoDouble(symbol, SYMBOL_POINT) * 0.5);
+         if(looser)
+           {
+            m_lastResultClass = OM_RESULT_REJECTED;
+            Print("OrderManager: MODIFY rechazado — el SL solicitado (", newSL,
+                  ") aflojaría el SL vigente (", currentSL, ").");
+            return false;
+           }
+        }
 
       for(int attempt = 1; attempt <= m_maxRetries + 1; attempt++)
         {

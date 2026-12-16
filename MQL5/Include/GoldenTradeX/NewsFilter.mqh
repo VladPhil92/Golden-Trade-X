@@ -41,7 +41,11 @@ private:
 
    void DetectServerOffset()
      {
-      m_serverOffset = (int)MathRound((double)(TimeCurrent() - TimeGMT()) / 3600.0);
+      // TimeTradeServer() es válido con el mercado cerrado; TimeCurrent() es la
+      // hora del último tick y arrojaría un offset erróneo en fin de semana.
+      datetime serverNow = TimeTradeServer();
+      if(serverNow <= 0) serverNow = TimeCurrent();
+      m_serverOffset = (int)MathRound((double)(serverNow - TimeGMT()) / 3600.0);
       MqlDateTime dt;
       TimeToStruct(TimeCurrent(), dt);
       m_offsetDateKey = dt.year * 10000 + dt.mon * 100 + dt.day;

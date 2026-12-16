@@ -122,6 +122,54 @@ void OnStart()
    AssertEq(capOff.GetPortfolioRiskUsed(), 0.0,
             "Cap OFF: RegisterOpenRisk no acumula");
 
+   //--- CEP-01-C: margen no verificable falla cerrado (nunca "sin restricción")
+   AssertTrue(rm.MarginGuardAllows(true, 125.0), "Margen positivo verificado se admite");
+   AssertFalse(rm.MarginGuardAllows(false, 125.0), "OrderCalcMargin fallido se rechaza");
+   AssertFalse(rm.MarginGuardAllows(true, 0.0), "Margen cero se rechaza");
+   AssertFalse(rm.MarginGuardAllows(true, -1.0), "Margen negativo se rechaza");
+   AssertFalse(rm.MarginGuardAllows(true, MathSqrt(-1.0)), "Margen NaN se rechaza");
+   AssertFalse(rm.MarginGuardAllows(false, 0.0), "Fallo con margen cero se rechaza");
+
+   //--- CEP-01-B: reserva atómica previa al envío respeta el cap agregado
+   CRiskManager reserve;
+   reserve.Init(1.0, 4.0, 1, 350, testMagic + 3, 3, 8.0);
+   reserve.InitPortfolioCap(true, 1.5);
+   AssertEq(reserve.GetPortfolioRiskUsed(), 0.0, "Reserva: parte de 0");
+   AssertTrue(reserve.ReservePortfolioRisk(1.0), "Primera reserva 1.0% bajo cap 1.5% se admite");
+   AssertFalse(reserve.ReservePortfolioRisk(1.0), "Segunda reserva 1.0% superaría el cap y se rechaza");
+   AssertEq(reserve.GetPortfolioRiskUsed(), 1.0, "Reserva rechazada no altera el agregado");
+   AssertFalse(reserve.ReservePortfolioRisk(0.0), "Reserva de riesgo 0 se rechaza");
+   AssertFalse(reserve.ReservePortfolioRisk(-0.5), "Reserva negativa se rechaza");
+   AssertTrue(reserve.ReservePortfolioRisk(0.5), "Reserva que alcanza exactamente el cap se admite");
+   reserve.CancelPortfolioReservation(0.5);
+   AssertEq(reserve.GetPortfolioRiskUsed(), 1.0, "Cancelar reserva devuelve su riesgo");
+   reserve.CommitPortfolioRisk(990101, 1.0, 0.9);
+   AssertEq(reserve.GetPortfolioRiskUsed(), 0.9, "Commit sustituye la reserva por el riesgo real");
+   reserve.CommitPortfolioRisk(990101, 1.0, 0.9);
+   AssertEq(reserve.GetPortfolioRiskUsed(), 0.9, "Commit repetido es idempotente");
+   reserve.ReleaseOpenRisk(990101);
+   AssertEq(reserve.GetPortfolioRiskUsed(), 0.0, "Liberar la posición devuelve el agregado a 0");
+
+   CRiskManager reserveOff;
+   reserveOff.Init(1.0, 4.0, 1, 350, testMagic + 5, 3, 8.0);
+   reserveOff.InitPortfolioCap(false, 1.5);
+   AssertTrue(reserveOff.ReservePortfolioRisk(5.0), "Cap OFF: reserva siempre admitida");
+   AssertEq(reserveOff.GetPortfolioRiskUsed(), 0.0, "Cap OFF: reserva no toca estado compartido");
+
+   //--- Pérdidas consecutivas sobreviven a un reinicio dentro de la misma semana
+   CRiskManager first;
+   first.Init(1.0, 4.0, 1, 350, testMagic + 4, 3, 8.0);
+   first.RegisterTradeResult(1.0);
+   first.RegisterTradeResult(-1.0);
+   first.RegisterTradeResult(-1.0);
+   first.RegisterTradeResult(-1.0);
+   AssertTrue(first.IsConsecutiveLossLimitReached(), "Limite alcanzado antes del reinicio");
+   CRiskManager restarted;
+   restarted.Init(1.0, 4.0, 1, 350, testMagic + 4, 3, 8.0);
+   AssertTrue(restarted.IsConsecutiveLossLimitReached(),
+              "Reinicio en la misma semana conserva el limite de perdidas consecutivas");
+   restarted.RegisterTradeResult(1.0);
+
    Print("=== TestRiskManager END | PASS=", g_pass, " FAIL=", g_fail, " ===");
    if(g_fail == 0) Print(">>> ALL TESTS PASSED <<<");
    else            Print(">>> ", g_fail, " TEST(S) FAILED <<<");
