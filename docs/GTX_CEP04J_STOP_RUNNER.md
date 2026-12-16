@@ -83,3 +83,7 @@ Native Windows validation remains pending. No collector integration.
 - Sin consola, la prueba falla (`DEFERRED`), no se omite.
 - Cada caso imprime `CEP04J_NATIVE_EVIDENCE {json}` con SHA git, Python/Windows, resultado, ruta y hash de transporte del diario, y confirmación de limpieza; con `GTX_CEP04J_EVIDENCE_DIR` también lo escribe a un archivo exclusivo. Los omitidos no cuentan como PASS.
 - Solo procesos sintéticos; nunca MT5 ni el colector. Sigue sin ejecutarse en Windows.
+
+- Si falla la preparación (readiness) y el worker no se adjuntó, `cleanup_synthetic` lo localiza como hijo directo del parent retenido (creado después de él) y lo termina por su propio handle; la prueba `unattached_worker_cleanup` lo verifica.
+- Todo caso nativo registra evidencia aunque falle pronto (sin consola, spawn, readiness): contexto `native_case` con etapa alcanzada y fallo.
+- Las pruebas nativas lanzan el intérprete base (`sys._base_executable`): el `python.exe` de un venv es un lanzador que crea el intérprete real como hijo y rompería la verificación de linaje.

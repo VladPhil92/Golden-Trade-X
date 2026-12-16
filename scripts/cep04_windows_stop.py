@@ -134,6 +134,26 @@ def _parent_of(pid):
         k.CloseHandle(snap)
 
 
+def _children_of(pid):
+    """Direct children of `pid`; valid while the caller holds a handle to `pid`."""
+    k = _k32()
+    snap = k.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snap or snap == INVALID_HANDLE:
+        raise OSError("snapshot failed")
+    try:
+        entry = _PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        found = []
+        ok = k.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            if entry.th32ParentProcessID == pid and entry.th32ProcessID != pid:
+                found.append(entry.th32ProcessID)
+            ok = k.Process32NextW(snap, ctypes.byref(entry))
+        return found
+    finally:
+        k.CloseHandle(snap)
+
+
 def _regular_snapshot(info, limit):
     if (not stat.S_ISREG(info.st_mode)
             or getattr(info, "st_file_attributes", 0) & 0x400
@@ -262,6 +282,30 @@ class WindowsStopBackend:
         if not self._terminable:
             raise RuntimeError("backend not created for synthetic cleanup")
         evidence = {}
+        # Children never attached (e.g. readiness failed) are found through the
+        # retained parent handle, so its PID cannot have been reused. Each one
+        # must have been created after the parent, and is ended via its own handle.
+        extra = []
+        if self.parent is not None:
+            attached = self.worker.pid if self.worker is not None else None
+            parent_created = self.parent.creation_time()
+            for child_pid in _children_of(self.parent.pid):
+                if child_pid == attached:
+                    continue
+                handle = ProcessHandle(child_pid, True)
+                try:
+                    if handle.creation_time() < parent_created:
+                        continue  # not provably ours; left untouched, reported below
+                    forced = not handle.wait(0)
+                    if forced:
+                        handle.terminate()
+                    if not handle.wait(timeout_ms):
+                        raise OSError("unattached child still alive after cleanup")
+                    extra.append({"pid": child_pid, "forced": forced,
+                                  "exit_code": handle.exit_code()})
+                finally:
+                    handle.close()
+        evidence["unattached_children"] = extra
         for name, handle in (("worker", self.worker), ("parent", self.parent)):
             if handle is None:
                 evidence[name] = None
