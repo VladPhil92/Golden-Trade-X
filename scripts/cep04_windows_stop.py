@@ -124,7 +124,7 @@ class WindowsStopBackend:
         self._k = _k32()
         self.marker_path, self.evidence_dir = marker_path, evidence_dir
         self.worker = self.parent = None
-        self._last_inventory, self._sent = None, False
+        self._sent = False
         self.process = subprocess.Popen(
             argv, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -173,15 +173,20 @@ class WindowsStopBackend:
                 marker = fh.read().strip()
         except FileNotFoundError:
             marker = None
-        # Content-hash equality across two reads only; does not prove that
-        # every worker's output is present or final. Limitation is deliberate.
-        inventory = self._inventory()
-        stable = inventory == self._last_inventory
-        self._last_inventory = inventory
+        # Exits first, inventory after: a write that lands before the exit is
+        # then visible in the listings. Stability needs both processes exited
+        # and two consecutive content-hash listings taken AFTER that point to
+        # match. It does not prove every worker's output is present or final.
         parent_done = self.parent.exited()
+        workers_done = self.worker.exited()
+        code = self.parent.exit_code() if parent_done else None
+        stable = False
+        if parent_done and workers_done:
+            first = self._inventory()
+            stable = first == self._inventory()
         return {"marker_plan": marker, "parent_exited": parent_done,
-                "workers_exited": self.worker.exited(), "inventory_stable": stable,
-                "exit_code": self.parent.exit_code() if parent_done else None}
+                "workers_exited": workers_done, "inventory_stable": stable,
+                "exit_code": code}
 
     def close(self):
         for h in (self.worker, self.parent):

@@ -284,6 +284,50 @@ def test_failed_delivery_remains_uncertain_and_tail_incomplete(tmp_path):
     assert report["delivery_unknown"]
 
 
+def test_backend_inventory_is_read_after_exit_and_twice(tmp_path):
+    """Logic check with injected handles; runs on any OS (module imports lazily-safe)."""
+    from scripts import cep04_windows_stop as w
+
+    class Handle:
+        def __init__(self, on_exited=None):
+            self.on_exited, self.done = on_exited, True
+
+        def exited(self):
+            if self.on_exited:
+                self.on_exited()
+            return self.done
+
+        def exit_code(self):
+            return 130
+
+    b = object.__new__(w.WindowsStopBackend)
+    (tmp_path / "marker.txt").write_text(PLAN)
+    b.marker_path, b.evidence_dir = tmp_path / "marker.txt", tmp_path
+    # Evidence written while the exit is being observed must not look stable.
+    calls = {"n": 0}
+
+    def write_late():
+        calls["n"] += 1
+        (tmp_path / f"late{calls['n']}.txt").write_text("x")
+
+    b.parent, b.worker = Handle(write_late), Handle()
+    snap = b.snapshot()
+    assert snap["parent_exited"] and snap["workers_exited"] and snap["inventory_stable"]
+    # A file changing between the two post-exit listings is unstable.
+    original = b._inventory
+    state = {"n": 0}
+
+    def flapping():
+        state["n"] += 1
+        return (("f", str(state["n"])),)
+
+    b._inventory = flapping
+    assert b.snapshot()["inventory_stable"] is False
+    b._inventory = original
+    b.worker.done = False
+    assert b.snapshot()["inventory_stable"] is False and b.snapshot()["exit_code"] == 130
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 WORKER_SRC = (
     "import signal,sys,time,pathlib\n"
