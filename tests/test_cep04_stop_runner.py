@@ -236,6 +236,54 @@ def test_cumulative_byte_budget_enforced_before_append(tmp_path, monkeypatch):
         assert not j.poisoned
 
 
+
+
+def test_wrong_plan_and_reused_journal_never_deliver(tmp_path):
+    fake, clock = Fake(), Clock()
+    with r.StopJournal(tmp_path / "bind.jsonl", H("other")) as j:
+        with pytest.raises(ValueError, match="exact plan"):
+            r.run(fake, j, PLAN, PARENT, WORKER, RECEIPTS, clock, clock.sleep)
+        assert j.count == 1
+    with r.StopJournal(tmp_path / "reuse.jsonl", PLAN) as j:
+        j.record("begin", {})
+        with pytest.raises(ValueError, match="fresh journal"):
+            r.run(fake, j, PLAN, PARENT, WORKER, RECEIPTS, clock, clock.sleep)
+    assert fake.delivered == 0
+
+
+def test_writer_enforces_byte_budget_before_append(tmp_path, monkeypatch):
+    path = tmp_path / "budget.jsonl"
+    with r.StopJournal(path, PLAN) as j:
+        original = path.read_bytes()
+        monkeypatch.setattr(r, "MAX_BYTES", len(original))
+        with pytest.raises(ValueError, match="byte budget"):
+            j.record("begin", {})
+        assert j.count == 1 and not j.poisoned
+    assert path.read_bytes() == original
+
+
+def test_fsync_failure_poisoned_no_delivery(tmp_path, monkeypatch):
+    fake, clock = Fake(), Clock()
+    with r.StopJournal(tmp_path / "fsync.jsonl", PLAN) as j:
+        def fail(_fd):
+            raise OSError("synthetic fsync failure")
+        monkeypatch.setattr(r.os, "fsync", fail)
+        with pytest.raises(OSError, match="fsync failure"):
+            r.run(fake, j, PLAN, PARENT, WORKER, RECEIPTS, clock, clock.sleep)
+        assert j.poisoned
+        with pytest.raises(ValueError, match="unavailable"):
+            j.record("intent", {})
+    assert fake.delivered == 0
+
+
+def test_failed_delivery_remains_uncertain_and_tail_incomplete(tmp_path):
+    _, rep, path = go(tmp_path, Fake(deliver_raises=True))
+    assert rep["delivery_recorded"] and rep["delivery_unknown"]
+    report = r.inspect_bytes(path.read_bytes() + b"partial", PLAN)
+    assert report["status"] == "INCOMPLETE_REVIEW_REQUIRED"
+    assert report["delivery_unknown"]
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 WORKER_SRC = (
     "import signal,sys,time,pathlib\n"

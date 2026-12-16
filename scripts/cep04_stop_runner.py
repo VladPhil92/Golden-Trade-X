@@ -178,8 +178,10 @@ def run(backend, journal, plan, parent, worker_scope, receipts, clock_ns, sleep,
     consistent exit observation (code 130), never by deliver()'s result.
     Any backend exception is journaled and defers; nothing is retried.
     """
-    if journal.plan != plan or journal.count != 1:
-        raise ValueError("journal is not a fresh journal for this plan")
+    if journal.plan != plan:
+        raise ValueError("journal was not created for the exact plan")
+    if journal.count != 1:
+        raise ValueError("a fresh journal is required")
     state = model.begin(plan, parent, worker_scope, clock_ns(), receipts)
     journal.record("begin", {"requested_ns": state.requested_ns, "parent": parent,
                              "worker_scope": worker_scope, "receipts": list(receipts)})
