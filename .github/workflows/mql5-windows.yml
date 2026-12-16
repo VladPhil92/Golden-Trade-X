@@ -79,6 +79,7 @@ jobs:
     if: always()
     needs: [mql5-verification]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Enforce MetaTrader verification result
         shell: bash
