@@ -146,3 +146,60 @@ class DeliveryTests(unittest.TestCase):
                 delivery.deliver(root, **self.args)
         with self.assertRaises(NotImplementedError):
             delivery._adapter("other")
+
+    def _retained(self):
+        raw = delivery.receipt_bytes(delivery.deliver(self.root, **self.args))
+        return dict(self.args, receipt=raw, expected_receipt_sha256=digest(raw))
+
+    def test_read_only_reconciliation(self):
+        args = self._retained()
+        with patch.object(self.backend, "publish_verified_zip") as publish:
+            result = delivery.reconcile(self.root, **args)
+            self.assertEqual(result, delivery.reconcile(self.root, **args))
+            publish.assert_not_called()
+        self.assertEqual(result["status"], "RECONCILED_REVIEW_REQUIRED")
+        self.assertEqual(result["receipt_sha256"], args["expected_receipt_sha256"])
+        self.assertFalse(any(v for k, v in result.items() if k.endswith("_authorized")))
+        self.assertTrue(self.final.samefile(self.stage))
+        self.assertEqual(self.final.read_bytes(), args["raw"])
+        self.assertEqual(set(self.root.iterdir()), {self.stage, self.final})
+
+    def test_reject_even_repinned_receipt(self):
+        args = self._retained()
+        raw = args["receipt"]
+        for altered in (raw.rstrip(), raw.replace(b'"schema":1', b'"schema":true'),
+                        raw.replace(b'false', b'true'), b'{"schema":1,' + raw[1:],
+                        raw.replace(b'"file_count":2', b'"file_count":3'),
+                        b"x" * 4097, bytearray(raw)):
+            with self.subTest(length=len(altered)), self.assertRaises(ValueError):
+                delivery.reconcile(self.root, **dict(args, receipt=altered,
+                                                     expected_receipt_sha256=digest(altered)))
+
+    def test_recheck_all_retained_inputs(self):
+        args = self._retained()
+        changes = [{key: "0" * 64} for key in args if key.endswith("_sha256")]
+        changes.extend([dict(expected_paths=("stop.jsonl",)), dict(raw=b"changed")])
+        with patch.object(self.backend, "inspect") as inspect:
+            for change in changes:
+                with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                    delivery.reconcile(self.root, **dict(args, **change))
+            inspect.assert_not_called()
+
+    def test_missing_or_replaced_link_is_preserved(self):
+        args = self._retained()
+        self.final.unlink()
+        with self.assertRaises(OSError):
+            delivery.reconcile(self.root, **args)
+        self.assertFalse(self.final.exists())
+        self.final.write_bytes(args["raw"])
+        with self.assertRaises(OSError):
+            delivery.reconcile(self.root, **args)
+        self.assertFalse(self.final.samefile(self.stage))
+        self.assertEqual(self.stage.read_bytes(), args["raw"])
+
+    def test_changed_linked_content_is_preserved(self):
+        args = self._retained()
+        self.final.write_bytes(b"changed")
+        with self.assertRaises(OSError):
+            delivery.reconcile(self.root, **args)
+        self.assertEqual(self.stage.read_bytes(), b"changed")

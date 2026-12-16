@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04L — Revisión posterior de entregas conservadas (16 diciembre 2026)
+
+[Implementación](../scripts/cep04_delivery.py) · [Pruebas](../tests/test_cep04_delivery.py) · [Contrato](GTX_CEP04L_RECONCILIATION.md)
+
+El candidato reconstruye el recibo desde el ZIP y las huellas externas, coteja sus bytes y verifica los dos enlaces en modo de lectura. Se aprobaron 13 pruebas locales en Linux. Pendientes CI, revisión del commit y validación posterior a la integración. La revisión deja 14.1 / #302 en DEFERRED y mantiene congelada 14.2.
+
 ## CEP-04K — Entrega offline de evidencia de parada (16 diciembre 2026)
 
 [Implementación](../scripts/cep04_delivery.py) · [Pruebas](../tests/test_cep04_delivery.py) · [Contrato](GTX_CEP04K_DELIVERY.md)
 
-El candidato une la verificación del manifiesto y ZIP, la reproducción del diario y la comprobación posterior de la publicación. Ocho pruebas locales aprobadas en Linux. Pendientes de revisión e integración y de validación en Windows. Sigue vigente 14.1 / #302 DEFERRED. Sin autorización de adquisición, entrenamiento u órdenes.
+La entrega une la verificación del manifiesto y ZIP, la reproducción del diario y la comprobación posterior de la publicación. Integrado por [#386](https://github.com/VladPhil92/Golden-Trade-X/pull/386) en `b6643b51dcd8ea71386415ac3c86a8fea0917bac`. Los cuatro flujos posteriores a la integración pasaron, incluido el trabajo de Windows en [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49882809389). Sigue vigente 14.1 / #302 DEFERRED. Sin autorización de adquisición, entrenamiento u órdenes.
 
 ## CEP-04J — Diario de parada write-ahead y backend Windows (16 diciembre 2026)
 
