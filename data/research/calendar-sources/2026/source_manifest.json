@@ -1,0 +1,40 @@
+{
+  "approved": false,
+  "captured_at_utc": "2026-12-16T14:23:54Z",
+  "counts_by_year": {
+    "2026": {
+      "CPI": 12,
+      "FOMC": 8,
+      "NFP": 12
+    }
+  },
+  "end_year": 2026,
+  "live_trading_authorized": false,
+  "methodology": "OFFICIAL_CALENDAR_SOURCE_SNAPSHOT_V1",
+  "real_capital_authorized": false,
+  "schema_version": 1,
+  "source_authorities": [
+    "BLS",
+    "FEDERAL_RESERVE"
+  ],
+  "sources": [
+    {
+      "authority": "BLS",
+      "parsed_event_count": 24,
+      "sha256": "1e1c700ec73ff073c990663942763dc8a3fd220eaf8f62f33a5d1ac00ccdf26c",
+      "size_bytes": 100877,
+      "snapshot_name": "bls-2026.html",
+      "url": "https://www.bls.gov/schedule/2026/",
+      "year": 2026
+    },
+    {
+      "authority": "FEDERAL_RESERVE",
+      "parsed_event_count": 8,
+      "sha256": "266b8819d211841a8729bb702858edd54339f52dd14135fe9276a098ca89d7ef",
+      "size_bytes": 169275,
+      "snapshot_name": "fomccalendars.html",
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    }
+  ],
+  "start_year": 2026
+}
