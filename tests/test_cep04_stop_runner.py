@@ -422,6 +422,25 @@ def test_bounded_read_rejects_changed_metadata(tmp_path, monkeypatch):
         w._bounded_read(path, 8)
 
 
+def test_snapshot_ignores_windows_ctime_jitter_only_on_windows(monkeypatch):
+    import stat
+    from types import SimpleNamespace
+    from scripts import cep04_windows_stop as w
+
+    def info(ctime):
+        return SimpleNamespace(st_mode=stat.S_IFREG | 0o644, st_size=3, st_dev=1, st_ino=2,
+                               st_mtime_ns=5, st_ctime_ns=ctime)
+
+    monkeypatch.setattr(w, "_COMPARE_CTIME", False)  # Windows behaviour
+    assert w._regular_snapshot(info(10), 8) == w._regular_snapshot(info(11), 8)
+    # Every other field still counts.
+    other = info(10)
+    other.st_mtime_ns = 6
+    assert w._regular_snapshot(info(10), 8) != w._regular_snapshot(other, 8)
+    monkeypatch.setattr(w, "_COMPARE_CTIME", True)  # POSIX behaviour
+    assert w._regular_snapshot(info(10), 8) != w._regular_snapshot(info(11), 8)
+
+
 def test_bounded_read_rejects_nonregular_entry(tmp_path):
     from scripts import cep04_windows_stop as w
 

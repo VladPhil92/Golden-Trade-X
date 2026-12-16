@@ -98,3 +98,7 @@ that ambiguous process. Two injected-handle regression cases cover stale
 creation time and changed lineage. This is not a complete process-tree
 containment guarantee; native Windows validation remains required. No runtime
 or collector use is authorized.
+
+## Metadatos en Windows (medición del 16-dic)
+
+En el PC de Windows 11 / Python 3.12.10, de 300 archivos recién escritos, 50 mostraron `st_ctime_ns` distinto entre `os.lstat(ruta)` y `os.fstat(fd)`; ningún otro campo (dev, ino, tamaño, mtime) difirió. Provocó un DEFERRED intermitente en la prueba nativa de parada. En Windows `_regular_snapshot` ya no compara `st_ctime_ns` (es el tiempo de creación); en otros sistemas sí. Sigue valiendo la limitación documentada: no es una garantía ante escritores concurrentes adversarios.

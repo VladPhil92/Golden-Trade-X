@@ -30,6 +30,7 @@ TH32CS_SNAPPROCESS = 0x2
 INVALID_HANDLE = ctypes.c_void_p(-1).value
 MAX_FILES, MAX_FILE_BYTES = 64, 1024 * 1024
 MAX_MARKER_BYTES = 66
+_COMPARE_CTIME = sys.platform != "win32"
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -159,8 +160,12 @@ def _regular_snapshot(info, limit):
             or getattr(info, "st_file_attributes", 0) & 0x400
             or not 0 <= info.st_size <= limit):
         raise ValueError("unexpected evidence file or byte budget")
-    return (info.st_dev, info.st_ino, info.st_size,
-            info.st_mtime_ns, info.st_ctime_ns)
+    snapshot = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    # On Windows st_ctime is the creation time, and path-based os.lstat and
+    # handle-based os.fstat disagree on it intermittently (measured: 50 of 300
+    # freshly written files, no other field differed). It is not a usable
+    # change signal there; elsewhere it is.
+    return snapshot + (info.st_ctime_ns,) if _COMPARE_CTIME else snapshot
 
 
 def _bounded_read(path, limit):
