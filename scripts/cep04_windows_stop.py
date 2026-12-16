@@ -23,6 +23,7 @@ from ctypes import wintypes
 CTRL_BREAK_EVENT = 1
 SYNCHRONIZE = 0x00100000
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_TERMINATE = 0x0001
 WAIT_OBJECT_0, WAIT_TIMEOUT, WAIT_FAILED = 0, 0x102, 0xFFFFFFFF
 STILL_ACTIVE = 259
 TH32CS_SNAPPROCESS = 0x2
@@ -50,6 +51,7 @@ def _k32():
     k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
     k.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     k.CloseHandle.argtypes = [ctypes.c_void_p]
+    k.TerminateProcess.argtypes = [ctypes.c_void_p, wintypes.UINT]
     k.GenerateConsoleCtrlEvent.argtypes = [wintypes.DWORD, wintypes.DWORD]
     k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
     k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
@@ -65,12 +67,28 @@ def _pid(value):
 
 
 class ProcessHandle:
-    def __init__(self, pid):
+    def __init__(self, pid, terminable=False):
         self._k = _k32()
-        self._h = self._k.OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, _pid(pid))
+        access = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+        # PROCESS_TERMINATE is requested only for explicitly synthetic test cleanup.
+        self._h = self._k.OpenProcess(access | (PROCESS_TERMINATE if terminable else 0), 0, _pid(pid))
         if not self._h:
             raise OSError("cannot open process handle")
-        self.pid = pid
+        self.pid, self.terminable = pid, terminable
+
+    def wait(self, milliseconds):
+        result = self._k.WaitForSingleObject(self._h, milliseconds)
+        if result == WAIT_OBJECT_0:
+            return True
+        if result == WAIT_TIMEOUT:
+            return False
+        raise OSError("wait failed")
+
+    def terminate(self):
+        if not self.terminable:
+            raise RuntimeError("handle was not opened for synthetic cleanup")
+        if not self._k.TerminateProcess(self._h, 1):
+            raise OSError("terminate failed")
 
     def exited(self):
         result = self._k.WaitForSingleObject(self._h, 0)
@@ -147,7 +165,7 @@ def _bounded_read(path, limit):
 class WindowsStopBackend:
     """Owns a synthetic parent started in its own group; use as a context manager."""
 
-    def __init__(self, argv, marker_path, evidence_dir):
+    def __init__(self, argv, marker_path, evidence_dir, synthetic_cleanup=False):
         if (type(argv) is not list or not argv or not all(type(a) is str for a in argv)
                 or not os.path.isdir(evidence_dir)):
             raise ValueError("invalid backend arguments")
@@ -155,11 +173,12 @@ class WindowsStopBackend:
         self.marker_path, self.evidence_dir = marker_path, evidence_dir
         self.worker = self.parent = None
         self._sent = False
+        self._terminable = synthetic_cleanup is True
         self.process = subprocess.Popen(
             argv, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
-            self.parent = ProcessHandle(self.process.pid)
+            self.parent = ProcessHandle(self.process.pid, self._terminable)
         except BaseException:
             self.close()
             raise
@@ -167,7 +186,7 @@ class WindowsStopBackend:
     def attach_worker(self, worker_pid):
         """Accept only a direct child of the owned parent, created after it."""
         _pid(worker_pid)
-        handle = ProcessHandle(worker_pid)
+        handle = ProcessHandle(worker_pid, self._terminable)
         try:
             if (worker_pid == self.process.pid or _parent_of(worker_pid) != self.process.pid
                     or handle.creation_time() < self.parent.creation_time()):
@@ -180,6 +199,9 @@ class WindowsStopBackend:
     def deliver(self):
         if self._sent or self.worker is None:
             raise RuntimeError("stop already requested or worker not attached")
+        # Same retained worker handle as at attach time; re-check lineage while it lives.
+        if not self.worker.exited() and _parent_of(self.worker.pid) != self.process.pid:
+            raise ValueError("worker lineage changed before delivery")
         self._sent = True
         return bool(self._k.GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, self.process.pid))
 
@@ -222,6 +244,29 @@ class WindowsStopBackend:
         return {"marker_plan": marker, "parent_exited": parent_done,
                 "workers_exited": workers_done, "inventory_stable": stable,
                 "exit_code": code}
+
+    def cleanup_synthetic(self, timeout_ms=5000):
+        """Test-only: end OWN synthetic processes through the retained handles.
+
+        Worker first, then parent; each wait is bounded. Returns evidence of
+        what exited on its own, what had to be forced, and the exit codes.
+        Raises if any process is still alive afterwards. Never used on MT5.
+        """
+        if not self._terminable:
+            raise RuntimeError("backend not created for synthetic cleanup")
+        evidence = {}
+        for name, handle in (("worker", self.worker), ("parent", self.parent)):
+            if handle is None:
+                evidence[name] = None
+                continue
+            forced = False
+            if not handle.wait(0):
+                forced = True
+                handle.terminate()
+            if not handle.wait(timeout_ms):
+                raise OSError(f"{name} still alive after cleanup")
+            evidence[name] = {"forced": forced, "exit_code": handle.exit_code()}
+        return evidence
 
     def close(self):
         for h in (self.worker, self.parent):

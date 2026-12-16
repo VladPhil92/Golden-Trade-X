@@ -75,3 +75,11 @@ synthetic directory; they do not establish hostile-path safety, atomic
 snapshots, independent custody or complete worker inventory. Three additional
 regression tests exercise budgets, metadata changes and nonregular entries.
 Native Windows validation remains pending. No collector integration.
+
+## Gate nativo: limpieza y evidencia (revisión de cierre)
+
+- La limpieza de la prueba nativa usa los handles retenidos del backend (`cleanup_synthetic`, solo con `synthetic_cleanup=True`): primero worker, luego parent, espera acotada y error si algo sigue vivo. Ya no hay `taskkill` por PID tras soltar handles. `PROCESS_TERMINATE` solo se pide en ese modo de prueba.
+- `deliver()` revalida el linaje del worker (hijo directo del parent propio) con el handle retenido antes de enviar.
+- Sin consola, la prueba falla (`DEFERRED`), no se omite.
+- Cada caso imprime `CEP04J_NATIVE_EVIDENCE {json}` con SHA git, Python/Windows, resultado, ruta y hash de transporte del diario, y confirmación de limpieza; con `GTX_CEP04J_EVIDENCE_DIR` también lo escribe a un archivo exclusivo. Los omitidos no cuentan como PASS.
+- Solo procesos sintéticos; nunca MT5 ni el colector. Sigue sin ejecutarse en Windows.

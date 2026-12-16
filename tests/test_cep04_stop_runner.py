@@ -1,5 +1,6 @@
 """Synthetic runner/journal checks everywhere; native process cases only on Windows."""
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -452,32 +453,65 @@ while True:
 """
 
 
+def _console_attached():
+    import ctypes
+    buf = (ctypes.c_uint32 * 4)()
+    return ctypes.WinDLL("kernel32").GetConsoleProcessList(buf, 4) > 0
+
+
+def _record_evidence(tmp_path, case, result, journal_path, extra):
+    """Print (and optionally persist) per-case evidence: exact SHA, platform, hashes."""
+    import platform
+    try:
+        sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                             timeout=10, check=False).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        sha = "unknown"
+    transport = hashlib.sha256(journal_path.read_bytes()).hexdigest() if journal_path else None
+    record = {"case": case, "result": result, "git_sha": sha, "python": sys.version,
+              "platform": platform.platform(), "journal": str(journal_path),
+              "journal_transport_sha256": transport, **extra}
+    print("CEP04J_NATIVE_EVIDENCE " + json.dumps(record, sort_keys=True))
+    target = os.environ.get("GTX_CEP04J_EVIDENCE_DIR")
+    if target:
+        with open(os.path.join(target, f"{case}.json"), "x", encoding="ascii") as fh:
+            json.dump(record, fh, sort_keys=True)
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="native Windows control path")
 def test_native_ctrl_break_stops_synthetic_group(tmp_path):
     from scripts import cep04_windows_stop as w
+    # No console means the gate stays DEFERRED: fail loudly, never skip into a false PASS.
+    if not _console_attached():
+        pytest.fail("no console attached; native stop gate remains DEFERRED")
     ev = tmp_path / "ev"
     ev.mkdir()
     (tmp_path / "parent.py").write_text(PARENT_SRC)
     argv = [sys.executable, str(tmp_path / "parent.py"), str(ev), PLAN, WORKER_SRC]
-    backend = w.WindowsStopBackend(argv, ev / "marker.txt", ev)
+    backend = w.WindowsStopBackend(argv, ev / "marker.txt", ev, synthetic_cleanup=True)
+    cleanup, result, journal_path = None, "FAIL", tmp_path / "stop.jsonl"
     try:
         deadline = time.time() + 15
         while not (ev / "ready").exists() and time.time() < deadline:
             time.sleep(0.05)
         assert (ev / "ready").exists()
         backend.attach_worker(int((ev / "worker.pid").read_text()))
-        clock = time.monotonic_ns
-        with r.StopJournal(tmp_path / "stop.jsonl", PLAN) as j:
-            out = r.run(backend, j, PLAN, PARENT, WORKER, RECEIPTS, clock, time.sleep)
-        rep = r.inspect_bytes((tmp_path / "stop.jsonl").read_bytes(), PLAN)
+        with r.StopJournal(journal_path, PLAN) as j:
+            out = r.run(backend, j, PLAN, PARENT, WORKER, RECEIPTS, time.monotonic_ns, time.sleep)
+        rep = r.inspect_bytes(journal_path.read_bytes(), PLAN)
         assert out == "STOPPED_REVIEW_REQUIRED", rep
         assert rep["delivery_recorded"] and backend.process.wait(timeout=5) == 130
+        assert backend.worker.wait(5000) and backend.worker.exit_code() == 130
+        result = "PASS"
     finally:
-        pid = backend.process.pid
-        backend.close()
-        # Test-owned synthetic tree only: parent and its worker, then handles are gone.
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
-        backend.process.wait(timeout=10)
+        # Retained handles, bounded waits; nothing is released before exit is confirmed.
+        try:
+            cleanup = backend.cleanup_synthetic()
+        finally:
+            backend.close()
+        _record_evidence(tmp_path, "ctrl_break_stops_group", result, journal_path,
+                         {"cleanup": cleanup})
+    assert cleanup["parent"]["forced"] is False and cleanup["worker"]["forced"] is False
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="native Windows control path")
@@ -488,7 +522,9 @@ def test_native_rejects_foreign_worker_and_bad_arguments(tmp_path):
     with pytest.raises(ValueError):
         w.WindowsStopBackend([sys.executable], tmp_path / "m", tmp_path / "missing")
     backend = w.WindowsStopBackend(
-        [sys.executable, "-c", "import time; time.sleep(30)"], tmp_path / "m", tmp_path)
+        [sys.executable, "-c", "import time; time.sleep(30)"], tmp_path / "m", tmp_path,
+        synthetic_cleanup=True)
+    cleanup = None
     try:
         with pytest.raises(ValueError):
             backend.attach_worker(backend.process.pid)       # parent itself
@@ -497,6 +533,9 @@ def test_native_rejects_foreign_worker_and_bad_arguments(tmp_path):
         with pytest.raises(RuntimeError):
             backend.deliver()                                # no worker attached
     finally:
-        backend.close()
-        backend.process.kill()
+        try:
+            cleanup = backend.cleanup_synthetic()
+        finally:
+            backend.close()
         backend.process.wait(timeout=10)
+    assert cleanup["parent"]["forced"] is True and cleanup["worker"] is None
