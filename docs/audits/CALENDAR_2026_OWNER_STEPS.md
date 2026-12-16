@@ -28,7 +28,7 @@ desde una estación de trabajo con acceso directo.
    ```
 
    o, para la ventana completa 2021–2026, `scripts/capture-official-calendar.ps1 -EndYear 2026`.
-2. Materializar en modo snapshot con `scripts/materialize_official_calendar.py`
+2. Materializar en modo snapshot verificado (verifica el manifiesto capturado y genera la auditoría que exige el paso 3) con `scripts/materialize_verified_official_calendar.py`
    (`--start-year`, `--end-year`, `--source-dir`, `--output`, `--audit-output`) y revisar la auditoría.
 3. Aprobación y congelación: la decide el propietario. Usar el flujo existente
    (`freeze-economic-calendar-approval.yml` / `scripts/freeze_approved_economic_calendar.py`).
