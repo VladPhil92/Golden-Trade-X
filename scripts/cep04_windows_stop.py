@@ -184,7 +184,11 @@ class WindowsStopBackend:
             raise
 
     def attach_worker(self, worker_pid):
-        """Accept only a direct child of the owned parent, created after it."""
+        """Accept one direct child of the owned parent, created after it."""
+        if self.worker is not None or self.parent is None or self._sent:
+            raise RuntimeError("worker attachment unavailable")
+        if self.parent.exited():
+            raise RuntimeError("parent already exited")
         _pid(worker_pid)
         handle = ProcessHandle(worker_pid, self._terminable)
         try:
@@ -199,8 +203,11 @@ class WindowsStopBackend:
     def deliver(self):
         if self._sent or self.worker is None:
             raise RuntimeError("stop already requested or worker not attached")
-        # Same retained worker handle as at attach time; re-check lineage while it lives.
-        if not self.worker.exited() and _parent_of(self.worker.pid) != self.process.pid:
+        # Re-check both retained identities before requesting a group signal.
+        # This is a conservative preflight, not an atomic proof of liveness.
+        if self.parent is None or self.parent.exited() or self.worker.exited():
+            raise RuntimeError("parent or worker already exited")
+        if _parent_of(self.worker.pid) != self.process.pid:
             raise ValueError("worker lineage changed before delivery")
         self._sent = True
         return bool(self._k.GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, self.process.pid))

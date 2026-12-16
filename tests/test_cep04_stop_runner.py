@@ -428,6 +428,41 @@ def test_bounded_read_rejects_nonregular_entry(tmp_path):
         w._bounded_read(tmp_path, 64)
 
 
+def test_worker_cannot_be_replaced_after_attachment(monkeypatch):
+    from scripts import cep04_windows_stop as w
+
+    b = object.__new__(w.WindowsStopBackend)
+    b.worker = object()
+    b.parent = object()
+    b._sent = False
+
+    def unexpected_open(*args):
+        pytest.fail("must not open a replacement worker handle")
+
+    monkeypatch.setattr(w, "ProcessHandle", unexpected_open)
+    with pytest.raises(RuntimeError, match="attachment unavailable"):
+        b.attach_worker(123)
+
+
+@pytest.mark.parametrize("parent_done,worker_done", [(True, False), (False, True), (True, True)])
+def test_delivery_refuses_already_exited_process(parent_done, worker_done):
+    from types import SimpleNamespace
+    from scripts import cep04_windows_stop as w
+
+    def unexpected_signal(*args):
+        pytest.fail("must not signal after observed exit")
+
+    b = object.__new__(w.WindowsStopBackend)
+    b._sent = False
+    b.parent = SimpleNamespace(exited=lambda: parent_done)
+    b.worker = SimpleNamespace(exited=lambda: worker_done, pid=123)
+    b.process = SimpleNamespace(pid=456)
+    b._k = SimpleNamespace(GenerateConsoleCtrlEvent=unexpected_signal)
+    with pytest.raises(RuntimeError, match="already exited"):
+        b.deliver()
+    assert b._sent is False
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 WORKER_SRC = (
     "import signal,sys,time,pathlib\n"
