@@ -1,0 +1,9 @@
+# CEP-04F — Bounded offline ZIP review
+
+Base 2feda9c4620ec30c746210e1f1c39902fae7153a (#378 integrated, four exact-head workflows passed). The adapter reuses the CEP-04E canonical manifest contract and the read-without-extraction pattern of agent_campaign_scale_evidence_verify.py; the existing scale verifier remains unchanged.
+
+Inputs are immutable ZIP bytes, independently retained ZIP and manifest SHA-256 pins, and an independently specified payload inventory. The archive must contain exactly those payload entries and one manifest.json. The manifest is not a payload entry. The adapter checks original/effective name consistency, exact inventory, regular-file metadata, supported ZIP flags/methods, declared sizes, bounded reads and CRC as implemented by Python zipfile, then reconstructs the canonical manifest and checks its detached pin. No extraction, file-system access, process control or alteration of originals.
+
+Prototype budgets: 32 MiB compressed input, 64 MiB aggregate declared expanded bytes (including manifest), 16 MiB per payload entry, manifest-specific bound, and at most 4096 payload entries. These are conservative design choices, not approved operational limits or measured peak RAM. This reader does not prove canonical ZIP encoding, exhaustive low-level header/deflate consistency, producer authenticity, independent custody or campaign completeness. External pins and inventory remain caller-supplied trust anchors. Filesystem acquisition, atomic publication, recovery and native operational integration remain pending.
+
+34 isolated synthetic pytest instances passed in 0.09 s; published module and test Git blob hashes match the locally executed copies, and the local CEP-04E dependency matches the integrated blob. Full repository CI, exact-head review and eventual integration remain pending; #377 is separate and unchanged. #302 / 14.1 remains DEFERRED. No new acquisition, training, orders or authority changes.
