@@ -294,8 +294,9 @@ class WindowsStopBackend:
                     continue
                 handle = ProcessHandle(child_pid, True)
                 try:
-                    if handle.creation_time() < parent_created:
-                        continue  # not provably ours; left untouched, reported below
+                    if (handle.creation_time() < parent_created
+                            or _parent_of(handle.pid) != self.parent.pid):
+                        raise OSError("unattached child identity not verified")
                     forced = not handle.wait(0)
                     if forced:
                         handle.terminate()

@@ -87,3 +87,14 @@ Native Windows validation remains pending. No collector integration.
 - Si falla la preparación (readiness) y el worker no se adjuntó, `cleanup_synthetic` lo localiza como hijo directo del parent retenido (creado después de él) y lo termina por su propio handle; la prueba `unattached_worker_cleanup` lo verifica.
 - Todo caso nativo registra evidencia aunque falle pronto (sin consola, spawn, readiness): contexto `native_case` con etapa alcanzada y fallo.
 - Las pruebas nativas lanzan el intérprete base (`sys._base_executable`): el `python.exe` de un venv es un lanzador que crea el intérprete real como hijo y rompería la verificación de linaje.
+
+## Revalidation of discovered synthetic children
+
+A child discovered through a process snapshot is not trusted solely on its
+PID and creation time. After opening its retained handle the cleanup routine
+also rechecks the direct parent relationship, and fails closed on mismatch.
+No success receipt is returned and no signal or termination is issued to
+that ambiguous process. Two injected-handle regression cases cover stale
+creation time and changed lineage. This is not a complete process-tree
+containment guarantee; native Windows validation remains required. No runtime
+or collector use is authorized.

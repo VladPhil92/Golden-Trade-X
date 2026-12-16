@@ -464,6 +464,40 @@ def test_delivery_refuses_already_exited_process(parent_done, worker_done):
     assert b._sent is False
 
 
+@pytest.mark.parametrize("created,parent_pid", [(9, 456), (11, 789)])
+def test_synthetic_cleanup_refuses_unverified_discovered_child(monkeypatch, created, parent_pid):
+    from types import SimpleNamespace
+    from scripts import cep04_windows_stop as w
+
+    events = []
+
+    class Candidate:
+        pid = 123
+
+        def creation_time(self):
+            return created
+
+        def wait(self, milliseconds):
+            return False
+
+        def terminate(self):
+            pytest.fail("must never terminate a process with unverified identity")
+
+        def close(self):
+            events.append("closed")
+
+    b = object.__new__(w.WindowsStopBackend)
+    b._terminable = True
+    b.parent = SimpleNamespace(pid=456, creation_time=lambda: 10)
+    b.worker = None
+    monkeypatch.setattr(w, "_children_of", lambda pid: [123])
+    monkeypatch.setattr(w, "ProcessHandle", lambda *args: Candidate())
+    monkeypatch.setattr(w, "_parent_of", lambda pid: parent_pid)
+    with pytest.raises(OSError, match="identity not verified"):
+        b.cleanup_synthetic()
+    assert events == ["closed"]
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 # A venv python.exe is a launcher that spawns the real interpreter as a CHILD, which would
 # break lineage checks; spawn the base interpreter directly.
