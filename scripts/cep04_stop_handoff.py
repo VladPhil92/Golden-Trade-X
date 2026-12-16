@@ -83,11 +83,15 @@ def advance(state, observation):
     if state.phase == "PENDING":
         if (observation.delivery_confirmed is not False
                 or observation.parent_exited is not False
+                or observation.workers_exited is not False
                 or observation.exit_code is not None):
             return defer()
         return replace(state, phase="DELIVERY_REQUESTED", last_ns=now), "REQUEST_STOP_ONCE"
     if observation.delivery_confirmed is not True:
-        if observation.parent_exited is not False or observation.exit_code is not None:
+        # An exit before acknowledged delivery cannot establish controlled stop.
+        if (observation.parent_exited is not False
+                or observation.workers_exited is not False
+                or observation.exit_code is not None):
             return defer()
         return replace(state, last_ns=now), "OBSERVE_ONLY"
     if observation.parent_exited is True and observation.workers_exited is True:
