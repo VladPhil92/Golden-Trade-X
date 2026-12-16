@@ -22,8 +22,9 @@ class StopJournal:
     """Exclusive new file, fsync before acknowledging each record, no resume."""
 
     def __init__(self, path, plan_sha256):
-        pin(plan_sha256)
+        self.plan_sha256 = pin(plan_sha256)
         self.count = 0
+        self.bytes_written = 0
         self.previous = ZERO
         self.poisoned = False
         self.stream = open(path, "xb", buffering=0)  # noqa: SIM115
@@ -39,12 +40,15 @@ class StopJournal:
         if self.count >= MAX_RECORDS:
             raise ValueError("record budget exhausted")
         raw, checksum = line(kind, self.count, self.previous, payload)
+        if self.bytes_written + len(raw) > MAX_BYTES:
+            raise ValueError("journal byte budget exhausted")
         self.poisoned = True
         if self.stream.write(raw) != len(raw):
             raise OSError("short journal write")
         os.fsync(self.stream.fileno())
         self.previous = checksum
         self.count += 1
+        self.bytes_written += len(raw)
         self.poisoned = False
 
     def close(self):
@@ -67,6 +71,7 @@ def inspect_bytes(raw, expected_plan_sha256):
     if len(chunks) > MAX_RECORDS:
         raise ValueError("journal bounds exceeded")
     previous, kinds, final = ZERO, [], None
+    delivery_ok = False
     for seq, chunk in enumerate(chunks):
         record = json.loads(chunk.decode("ascii"))
         if type(record) is not dict or set(record) != {
@@ -78,6 +83,9 @@ def inspect_bytes(raw, expected_plan_sha256):
         if seq == 0 and (record["kind"] != "header" or record["payload"] != {
                 "schema": 1, "plan_sha256": expected_plan_sha256}):
             raise ValueError("invalid journal header")
+        if record["kind"] == "delivery":
+            delivery_ok = (type(record["payload"]) is dict
+                           and record["payload"].get("ok") is True)
         if record["kind"] == "final":
             final = record["payload"]
         kinds.append(record["kind"])
@@ -88,9 +96,10 @@ def inspect_bytes(raw, expected_plan_sha256):
     if kinds.count("intent") > 1 or kinds.count("delivery") > 1 or (delivery and not intent):
         raise ValueError("stop delivered more than once or without intent")
     return {
-        "status": "COMPLETE_REVIEW_REQUIRED" if final is not None else "INCOMPLETE_REVIEW_REQUIRED",
+        "status": ("COMPLETE_REVIEW_REQUIRED" if final is not None and not tail
+                   else "INCOMPLETE_REVIEW_REQUIRED"),
         "intent_recorded": intent, "delivery_recorded": delivery,
-        "delivery_unknown": intent and not delivery,
+        "delivery_unknown": intent and not delivery_ok,
         "final": final, "last_record_sha256": previous,
         "uncommitted_tail_bytes": len(tail),
         "acquisition_authorized": False, "training_authorized": False,
@@ -106,8 +115,13 @@ def run(backend, journal, plan, parent, worker_scope, receipts, clock_ns, sleep,
     parent_exited, workers_exited, inventory_stable, exit_code.
     Any backend exception is journaled and defers; nothing is retried.
     """
+    if (journal.plan_sha256 != plan or journal.count != 1
+            or journal.poisoned or journal.stream.closed):
+        raise ValueError("fresh journal for the exact plan required")
     state = model.begin(plan, parent, worker_scope, clock_ns(), receipts)
-    journal.record("begin", {"requested_ns": state.requested_ns})
+    journal.record("begin", {"requested_ns": state.requested_ns,
+                             "parent": parent, "worker_scope": worker_scope,
+                             "receipts": list(receipts)})
     delivered, attempted = False, False
     for _ in range(MAX_RECORDS - 8):
         try:
