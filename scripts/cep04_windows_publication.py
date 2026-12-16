@@ -2,13 +2,33 @@
 import hashlib
 import os
 import re
-from contextlib import contextmanager
-from pathlib import Path
+from contextlib import ExitStack, contextmanager
+from pathlib import Path, PureWindowsPath
 
 from scripts import cep04_publication as posix
 from scripts.cep04_zip_review import review_zip
 
 MAX_BYTES = posix.MAX_BYTES
+
+
+class _MissingEntry(Exception):
+    """Only a native OPEN_EXISTING file-not-found may establish absence."""
+
+
+def _directory_chain(root):
+    """Conservative Win32 lexical subset, before pathlib normalization."""
+    raw = os.fspath(root)
+    if type(raw) is not str or not re.match(r'^[A-Za-z]:\\', raw):
+        raise ValueError('absolute local drive path required')
+    parts = raw[3:].split('\\')
+    for part in parts:
+        if (not part or part in ('.', '..') or part != part.strip()
+                or part.endswith('.') or any(ord(c) < 32 or c in '<>:"/|?*' for c in part)
+                or re.fullmatch(r'CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³]',
+                                part.split('.')[0].rstrip().upper())):
+            raise ValueError('ambiguous directory path component')
+    path = PureWindowsPath(raw)
+    return (*reversed(path.parents), path)
 
 
 class Native:
@@ -60,29 +80,38 @@ class Native:
 
     @contextmanager
     def directory(self, root):
-        path = Path(root)
-        if (not path.is_absolute() or not re.fullmatch(r'[A-Za-z]:', path.drive)
-                or '..' in path.parts or self.drive(path.anchor) != 3):
-            raise ValueError('absolute local fixed drive required')
-        # Keep the directory open without delete sharing. Ancestors must be trusted.
-        handle = self.open(path, 0x80, 3, 3)
-        try:
-            self.metadata(handle, directory=True)
+        chain = _directory_chain(root)
+        if self.drive(chain[0].anchor) != 3:
+            raise ValueError('local fixed drive required')
+        # Open each prefix separately without following its final reparse point.
+        # Keep every handle open without delete sharing for the whole operation.
+        with ExitStack() as handles:
+            serial = None
+            for prefix in chain:
+                handle = self.open(prefix, 0x80, 3, 3)
+                handles.callback(self.close, handle)
+                identity, _ = self.metadata(handle, directory=True)
+                if serial is not None and identity[0] != serial:
+                    raise ValueError('directory volume changed')
+                serial = identity[0]
             fs = self.c.create_unicode_buffer(32)
             if not self.volume(handle, None, 0, None, None, None, fs, len(fs)):
                 raise self.c.WinError(self.c.get_last_error())
             if fs.value != 'NTFS':
                 raise ValueError('NTFS required')
-            yield path
-        finally:
-            self.close(handle)
+            yield Path(chain[-1])
 
     @contextmanager
     def stream(self, path, *, write=False):
         import msvcrt
         # CREATE_NEW for staging, OPEN_EXISTING for review; no write/delete sharing.
-        handle = self.open(path, 0x40000000 if write else 0x80000000, 1,
-                           1 if write else 3)
+        try:
+            handle = self.open(path, 0x40000000 if write else 0x80000000, 1,
+                               1 if write else 3)
+        except OSError as exc:
+            if not write and getattr(exc, 'winerror', None) == 2:
+                raise _MissingEntry() from exc
+            raise
         try:
             self.metadata(handle)
             fd = msvcrt.open_osfhandle(handle, os.O_BINARY | (os.O_WRONLY if write else os.O_RDONLY))
@@ -103,9 +132,9 @@ class Native:
                         or hashlib.sha256(raw).hexdigest() != pin):
                     return 'INVALID', None
                 return 'MATCH', before[0]
-        except OSError as exc:
-            return ('ABSENT' if getattr(exc, 'winerror', None) == 2 else 'INVALID'), None
-        except ValueError:
+        except _MissingEntry:
+            return 'ABSENT', None
+        except (OSError, ValueError):
             return 'INVALID', None
 
     def write_new(self, path, raw):

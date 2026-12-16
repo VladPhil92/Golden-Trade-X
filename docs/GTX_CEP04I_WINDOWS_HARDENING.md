@@ -1,0 +1,13 @@
+# CEP-04I — Windows publication hardening
+
+Base 9ae3426a7a2eecbba840668f3dc2571833513087 (#381 merged; exact-head four workflows successful, Codex code review without findings). Required Windows CI step for CEP-04H reports success on PR and postmerge; base aggregate CI still running at candidate preparation. #380 postmerge 4/4 successful. Independent calendar PR #382 not modified.
+
+This candidate hardens the existing Windows adapter in place. Before pathlib normalization it accepts only a conservative absolute drive-path subset with nonempty unambiguous components, rejecting dot segments, device names, colon streams, unsupported separators and leading/trailing whitespace or trailing dots. Each directory prefix is opened separately with OPEN_REPARSE_POINT and inspected as a directory; handles remain open without delete sharing until operation completion, and volume serial changes are rejected. This is an additional check, not a proof against hostile path-based races, mount remapping or changes in an untrusted directory. Trusted exclusive directory and ancestors remain required.
+
+Only an explicit Win32 file-not-found (2) from the read-side native OPEN_EXISTING call establishes absence. A failure during metadata/stream read after opening is invalid even if its error number is 2. No retry, adoption, replacement, cleanup or financial authority change. Existing ZIP/manifest checks remain unchanged. Both published names still reference the same underlying file. Durability is not certified.
+
+Linux isolated pytest: 24 passed, 7 skipped in 0.08 s; Windows-specific cases were not executed locally. The extended suite adds 16 platform-neutral regressions and 4 Windows-native cases (leaf and ancestor junction rejection; failure injection before and after hard linking). Existing required Windows job already runs the full test file. Junction creation uses CPython's private _winapi.CreateJunction only in tests, with Python 3.12 CI; no runtime dependency. Native tests must run and pass. Test failures injected at the link boundary do not simulate physical power loss. All five executed/retrieved Git blobs match.
+
+References: https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-points-and-file-operations ; https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file ; https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew .
+
+Pending: base postmerge aggregate CI, exact-head review and CI, native test verification and integration. After acceptance, assess a bounded offline handoff contract and native integration preconditions. Do not connect the collector, acquire data, train, trade, or infer operational acceptance. #302 / 14.1 remains DEFERRED.
