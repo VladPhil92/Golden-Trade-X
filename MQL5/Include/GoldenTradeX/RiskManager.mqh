@@ -636,7 +636,14 @@ public:
       else
          Print("RiskManager: KILL SWITCH desactivado.");
      }
-   bool IsKillSwitchActive() { return m_killSwitch; }
+   // Relee la variable global: un reinicio manual (GtxResetKillSwitch) hecho
+   // desde otro programa debe observarse sin reiniciar el EA en ejecución.
+   bool IsKillSwitchActive()
+     {
+      m_killSwitch = GlobalVariableCheck(m_gvKillSwitchKey) &&
+                     GlobalVariableGet(m_gvKillSwitchKey) != 0.0;
+      return m_killSwitch;
+     }
 
    void RegisterTradeResult(double profitLoss)
      {

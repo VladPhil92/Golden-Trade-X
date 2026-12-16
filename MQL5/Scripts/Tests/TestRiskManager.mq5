@@ -186,6 +186,7 @@ void OnStart()
    ksCheck.Init(1.0, 4.0, 1, 350, testMagic + 8, 3, 8.0);
    AssertTrue(ksCheck.IsKillSwitchActive(), "Kill Switch persiste tras reinicio sin confirmar");
    AssertTrue(GtxResetKillSwitch(testMagic + 8, true), "Reinicio confirmado sin posiciones se acepta");
+   AssertFalse(ks.IsKillSwitchActive(), "El reinicio se propaga al RiskManager en ejecucion sin reiniciar el EA");
    CRiskManager ksAfter;
    ksAfter.Init(1.0, 4.0, 1, 350, testMagic + 8, 3, 8.0);
    AssertFalse(ksAfter.IsKillSwitchActive(), "Kill Switch inactivo tras reinicio confirmado");
