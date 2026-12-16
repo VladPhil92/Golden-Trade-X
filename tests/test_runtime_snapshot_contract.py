@@ -50,7 +50,11 @@ def test_every_ea_snapshot_input_is_a_required_preset_key():
 def test_presets_produce_a_full_canonical_snapshot(preset):
     snapshot, canonical = canonical_runtime_snapshot(preset)
     assert len(canonical) == len(SNAPSHOT_FIELDS)
-    assert canonical["InpMaxSlippagePoints"] == "20"
+    expected = {
+        "GoldenTradeX_BTCUSD_DEMO.set": "2000",
+        "GoldenTradeX_GOLD_DEMO.set": "60",
+    }.get(preset.name, "20")
+    assert canonical["InpMaxSlippagePoints"] == expected
     assert snapshot.count("|") == len(SNAPSHOT_FIELDS) - 1
 
 
