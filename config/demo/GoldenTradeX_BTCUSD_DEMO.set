@@ -2,8 +2,9 @@
 ; Cambios respecto al origen: magic propio, InpNewsCalendarPolicy=1 (FAIL_CLOSED: sin cobertura
 ; de calendario no se opera) e InpMinInitialRR=1.2 (piso conservador, NO optimizado).
 ; NO levanta ninguna compuerta de gobernanza: DEMO sigue sujeta a OOS, robustez y autorización.
-; InpMaxSlippagePoints=20 es un valor heredado: calibrar contra SYMBOL_POINT del bróker en
-; el registro de inicio ("desviación máxima de ejecución ... bps") antes de la primera sesión.
+; InpMaxSlippagePoints=2000: calibrado el 2026-12-16 con la especificación XM DEMO (Point 0.01, spread observado
+; BTCUSD ~40 USD / GOLD ~0.57 USD) = 20 USD, ~4.5 bps con BTC ~44000. Valor inicial NO optimizado: verificar en el registro de
+; inicio ("desviación máxima de ejecución ... bps") y ajustar con operación DEMO real.
 ; InpAllowRealTrading debe permanecer en false.
 
 ; Golden Trade X v3.3 — BTCUSD M15 adaptive experimental research preset
@@ -107,7 +108,7 @@ InpMaxPortfolioRiskPct=1.0
 ; --- Execution ---
 InpOrderMaxRetries=3
 InpOrderRetryDelay=500
-InpMaxSlippagePoints=20
+InpMaxSlippagePoints=2000
 InpMinMarginLevel=250.0
 
 ; --- Telemetry ---
