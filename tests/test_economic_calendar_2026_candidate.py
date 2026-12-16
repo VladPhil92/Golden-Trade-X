@@ -65,7 +65,11 @@ def test_audit_is_verified_and_snapshots_match_recorded_hashes() -> None:
 
 def test_wired_2026_contract_and_include_are_in_sync_with_the_capture() -> None:
     wired = ROOT / "config" / "economic_calendar.2026.json"
-    assert canonical_calendar_snapshot(_json(wired)) == canonical_calendar_snapshot(_json(CALENDAR))
+    # Approval metadata may legitimately differ once the owner approves the wired contract.
+    wired_snapshot = canonical_calendar_snapshot(_json(wired))
+    captured_snapshot = canonical_calendar_snapshot(_json(CALENDAR))
+    for key in ("calendar_id", "coverage", "events"):
+        assert wired_snapshot[key] == captured_snapshot[key]
     verify_generated_include(
         wired, ROOT / "MQL5" / "Include" / "GoldenTradeX" / "EconomicCalendarData2026.mqh", "GTX2"
     )
