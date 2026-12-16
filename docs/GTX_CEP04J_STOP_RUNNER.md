@@ -29,6 +29,8 @@ El ensayo sintético del propietario corresponde a `8bf740f4f9d77475b209c9e99197
 - SHA-256 del ZIP recibido `d2099619a60f9f588eb7f6765ccebae10cd93fb8b706d8b55e05985c17f656aa`
 - SHA-256 del diario `39935f4b345d7544a2d44b416b4a5c6a91e80193f4a5a8702f129822c1c48176`
 
+Al cotejar el ZIP anterior, el SHA-256 de los bytes de `stop.jsonl` coincide con `journal_transport_sha256` en `ctrl_break_stops_group.json` (prefijo `39935f4b`). El valor con prefijo `24519f0c` del [comentario en #302](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7783572881) no corresponde a ese archivo. Se desconoce su origen. No usar ese valor para verificar este ZIP.
+
 ## Revisión técnica (exact head d9cfb66) — correcciones
 
 - `run()` rechaza un diario de otro plan o ya usado, antes de cualquier entrega; `begin` persiste plan, identidades parent/worker y las dos receipt pins.

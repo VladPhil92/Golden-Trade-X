@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04M — Cotejo de la parada con dos observaciones completas (16 diciembre 2026)
+
+[Verificador](../scripts/cep04_stop_target.py) · [Pruebas](../tests/test_cep04_stop_target.py) · [Contrato](GTX_CEP04M_STOP_TARGET.md)
+
+Candidato de revisión offline de una copia detenida. Vincula los recibos originales de las dos primeras observaciones al diario de parada, exige siete marcos por observación y rechaza intervalos adicionales o incompletos. Diez pruebas nuevas y trece de entrega aprobadas localmente en Linux con datos sintéticos. Pendientes CI y revisión. El instante real de parada y la salida de los procesos siguen requiriendo comprobación externa. 14.1 / #302 permanece DEFERRED, sin activar 14.2.
+
 ## CEP-04L — Revisión posterior de entregas conservadas (16 diciembre 2026)
 
 [Implementación](../scripts/cep04_delivery.py) · [Pruebas](../tests/test_cep04_delivery.py) · [Contrato](GTX_CEP04L_RECONCILIATION.md)
 
-El candidato reconstruye el recibo desde el ZIP y las huellas externas, coteja sus bytes y verifica los dos enlaces en modo de lectura. Se aprobaron 13 pruebas locales en Linux. Pendientes CI, revisión del commit y validación posterior a la integración. La revisión deja 14.1 / #302 en DEFERRED y mantiene congelada 14.2.
+La revisión reconstruye el recibo desde el ZIP y las huellas externas, coteja sus bytes y verifica los dos enlaces en modo de lectura. Se aprobaron 13 pruebas locales en Linux. Integrado por [#387](https://github.com/VladPhil92/Golden-Trade-X/pull/387) en `04f15f86cdbf1124b46cddf88f09ffe2941bb7de`. Los cuatro flujos posteriores a la integración se completaron correctamente, incluido [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49889061162). La revisión deja 14.1 / #302 en DEFERRED y mantiene congelada 14.2.
 
 ## CEP-04K — Entrega offline de evidencia de parada (16 diciembre 2026)
 
