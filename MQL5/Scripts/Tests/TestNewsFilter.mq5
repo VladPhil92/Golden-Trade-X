@@ -75,11 +75,11 @@ void OnStart()
    AssertTrue (fMid.IsNewsBlockedAt(MakeTime(2025,1,30, 1,30)), "midnight FOMC +90m next day");
    AssertFalse(fMid.IsNewsBlockedAt(MakeTime(2025,1,30, 1,31)), "midnight FOMC outside +90m");
 
-   // Exact coverage fail-safe. 2026 is outside the approved 2021-2025 contract.
+   // Exact coverage fail-safe. 2027 is outside both the V1 (2021-2025) and 2026 contracts.
    CNewsFilter failClosed;
    failClosed.Init(true, 30, 90, NEWS_CALENDAR_FAIL_CLOSED);
    failClosed.SetServerOffset(2);
-   AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2026,2,20,12,0)),
+   AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)),
               "Approved-calendar coverage gap FAIL_CLOSED blocks");
    AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2020,12,20,12,0)),
               "Pre-coverage timestamp FAIL_CLOSED blocks");
@@ -87,8 +87,30 @@ void OnStart()
    CNewsFilter failOpen;
    failOpen.Init(true, 30, 90, NEWS_CALENDAR_FAIL_OPEN);
    failOpen.SetServerOffset(2);
-   AssertFalse(failOpen.IsNewsBlockedAt(MakeTime(2026,2,20,12,0)),
+   AssertFalse(failOpen.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)),
                "Approved-calendar coverage gap FAIL_OPEN permits non-event time");
+
+
+   // Calendario 2026 (EconomicCalendarData2026.mqh): solo cuenta tras su aprobacion.
+   CNewsFilter f2026;
+   f2026.Init(true, 30, 90, NEWS_CALENDAR_FAIL_CLOSED);
+   f2026.SetServerOffset(2);
+   if(GTX2_ECONOMIC_CALENDAR_APPROVED)
+     {
+      // NFP 2026-01-09: EST, 13:30 UTC = 15:30 server.
+      AssertTrue (f2026.IsNewsBlockedAt(MakeTime(2026,1,9,15,30)), "2026 NFP exact event");
+      // FOMC 2026-03-18: EDT, 18:00 UTC = 20:00 server.
+      AssertTrue (f2026.IsNewsBlockedAt(MakeTime(2026,3,18,20,0)), "2026 FOMC exact event");
+      AssertFalse(f2026.IsNewsBlockedAt(MakeTime(2026,2,20,12,0)), "2026 non-event time is open");
+      // V1 sigue intacto con ambos calendarios cargados.
+      AssertTrue (f2026.IsNewsBlockedAt(MakeTime(2025,1,10,15,30)), "V1 NFP still exact with 2026 loaded");
+     }
+   else
+     {
+      AssertTrue(f2026.IsNewsBlockedAt(MakeTime(2026,2,20,12,0)),
+                 "Unapproved 2026 calendar stays outside coverage: FAIL_CLOSED blocks");
+      AssertTrue (f2026.IsNewsBlockedAt(MakeTime(2025,1,10,15,30)), "V1 NFP unaffected by unapproved 2026");
+     }
 
    CNewsFilter fOff;
    fOff.Init(false, 30, 90, NEWS_CALENDAR_FAIL_CLOSED);

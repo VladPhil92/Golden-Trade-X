@@ -12,11 +12,17 @@
 //  FOMC fallback 2025-2027: fechas de decisión verificadas contra la Federal
 //  Reserve. Statement modelado a 14:00 US Eastern con DST.
 //
+//  Cobertura dual: V1 (2021-2025, aprobado) y el calendario 2026
+//  (EconomicCalendarData2026.mqh, prefijo GTX2_). El calendario 2026 solo se
+//  usa cuando GTX2_ECONOMIC_CALENDAR_APPROVED=true; mientras siga sin aprobar,
+//  2026 permanece fuera de cobertura y aplica la politica fail-closed/warn.
+//
 //  Las ventanas se evalúan con timestamps absolutos, no minutos-del-día:
 //  esto conserva correctamente buffers que cruzan medianoche.
 //+------------------------------------------------------------------+
 #property strict
 #include <GoldenTradeX/EconomicCalendarData.mqh>
+#include <GoldenTradeX/EconomicCalendarData2026.mqh>
 
 enum ENUM_NEWS_CALENDAR_POLICY
   {
@@ -118,19 +124,34 @@ private:
       return year * 10000 + mon * 100 + day;
      }
 
+   bool DateKeyInRange(int nowKey, string startIso, string endIso)
+     {
+      int startKey = IsoDateKey(startIso);
+      int endKey = IsoDateKey(endIso);
+      if(startKey <= 0 || endKey <= 0 || endKey < startKey) return false;
+      return nowKey >= startKey && nowKey <= endKey;
+     }
+
+   bool UseCalendar2026(int year, int mon, int day)
+     {
+      if(!GTX2_ECONOMIC_CALENDAR_APPROVED) return false;
+      return DateKeyInRange(year * 10000 + mon * 100 + day,
+                            GTX2_ECONOMIC_CALENDAR_START_UTC,
+                            GTX2_ECONOMIC_CALENDAR_END_UTC);
+     }
+
    bool CalendarCoverageAvailableAt(datetime serverTime)
      {
       datetime utcCivil = serverTime - (datetime)(m_serverOffset * 3600);
       MqlDateTime dt;
       TimeToStruct(utcCivil, dt);
 
+      if(UseCalendar2026(dt.year, dt.mon, dt.day)) return true;
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
         {
-         int startKey = IsoDateKey(GTX_ECONOMIC_CALENDAR_START_UTC);
-         int endKey = IsoDateKey(GTX_ECONOMIC_CALENDAR_END_UTC);
          int nowKey = dt.year * 10000 + dt.mon * 100 + dt.day;
-         if(startKey <= 0 || endKey <= 0 || endKey < startKey) return false;
-         return nowKey >= startKey && nowKey <= endKey;
+         return DateKeyInRange(nowKey, GTX_ECONOMIC_CALENDAR_START_UTC,
+                               GTX_ECONOMIC_CALENDAR_END_UTC);
         }
       return dt.year >= FOMC_FIRST_YEAR && dt.year <= FOMC_LAST_YEAR;
      }
@@ -149,6 +170,8 @@ private:
                "..", GTX_ECONOMIC_CALENDAR_END_UTC,
                " fallback=", FOMC_FIRST_YEAR, "-", FOMC_LAST_YEAR,
                " calendar_id=", GTX_ECONOMIC_CALENDAR_ID,
+               " calendar_2026_id=", GTX2_ECONOMIC_CALENDAR_ID,
+               " calendar_2026_approved=", (GTX2_ECONOMIC_CALENDAR_APPROVED ? "true" : "false"),
                " approved=", (GTX_ECONOMIC_CALENDAR_APPROVED ? "true" : "false"),
                " policy=", (int)m_policy,
                ". Evidencia oficial requiere cobertura exacta para el timestamp evaluado.");
@@ -167,6 +190,8 @@ private:
 
    bool IsNfpReleaseDate(const MqlDateTime &dt)
      {
+      if(UseCalendar2026(dt.year, dt.mon, dt.day))
+         return GTX2_IsExactNfpReleaseDate(dt.year, dt.mon, dt.day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactNfpReleaseDate(dt.year, dt.mon, dt.day);
       return IsNfpProxyDate(dt);
@@ -174,6 +199,8 @@ private:
 
    bool IsCpiReleaseDate(const MqlDateTime &dt)
      {
+      if(UseCalendar2026(dt.year, dt.mon, dt.day))
+         return GTX2_IsExactCpiReleaseDate(dt.year, dt.mon, dt.day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactCpiReleaseDate(dt.year, dt.mon, dt.day);
       return IsCpiProxyDate(dt);
@@ -181,6 +208,8 @@ private:
 
    bool IsFomcDecisionDate(int year, int mon, int day)
      {
+      if(UseCalendar2026(year, mon, day))
+         return GTX2_IsExactFomcDecisionDate(year, mon, day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactFomcDecisionDate(year, mon, day);
       if(year == 2025)
@@ -293,6 +322,8 @@ public:
             " | Policy=", (int)m_policy,
             " | CalendarID=", GTX_ECONOMIC_CALENDAR_ID,
             " | CalendarApproved=", (GTX_ECONOMIC_CALENDAR_APPROVED ? "SI" : "NO"),
+            " | Calendar2026ID=", GTX2_ECONOMIC_CALENDAR_ID,
+            " | Calendar2026Approved=", (GTX2_ECONOMIC_CALENDAR_APPROVED ? "SI" : "NO"),
             " | Bloqueado=", (IsNewsBlocked() ? "SI" : "NO"),
             " | NFP=", (IsNfpWindowAt(now) ? "SI" : "NO"),
             " | FOMC=", (IsFomcWindowAt(now) ? "SI" : "NO"),

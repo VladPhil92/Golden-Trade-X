@@ -61,3 +61,31 @@ def test_audit_is_verified_and_snapshots_match_recorded_hashes() -> None:
     ]["snapshot_sha256"]
     for name, digest in recorded.items():
         assert hashlib.sha256((SOURCES / name).read_bytes()).hexdigest() == digest
+
+
+def test_wired_2026_contract_and_include_are_in_sync_with_the_capture() -> None:
+    wired = ROOT / "config" / "economic_calendar.2026.json"
+    assert canonical_calendar_snapshot(_json(wired)) == canonical_calendar_snapshot(_json(CALENDAR))
+    verify_generated_include(
+        wired, ROOT / "MQL5" / "Include" / "GoldenTradeX" / "EconomicCalendarData2026.mqh", "GTX2"
+    )
+
+
+def test_v1_include_is_unchanged_by_the_prefix_option(tmp_path: Path) -> None:
+    v1 = ROOT / "config" / "economic_calendar.v1.json"
+    include = ROOT / "MQL5" / "Include" / "GoldenTradeX" / "EconomicCalendarData.mqh"
+    verify_generated_include(v1, include)
+    text = include.read_text(encoding="utf-8")
+    assert "GTX_ECONOMIC_CALENDAR_APPROVED" in text and "GTX2_" not in text
+
+
+def test_prefix_must_be_a_safe_gtx_identifier(tmp_path: Path) -> None:
+    import pytest
+
+    from scripts.economic_calendar_contract import (
+        EconomicCalendarValidationError,
+        generate_mql5_include,
+    )
+
+    with pytest.raises(EconomicCalendarValidationError, match="prefix"):
+        generate_mql5_include(_json(CALENDAR), tmp_path / "x.mqh", "bad prefix;")
