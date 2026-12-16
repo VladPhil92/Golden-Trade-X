@@ -16,6 +16,11 @@ Auditoría de código del EA y remediación de los defectos P0 de CEP-01. Versi�
 - El reinicio del EA dentro de la misma semana ya no borra el contador de pérdidas consecutivas.
 - Offset servidor-UTC calculado con `TimeTradeServer()` (válido con el mercado cerrado).
 - Validación de inputs de riesgo en `OnInit` (DD diario, posiciones, reintentos, períodos).
+- Nuevo input `InpMaxSlippagePoints` (default 20 = comportamiento previo) en lugar de la desviación fija; default de `InpNewsCalendarPolicy` pasa a `FAIL_CLOSED` (los presets existentes lo fijan explícitamente).
+- Huella de configuración del planificador forward-demo alineada con la del EA (faltaban 5 campos) y test de deriva.
+- Reservas de riesgo de cartera en vuelo visibles entre instancias; reconciliación repone el riesgo de posiciones propias sin clave.
+- `GtxResetKillSwitch()` y script de reinicio manual confirmado del Kill Switch.
+- Presets `config/demo/` endurecidos (noticias fail-closed, RR mínimo 1.2); no levantan compuertas de gobernanza.
 - Pruebas MQL5 nuevas en TestRiskManager/TestOrderManager y regresiones Python CEP-01. No ejecutadas en MetaTrader desde este entorno: requieren el job `mql5-windows`.
 
 ---

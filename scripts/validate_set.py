@@ -38,7 +38,7 @@ REQUIRED = {
     # Kelly Criterion
     "InpUseKelly", "InpKellyFraction", "InpKellyMinTrades",
     # Order Manager
-    "InpOrderMaxRetries", "InpOrderRetryDelay", "InpMinMarginLevel",
+    "InpOrderMaxRetries", "InpOrderRetryDelay", "InpMaxSlippagePoints", "InpMinMarginLevel",
     # Portfolio Risk Cap
     "InpUsePortfolioCap", "InpMaxPortfolioRiskPct",
     # Confluence Score weights
@@ -98,6 +98,7 @@ RANGE_CHECKS = {
     "InpKellyMinTrades":      (10, 5000, True, True),
     "InpOrderMaxRetries":     (0, 10, True, True),
     "InpOrderRetryDelay":     (0, 10000, True, True),
+    "InpMaxSlippagePoints":   (0, 10000, True, True),
     "InpMinMarginLevel":      (0, 10000, False, False),
     "InpMaxPortfolioRiskPct": (0.01, 20, False, True),
     "InpConfWeightBase":      (0, 100, True, True),

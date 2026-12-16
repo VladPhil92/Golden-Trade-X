@@ -31,6 +31,7 @@ El EA oficial [GoldenTradeX.mq5](Experts/GoldenTradeX/GoldenTradeX.mq5) conserva
 - [StrategyOrchestrator.mqh](Include/GoldenTradeX/StrategyOrchestrator.mqh)
 - [StrategyResearchTelemetry.mqh](Include/GoldenTradeX/StrategyResearchTelemetry.mqh)
 - [TradeLogger.mqh](Include/GoldenTradeX/TradeLogger.mqh)
+- [GoldenTradeX_ResetKillSwitch.mq5](Scripts/GoldenTradeX_ResetKillSwitch.mq5): reinicio manual y confirmado del Kill Switch; rechaza si hay posiciones abiertas de la magic.
 - [TestAdaptiveAnalysis.mq5](Scripts/Tests/TestAdaptiveAnalysis.mq5)
 - [TestExecutionLifecycle.mq5](Scripts/Tests/TestExecutionLifecycle.mq5)
 - [TestFibonacci.mq5](Scripts/Tests/TestFibonacci.mq5)

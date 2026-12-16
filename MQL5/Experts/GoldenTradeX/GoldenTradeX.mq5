@@ -109,6 +109,7 @@ input double  InpMaxPortfolioRiskPct = 1.5;
 input group "=== Order Manager ==="
 input int     InpOrderMaxRetries  = 3;
 input int     InpOrderRetryDelay  = 500;
+input int     InpMaxSlippagePoints = 20;  // desviación máxima de ejecución en PUNTOS del símbolo; calibrar por activo (BTC/GOLD)
 input double  InpMinMarginLevel   = 200.0;
 
 input group "=== Sesiones ==="
@@ -122,7 +123,7 @@ input group "=== Noticias ==="
 input bool    InpUseNewsFilter    = true;
 input int     InpNewsBufferBefore = 30;
 input int     InpNewsBufferAfter  = 90;
-input ENUM_NEWS_CALENDAR_POLICY InpNewsCalendarPolicy = NEWS_CALENDAR_WARN;
+input ENUM_NEWS_CALENDAR_POLICY InpNewsCalendarPolicy = NEWS_CALENDAR_FAIL_CLOSED;
 input bool    InpPauseForNews     = false;
 
 input group "=== Registro ==="
@@ -223,6 +224,7 @@ string BuildResearchConfigSnapshot()
    s += "|InpMaxPortfolioRiskPct=" + DoubleToString(InpMaxPortfolioRiskPct, 8);
    s += "|InpOrderMaxRetries=" + IntegerToString(InpOrderMaxRetries);
    s += "|InpOrderRetryDelay=" + IntegerToString(InpOrderRetryDelay);
+   s += "|InpMaxSlippagePoints=" + IntegerToString(InpMaxSlippagePoints);
    s += "|InpMinMarginLevel=" + DoubleToString(InpMinMarginLevel, 8);
    s += "|InpUseSessionFilter=" + B(InpUseSessionFilter);
    s += "|InpStartHour=" + IntegerToString(InpStartHour);
@@ -299,6 +301,8 @@ int OnInit()
      { Print("GoldenTradeX: InpMaxPositions debe ser >= 1"); return INIT_PARAMETERS_INCORRECT; }
    if(InpOrderMaxRetries < 0 || InpOrderRetryDelay < 0)
      { Print("GoldenTradeX: reintentos/retardo de órdenes no pueden ser negativos"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpMaxSlippagePoints < 0 || InpMaxSlippagePoints > 10000)
+     { Print("GoldenTradeX: InpMaxSlippagePoints fuera de rango (0-10000)"); return INIT_PARAMETERS_INCORRECT; }
    if(InpEmaFast < 1 || InpRsiPeriod < 1 || InpAtrPeriod < 1 || InpAdxPeriod < 1)
      { Print("GoldenTradeX: períodos de indicadores deben ser >= 1"); return INIT_PARAMETERS_INCORRECT; }
 
@@ -323,7 +327,15 @@ int OnInit()
      { Print("GoldenTradeX: MQL Trade NOT ALLOWED."); return INIT_FAILED; }
 
    trade.SetExpertMagicNumber(InpMagicNumber);
-   trade.SetDeviationInPoints(20);
+   trade.SetDeviationInPoints((ulong)InpMaxSlippagePoints);
+   {
+      double pointSize = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+      double refPrice = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+      Print("GoldenTradeX: desviación máxima de ejecución=", InpMaxSlippagePoints,
+            " pts = ", DoubleToString(InpMaxSlippagePoints * pointSize, _Digits),
+            " en precio",
+            refPrice > 0 ? StringFormat(" (%.2f bps)", InpMaxSlippagePoints * pointSize / refPrice * 10000.0) : "");
+   }
    trade.SetTypeFillingBySymbol(_Symbol);
 
    if(!signalEngine.Init(_Symbol, InpTimeframe,

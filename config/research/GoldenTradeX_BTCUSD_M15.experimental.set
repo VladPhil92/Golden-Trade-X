@@ -99,6 +99,7 @@ InpMaxPortfolioRiskPct=1.0
 ; --- Execution ---
 InpOrderMaxRetries=3
 InpOrderRetryDelay=500
+InpMaxSlippagePoints=20
 InpMinMarginLevel=250.0
 
 ; --- Telemetry ---

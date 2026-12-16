@@ -4,6 +4,40 @@
 //+------------------------------------------------------------------+
 #property strict
 
+// Clave estable del kill switch: cuenta + magic.
+string GtxKillSwitchKey(ulong magic)
+  {
+   long login = AccountInfoInteger(ACCOUNT_LOGIN);
+   return StringFormat("GTX_%d_%d_KillSwitch", (int)login, (int)magic);
+  }
+
+// Reinicio MANUAL del kill switch. Solo procede con confirmación explícita y
+// si no hay posiciones abiertas de esa magic (el kill switch exige conciliación
+// previa con el bróker). Devuelve true únicamente si el estado queda inactivo.
+bool GtxResetKillSwitch(ulong magic, bool confirmed)
+  {
+   if(!confirmed)
+     {
+      Print("RiskManager: reinicio de Kill Switch NO confirmado — sin cambios.");
+      return false;
+     }
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket == 0) continue;
+      if(PositionGetInteger(POSITION_MAGIC) == (long)magic)
+        {
+         Print("RiskManager: reinicio de Kill Switch rechazado — hay posiciones abiertas ",
+               "de magic=", magic, ". Concilie con el bróker y ciérrelas primero.");
+         return false;
+        }
+     }
+   string key = GtxKillSwitchKey(magic);
+   GlobalVariableSet(key, 0.0);
+   Print("RiskManager: Kill Switch reiniciado manualmente para magic=", magic, ".");
+   return true;
+  }
+
 class CRiskManager
   {
 private:
@@ -47,6 +81,8 @@ private:
    // v2.62: reservas indexadas por POSITION_IDENTIFIER (DEAL_POSITION_ID),
    // no por el ticket mutable de la posición.
    string  m_gvPortfolioPrefix;
+   // Reserva en vuelo por instancia (antes de conocer POSITION_IDENTIFIER).
+   string  m_gvPortfolioResPrefix;
 
    bool PositionIdentifierIsOpen(ulong positionId)
      {
@@ -261,6 +297,7 @@ public:
       long login = AccountInfoInteger(ACCOUNT_LOGIN);
       m_gvPortfolioRiskKey = StringFormat("GTX_%d_PortfolioRiskPct", (int)login);
       m_gvPortfolioPrefix = StringFormat("GTX_%d_PR_PID_", (int)login);
+      m_gvPortfolioResPrefix = StringFormat("GTX_%d_PR_RES_", (int)login);
       m_gvDayKey = StringFormat("GTX_%d_%d_Day", (int)login, (int)magic);
       m_gvEquityKey = StringFormat("GTX_%d_%d_Equity", (int)login, (int)magic);
       m_gvWeekKey = StringFormat("GTX_%d_%d_Week", (int)login, (int)magic);
@@ -268,7 +305,7 @@ public:
       m_gvConsecLossKey = StringFormat("GTX_%d_%d_ConsecLoss", (int)login, (int)magic);
       m_gvMonthKey = StringFormat("GTX_%d_%d_Month", (int)login, (int)magic);
       m_gvMonthEquityKey = StringFormat("GTX_%d_%d_MonthEquity", (int)login, (int)magic);
-      m_gvKillSwitchKey = StringFormat("GTX_%d_%d_KillSwitch", (int)login, (int)magic);
+      m_gvKillSwitchKey = GtxKillSwitchKey(magic);
 
       if(GlobalVariableCheck(m_gvConsecLossKey))
          m_consecutiveLosses = (int)GlobalVariableGet(m_gvConsecLossKey);
@@ -313,10 +350,20 @@ public:
       double rebuiltTotal = 0.0;
       int released = 0;
       int prefixLen = StringLen(m_gvPortfolioPrefix);
+      int resLen = StringLen(m_gvPortfolioResPrefix);
+      string ownResKey = m_gvPortfolioResPrefix + IntegerToString(m_magic);
 
       for(int i = GlobalVariablesTotal() - 1; i >= 0; i--)
         {
          string name = GlobalVariableName(i);
+         if(StringSubstr(name, 0, resLen) == m_gvPortfolioResPrefix)
+           {
+            // Reserva en vuelo: las de OTRAS instancias siguen contando; la propia
+            // se descarta (tras un reinicio el resultado real se refleja en posiciones).
+            if(name == ownResKey) GlobalVariableDel(name);
+            else rebuiltTotal += GlobalVariableGet(name);
+            continue;
+           }
          if(StringSubstr(name, 0, prefixLen) != m_gvPortfolioPrefix) continue;
 
          ulong positionId = (ulong)StringToInteger(StringSubstr(name, prefixLen));
@@ -329,6 +376,29 @@ public:
                   " riesgo=", DoubleToString(GlobalVariableGet(name), 3), "%).");
             GlobalVariableDel(name);
            }
+        }
+
+      // Posiciones propias abiertas sin reserva registrada (p. ej. resultado de
+      // orden incierto): su riesgo real debe contar contra el cap.
+      for(int n = PositionsTotal() - 1; n >= 0; n--)
+        {
+         ulong ticket = PositionGetTicket(n);
+         if(ticket == 0) continue;
+         if(PositionGetInteger(POSITION_MAGIC) != (long)m_magic) continue;
+         ulong pid = (ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         if(pid == 0) continue;
+         string pkey = m_gvPortfolioPrefix + IntegerToString(pid);
+         if(GlobalVariableCheck(pkey)) continue;
+         double psl = PositionGetDouble(POSITION_SL);
+         if(psl <= 0) continue;
+         double pr = CalcRiskPctForPosition(PositionGetString(POSITION_SYMBOL),
+                                            PositionGetDouble(POSITION_PRICE_OPEN),
+                                            psl, PositionGetDouble(POSITION_VOLUME));
+         if(pr <= 0) continue;
+         GlobalVariableSet(pkey, pr);
+         rebuiltTotal += pr;
+         Print("RiskManager: riesgo de posición sin reserva repuesto (position_id=", pid,
+               " riesgo=", DoubleToString(pr, 3), "%).");
         }
 
       GlobalVariableSet(m_gvPortfolioRiskKey, rebuiltTotal);
@@ -373,6 +443,7 @@ public:
                DoubleToString(m_maxPortfolioRiskPct, 2), "%).");
          return false;
         }
+      GlobalVariableSet(m_gvPortfolioResPrefix + IntegerToString(m_magic), riskPct);
       return true;
      }
 
@@ -383,6 +454,7 @@ public:
      {
       if(!m_usePortfolioCap || !MathIsValidNumber(reservedPct) || reservedPct <= 0) return;
       AdjustPortfolioTotal(-reservedPct);
+      GlobalVariableDel(m_gvPortfolioResPrefix + IntegerToString(m_magic));
      }
 
    // Convierte una reserva previa en el riesgo real de la posición confirmada.
@@ -395,6 +467,7 @@ public:
       if(!AdjustPortfolioTotal(actualPct - reserved))
          Print("RiskManager: ADVERTENCIA — no se pudo confirmar el riesgo agregado (contención).");
       GlobalVariableSet(key, actualPct);
+      GlobalVariableDel(m_gvPortfolioResPrefix + IntegerToString(m_magic));
      }
 
    void ReleaseOpenRisk(ulong positionId)

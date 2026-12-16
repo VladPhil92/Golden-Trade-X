@@ -86,6 +86,7 @@ InpKellyMinTrades=30
 ; --- Order Manager ---
 InpOrderMaxRetries=3
 InpOrderRetryDelay=500
+InpMaxSlippagePoints=20
 InpMinMarginLevel=200.0
 
 ; --- Portfolio Risk Cap ---

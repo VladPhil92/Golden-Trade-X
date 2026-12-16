@@ -26,15 +26,27 @@ Nota de entorno: con Python 3.13 fallan 23 pruebas porque el registro de capacid
 
 Además se registra una advertencia si el riesgo confirmado tras el relleno supera el planificado en más de 10 % (slippage).
 
-## Riesgos abiertos (no corregidos; decisión del propietario)
+## Riesgos de la primera pasada: estado
 
-1. **Desviación fija de 20 puntos** (`trade.SetDeviationInPoints(20)`). En BTCUSD (punto 0,01) equivale a ~0,20 USD: probable rechazo sistemático por requote. Convertirla en input exige actualizar `validate_set.py`, presets, snapshot de investigación y hashes de campaña, por lo que no se hizo sin aprobación.
-2. **Calendario de noticias**: política por defecto `NEWS_CALENDAR_WARN`; fuera de 2025–2027 el filtro solo avisa. Para pruebas reales usar `NEWS_CALENDAR_FAIL_CLOSED`.
-3. **`InpMinInitialRR=0`** (desactivado) con SL estructural potencialmente lejano y TP fijo de 3 ATR: el RR inicial puede ser <1. Fijar un mínimo antes de DEMO.
-4. **DD diario/semanal** se mide contra la equity del primer arranque del periodo, no contra la del cierre previo, y no descuenta depósitos/retiros.
-5. **Kill switch persistente** en variable global: no hay comando de reinicio; se limpia manualmente (`GTX_<login>_<magic>_KillSwitch`).
-6. `ReconcilePortfolioRisk()` al iniciar una instancia puede borrar una reserva en vuelo de otra instancia (ventana de segundos).
-7. Los tres presets de `config/research/*Shadow*.set` omiten inputs del EA principal; son del EA Shadow, pero `validate_set.py` los marcaría si se aplicara al EA principal.
+| # | Riesgo | Estado |
+|---|---|---|
+| 1 | Desviación fija de 20 puntos (BTCUSD probablemente rechazado por requote) | **Resuelto en código**: input `InpMaxSlippagePoints` (default 20, sin cambio de comportamiento), registrado en la huella de investigación, `validate_set.py` y los 4 presets. El inicio imprime la desviación en precio y bps. **Pendiente del operador**: calibrar el valor por activo contra `SYMBOL_POINT` del bróker en DEMO. |
+| 2 | Política de noticias solo avisa fuera de 2025–2027 | **Resuelto**: default del EA = `FAIL_CLOSED`; presets `config/demo/*` con `InpNewsCalendarPolicy=1`. Los presets congelados de investigación no se tocaron. |
+| 3 | `InpMinInitialRR=0` | **Mitigado**: presets `config/demo/*` con piso 1.2 (conservador, no optimizado). Default del EA sin cambio para preservar la línea base. |
+| 4 | DD diario/semanal medido contra la equity del primer arranque | **Documentado, sin cambio de código**: reconstruir la base desde el historial altera la semántica de campañas y backtests. Mitigación operativa: iniciar el EA antes de la sesión y no migrar de terminal a mitad de día. Retiros/depósitos intradía pueden provocar bloqueo (dirección segura) o dejar holgura (depósito). |
+| 5 | Kill switch sin reinicio | **Resuelto**: `GtxResetKillSwitch()` (confirmación explícita, rechaza con posiciones abiertas) y script `GoldenTradeX_ResetKillSwitch.mq5`. Cubierto por `TestRiskManager`. El script no lo compila el CI (solo `Tests/`); su lógica sí. |
+| 6 | `ReconcilePortfolioRisk()` borraba la reserva en vuelo de otra instancia | **Resuelto**: las reservas en vuelo son claves visibles; se cuentan las ajenas y se descarta la propia al reiniciar. También se repone el riesgo de posiciones propias abiertas sin clave. |
+| 7 | Presets Shadow sin inputs del EA principal | **Sin cambio**: pertenecen al EA Shadow; no se validan contra el EA principal. |
+
+## Defecto adicional hallado al abordar los riesgos
+
+| ID | Severidad | Defecto | Corrección |
+|---|---|---|---|
+| N-5 | Alta | `forward_demo_planner.SNAPSHOT_FIELDS` esperaba 64 campos y el EA registra 69 (faltaban `InpSignalClosedBarOnly`, los tres `InpAdaptive*`/`InpUseAdaptiveAnalysisFilter` e `InpMaxSpreadBps`): el hash de configuración esperado nunca coincidía con el de una sesión real. | Lista alineada con el EA (70 con el nuevo input) y test de deriva `tests/test_runtime_snapshot_contract.py` que compara campos, orden y tipos contra el código fuente del EA. |
+
+## Presets `config/demo/`
+
+`GoldenTradeX_GOLD_DEMO.set` (magic 940260) y `GoldenTradeX_BTCUSD_DEMO.set` (magic 940261) derivan de los presets base con noticias `FAIL_CLOSED` y RR mínimo 1.2. **No levantan ninguna compuerta de gobernanza**: DEMO sigue sujeta a OOS, robustez y autorización del propietario; `InpAllowRealTrading` permanece en `false`.
 
 ## Siguiente paso recomendado
 

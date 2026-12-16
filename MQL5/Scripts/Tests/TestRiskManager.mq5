@@ -156,6 +156,40 @@ void OnStart()
    AssertTrue(reserveOff.ReservePortfolioRisk(5.0), "Cap OFF: reserva siempre admitida");
    AssertEq(reserveOff.GetPortfolioRiskUsed(), 0.0, "Cap OFF: reserva no toca estado compartido");
 
+   //--- Reservas en vuelo visibles entre instancias; la propia se descarta al reiniciar
+   CRiskManager resA;
+   resA.Init(1.0, 4.0, 1, 350, testMagic + 6, 3, 8.0);
+   resA.InitPortfolioCap(true, 1.5);
+   AssertTrue(resA.ReservePortfolioRisk(1.0), "Instancia A reserva 1.0%");
+   CRiskManager resB;
+   resB.Init(1.0, 4.0, 1, 350, testMagic + 7, 3, 8.0);
+   resB.InitPortfolioCap(true, 1.5);   // reconcilia al iniciar
+   AssertEq(resB.GetPortfolioRiskUsed(), 1.0,
+            "Reconciliar otra instancia no borra la reserva en vuelo de A");
+   AssertFalse(resB.ReservePortfolioRisk(1.0), "B no puede reservar sobre la reserva de A");
+   resA.CancelPortfolioReservation(1.0);
+   AssertEq(resB.GetPortfolioRiskUsed(), 0.0, "Cancelar la reserva de A libera el agregado");
+   AssertTrue(resA.ReservePortfolioRisk(1.0), "A reserva de nuevo 1.0%");
+   CRiskManager resA2;
+   resA2.Init(1.0, 4.0, 1, 350, testMagic + 6, 3, 8.0);   // reinicio de A
+   resA2.InitPortfolioCap(true, 1.5);
+   AssertEq(resA2.GetPortfolioRiskUsed(), 0.0,
+            "Reinicio de la misma instancia descarta su reserva en vuelo sin posiciones");
+
+   //--- Reinicio manual del Kill Switch: exige confirmación explícita
+   CRiskManager ks;
+   ks.Init(1.0, 4.0, 1, 350, testMagic + 8, 3, 8.0);
+   ks.SetKillSwitch(true);
+   AssertTrue(ks.IsKillSwitchActive(), "Kill Switch activado");
+   AssertFalse(GtxResetKillSwitch(testMagic + 8, false), "Reinicio sin confirmación se rechaza");
+   CRiskManager ksCheck;
+   ksCheck.Init(1.0, 4.0, 1, 350, testMagic + 8, 3, 8.0);
+   AssertTrue(ksCheck.IsKillSwitchActive(), "Kill Switch persiste tras reinicio sin confirmar");
+   AssertTrue(GtxResetKillSwitch(testMagic + 8, true), "Reinicio confirmado sin posiciones se acepta");
+   CRiskManager ksAfter;
+   ksAfter.Init(1.0, 4.0, 1, 350, testMagic + 8, 3, 8.0);
+   AssertFalse(ksAfter.IsKillSwitchActive(), "Kill Switch inactivo tras reinicio confirmado");
+
    //--- Pérdidas consecutivas sobreviven a un reinicio dentro de la misma semana
    CRiskManager first;
    first.Init(1.0, 4.0, 1, 350, testMagic + 4, 3, 8.0);

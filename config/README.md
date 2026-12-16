@@ -16,6 +16,8 @@ Corte [f33f06c](https://github.com/VladPhil92/Golden-Trade-X/commit/f33f06c05537
 - [ablation_matrix.v1.json](ablation_matrix.v1.json)
 - [campaign_requirements.lock](campaign_requirements.lock)
 - [daily_opportunity_policy.example.json](daily_opportunity_policy.example.json)
+- [demo/GoldenTradeX_BTCUSD_DEMO.set](demo/GoldenTradeX_BTCUSD_DEMO.set)
+- [demo/GoldenTradeX_GOLD_DEMO.set](demo/GoldenTradeX_GOLD_DEMO.set)
 - [economic_calendar.example.json](economic_calendar.example.json)
 - [economic_calendar.v1.json](economic_calendar.v1.json)
 - [execution_environment.example.json](execution_environment.example.json)
