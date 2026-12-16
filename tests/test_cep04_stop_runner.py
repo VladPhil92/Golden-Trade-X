@@ -378,6 +378,55 @@ def test_backend_marker_is_read_after_exits(tmp_path):
     assert snap["marker_plan"] == H("other plan")  # the persisted marker is the post-exit one
 
 
+def test_backend_bounded_inventory_and_marker(tmp_path, monkeypatch):
+    from scripts import cep04_windows_stop as w
+
+    b = object.__new__(w.WindowsStopBackend)
+    b.evidence_dir = tmp_path
+    b.marker_path = tmp_path / "marker"
+    b.marker_path.write_bytes(PLAN.encode("ascii") + b"\r\n")
+    assert b._marker() == PLAN
+    assert len(b._inventory()) == 1
+    b.marker_path.write_bytes(PLAN.encode("ascii") + b"   ")
+    with pytest.raises(ValueError):
+        b._marker()
+    b.marker_path.write_text(PLAN)
+    (tmp_path / "too_large").write_bytes(b"x" * 100)
+    monkeypatch.setattr(w, "MAX_FILE_BYTES", 80)
+    with pytest.raises(ValueError, match="byte budget"):
+        b._inventory()
+    monkeypatch.setattr(w, "MAX_FILES", 1)
+    with pytest.raises(ValueError, match="inventory budget"):
+        b._inventory()
+
+
+def test_bounded_read_rejects_changed_metadata(tmp_path, monkeypatch):
+    from scripts import cep04_windows_stop as w
+
+    path = tmp_path / "evidence"
+    path.write_bytes(b"abc")
+    actual = w._regular_snapshot
+    calls = []
+
+    def changed(info, limit):
+        result = actual(info, limit)
+        calls.append(result)
+        if len(calls) == 3:
+            return (*result[:-1], result[-1] + 1)
+        return result
+
+    monkeypatch.setattr(w, "_regular_snapshot", changed)
+    with pytest.raises(ValueError, match="changed during read"):
+        w._bounded_read(path, 8)
+
+
+def test_bounded_read_rejects_nonregular_entry(tmp_path):
+    from scripts import cep04_windows_stop as w
+
+    with pytest.raises(ValueError, match="unexpected evidence file"):
+        w._bounded_read(tmp_path, 64)
+
+
 # ---- native Windows: synthetic processes only, never MT5 ----
 WORKER_SRC = (
     "import signal,sys,time,pathlib\n"

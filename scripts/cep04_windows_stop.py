@@ -15,6 +15,7 @@ Not wired into any collector.
 import ctypes
 import hashlib
 import os
+import stat
 import subprocess
 import sys
 from ctypes import wintypes
@@ -27,6 +28,7 @@ STILL_ACTIVE = 259
 TH32CS_SNAPPROCESS = 0x2
 INVALID_HANDLE = ctypes.c_void_p(-1).value
 MAX_FILES, MAX_FILE_BYTES = 64, 1024 * 1024
+MAX_MARKER_BYTES = 66
 
 
 class _PROCESSENTRY32W(ctypes.Structure):
@@ -114,6 +116,34 @@ def _parent_of(pid):
         k.CloseHandle(snap)
 
 
+def _regular_snapshot(info, limit):
+    if (not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & 0x400
+            or not 0 <= info.st_size <= limit):
+        raise ValueError("unexpected evidence file or byte budget")
+    return (info.st_dev, info.st_ino, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _bounded_read(path, limit):
+    """Read a regular file in a trusted exclusive directory, not a hostile path.
+
+    Metadata comparisons detect ordinary replacements and growth; they do not
+    prove atomic snapshots or exclude adversarial concurrent writers.
+    """
+    before = _regular_snapshot(os.lstat(path), limit)
+    with open(path, "rb") as stream:
+        opened = _regular_snapshot(os.fstat(stream.fileno()), limit)
+        if opened != before:
+            raise ValueError("evidence changed before read")
+        data = stream.read(limit + 1)
+        after = _regular_snapshot(os.fstat(stream.fileno()), limit)
+    if (len(data) > limit or len(data) != before[2] or after != before
+            or _regular_snapshot(os.lstat(path), limit) != before):
+        raise ValueError("evidence changed during read")
+    return data
+
+
 class WindowsStopBackend:
     """Owns a synthetic parent started in its own group; use as a context manager."""
 
@@ -154,23 +184,24 @@ class WindowsStopBackend:
         return bool(self._k.GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, self.process.pid))
 
     def _inventory(self):
-        entries = sorted(os.scandir(self.evidence_dir), key=lambda e: e.name)
-        if len(entries) > MAX_FILES:
-            raise ValueError("inventory budget")
-        out = []
-        for e in entries:
-            if not e.is_file(follow_symlinks=False) or e.stat().st_size > MAX_FILE_BYTES:
-                raise ValueError("unexpected inventory entry")
-            with open(e.path, "rb") as fh:
-                out.append((e.name, hashlib.sha256(fh.read()).hexdigest()))
-        return tuple(out)
+        entries = []
+        with os.scandir(self.evidence_dir) as scan:
+            for entry in scan:
+                if len(entries) >= MAX_FILES:
+                    raise ValueError("inventory budget")
+                entries.append(entry)
+        return tuple((e.name, hashlib.sha256(_bounded_read(e.path, MAX_FILE_BYTES)).hexdigest())
+                     for e in sorted(entries, key=lambda item: item.name))
 
     def _marker(self):
         try:
-            with open(self.marker_path, "r", encoding="ascii") as fh:
-                return fh.read().strip()
+            raw = _bounded_read(self.marker_path, MAX_MARKER_BYTES)
         except FileNotFoundError:
             return None
+        value = raw.decode("ascii").removesuffix("\n").removesuffix("\r")
+        if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+            raise ValueError("invalid evidence marker")
+        return value
 
     def snapshot(self):
         if self.worker is None:

@@ -63,3 +63,15 @@ this change does not authenticate supplied observations, prove physical
 durability or establish independent custody. Earlier candidate stop journals
 without these observation fields cannot establish a successful stop under the
 new reader. No migration, repair or retry. Native validation remains pending.
+
+## Bounded post-exit evidence reads (CEP-04J follow-up)
+
+Marker reads are capped at 66 bytes and require a lowercase SHA-256 pin;
+inventory enumeration stops at the configured file-count budget, and each
+regular file read is limited to its configured byte budget. Pre/open/post
+metadata and byte length must agree. Reparse entries and nonregular entries
+are rejected. These are conservative diagnostics for a trusted exclusive
+synthetic directory; they do not establish hostile-path safety, atomic
+snapshots, independent custody or complete worker inventory. Three additional
+regression tests exercise budgets, metadata changes and nonregular entries.
+Native Windows validation remains pending. No collector integration.
