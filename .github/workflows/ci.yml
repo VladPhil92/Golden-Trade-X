@@ -102,6 +102,12 @@ jobs:
             --contract config/economic_calendar.v1.json \
             --require-approved \
             --verify-mql5 MQL5/Include/GoldenTradeX/EconomicCalendarData.mqh
+      - name: Validate 2026 economic calendar candidate include (GTX2 prefix)
+        run: |
+          python scripts/economic_calendar_contract.py \
+            --contract config/economic_calendar.2026.json \
+            --mql5-prefix GTX2 \
+            --verify-mql5 MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh
 
   structure-check:
     name: Repository structure
@@ -118,6 +124,7 @@ jobs:
             "MQL5/Include/GoldenTradeX/SessionFilter.mqh" \
             "MQL5/Include/GoldenTradeX/NewsFilter.mqh" \
             "MQL5/Include/GoldenTradeX/EconomicCalendarData.mqh" \
+            "MQL5/Include/GoldenTradeX/EconomicCalendarData2026.mqh" \
             "MQL5/Include/GoldenTradeX/TradeLogger.mqh" \
             "MQL5/Include/GoldenTradeX/MarketRegimeEngine.mqh" \
             "MQL5/Include/GoldenTradeX/SmartMoneyEngine.mqh" \
@@ -181,6 +188,7 @@ jobs:
             "config/research/GoldenTradeX_BTCUSD_M15.experimental.set" \
             "config/economic_calendar.example.json" \
             "config/economic_calendar.v1.json" \
+            "config/economic_calendar.2026.json" \
             "config/campaign_requirements.lock" \
             "requirements.txt" \
             "CHANGELOG.md" \
