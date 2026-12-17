@@ -6,7 +6,11 @@ La base anterior `d416a6d97ec7a6c7c5973df4b1d10b71822be55b` incluye #388–#392.
 
 El [PR #393](https://github.com/VladPhil92/Golden-Trade-X/pull/393) integró CEP-04N. El commit `e4819d81b0f4933224962e1b9cbe73593bcc5fe4` superó [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315798), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315794), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315810) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315763).
 
-La [ficha de preregistro](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md) distingue los antecedentes de U3 y U4 de las comprobaciones actuales del equipo. [CEP-04O](GTX_CEP04O_MONITORED_STOP.md) se presenta para revisar la decisión y la parada con mediciones conservadas. Sigue pendiente la validación operativa de la parada, la salida de procesos y el muestreo de recursos. #302 permanece DEFERRED y 14.2 sigue congelada.
+La [ficha de preregistro](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md) distingue los antecedentes de U3 y U4 de las comprobaciones actuales del equipo.
+
+El [PR #396](https://github.com/VladPhil92/Golden-Trade-X/pull/396) integró [CEP-04O](GTX_CEP04O_MONITORED_STOP.md) en `0ebdb38bbd0b628fd22d4d011c019912a4040271`. Aprobó [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50085285276), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50085285051), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50085285222) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50085285210) en ese commit.
+
+[CEP-04P](GTX_CEP04P_LAUNCH_REHEARSAL.md) añade un ensayo de BTCUSD con reloj, terminal y parada simulados. Se ejecutaron 63 pruebas locales con unittest en Linux y datos de prueba aislados. Se propone incluir el ensayo en la verificación de Windows. El [calendario económico candidato de 2027](https://github.com/VladPhil92/Golden-Trade-X/pull/397) queda en revisión. Sigue pendiente renovar los horarios de sesiones de BTCUSD con el bróker. Sigue pendiente la validación operativa de la parada, la salida de procesos y el muestreo de recursos. #302 permanece DEFERRED y 14.2 sigue congelada.
 
 ## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
 
