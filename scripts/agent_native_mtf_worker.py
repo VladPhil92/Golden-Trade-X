@@ -43,6 +43,7 @@ MESSAGES = {
     "WORKER_UNKNOWN": "isolated connector worker rejected; operator inspection required",
     "PARENT_TIMEOUT": "isolated connector timeout; operator inspection required",
     "PARENT_LAUNCH": "isolated connector launch rejected",
+    "PARENT_TERMINATION_UNCONFIRMED": "worker exit unconfirmed; preserve evidence and inspect processes",
     "PARENT_CLOCK": "isolated connector clock or deadline rejected",
     "PARENT_RECEIPT": "isolated connector receipt invalid",
     "PARENT_REFERENCE": "isolated connector clock reference mismatch",
@@ -106,9 +107,48 @@ def terminal_path(value):
     return path
 
 
+def _supervised_worker(command, request, timeout, stop_check):
+    """Poll one child while blocked in native code. Never relaunch on failure.
+
+    The stop callback may reject a stale or unhealthy monitor. Only the Python
+    worker is owned here; terminal exit is not asserted.
+    """
+    if not callable(stop_check):
+        raise ValueError("stop check must be callable")
+    stop_check()
+    # A seekable input file avoids a blocking pipe write on Windows if the
+    # child stalls before reading its request.
+    with tempfile.TemporaryFile() as input_file:
+        input_file.write(request)
+        input_file.seek(0)
+        stop_check()
+        process = subprocess.Popen(command, stdin=input_file, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL, cwd=ROOT, shell=False)
+        try:
+            deadline = time.monotonic() + timeout
+            while True:
+                stop_check()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise DiagnosticError("PARENT_TIMEOUT")
+                try:
+                    process.wait(timeout=min(1.0, remaining))
+                    stop_check()
+                    return subprocess.CompletedProcess(command, process.returncode)
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if process.poll() is None:
+                try:
+                    process.kill()
+                    process.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    raise DiagnosticError("PARENT_TERMINATION_UNCONFIRMED") from None
+
+
 def collect(output, profile_raw, profile_sha256, calendar_raw, *,
             terminal, expected_server, expected_login, server_offset_seconds,
-            clock_reference, deadline_utc, clock=time.time):
+            clock_reference, deadline_utc, clock=time.time, stop_check=None):
     """Launch one fixed worker command; never publish on timeout or rejection.
 
     The subprocess timeout covers the worker after process creation,
@@ -147,9 +187,12 @@ def collect(output, profile_raw, profile_sha256, calendar_raw, *,
             raise ValueError("insufficient isolated connector slot budget")
         command = [sys.executable, "-m", "scripts.agent_native_mtf_worker", "--worker", str(staging)]
         try:
-            result = subprocess.run(command, input=raw_request, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, cwd=ROOT, timeout=timeout,
-                                    check=False, shell=False)
+            if stop_check is None:
+                result = subprocess.run(command, input=raw_request, stdout=subprocess.DEVNULL,
+                                        stderr=subprocess.DEVNULL, cwd=ROOT, timeout=timeout,
+                                        check=False, shell=False)
+            else:
+                result = _supervised_worker(command, raw_request, timeout, stop_check)
         except subprocess.TimeoutExpired:
             raise DiagnosticError("PARENT_TIMEOUT") from None
         except OSError:
@@ -268,3 +311,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
