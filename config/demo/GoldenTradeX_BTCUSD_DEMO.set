@@ -63,9 +63,9 @@ InpAtrTpMultiplier=3.0
 
 ; BTCUSD point size differs materially from metals/FX.
 ; Disable the legacy absolute-point cap and use normalized basis points.
-; 10 bps is a research candidate threshold and must be validated, not assumed optimal.
+; 15 bps (raised from 10 on 2026-12-17: observed XM DEMO spread is ~9 bps) is a DEMO candidate threshold and must be validated, not assumed optimal.
 InpMaxSpreadPoints=0
-InpMaxSpreadBps=10.0
+InpMaxSpreadBps=15.0
 InpCpThresholdPct=2.0
 InpMinInitialRR=1.2
 
