@@ -13,7 +13,7 @@ Referencias: [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302),
 | Parada controlada (CEP-04J) | Gate nativo Windows pasado (3 passed, sha 8bf740f) | No acredita R2 por sí solo |
 | Calendario 2026 | Aprobado y activo, solo DEMO | Termina 2026-12-31 |
 | Calendario 2027 | **No existe** | El EA queda FAIL_CLOSED desde 2027-01-01; la ventana R0–R2 debe cerrar antes o esperar al calendario 2027 |
-| Slippage (B3) | Calibrado (BTCUSD=2000, GOLD=60 pts) | Aviso: InpMaxSpreadBps=10 en preset BTC vs ~9 bps observados |
+| Slippage (B3) | Calibrado (BTCUSD=2000, GOLD=60 pts) | InpMaxSpreadBps=15 en preset BTC DEMO (antes 10; ~9 bps observados) |
 | U0–U2 | Parciales por capturas del operador (15-dic) | Exclusividad declarada, no certificada |
 | U3 | [Ratificación del 15 de diciembre](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7746005448) | Reproducción y cotejo registrados en modalidad SOLO_OPERATOR, sin certificación independiente. |
 | U4 | [Autorización condicionada](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7746081361) y archivo reportado el 15 de diciembre | La captura privada del operador muestra `CONTROLES U4 OK`, confirmación manual, `U4 ARCHIVE SUCCESS`, marcador activo falso y adquisición no autorizada. La huella mostrada coincide con la autorizada y con el [original conservado](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7739086092). |
