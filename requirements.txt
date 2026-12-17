@@ -12,7 +12,7 @@ MetaTrader5~=5.0; platform_system == "Windows"
 
 # Machine learning (scripts/ml_pipeline.py)
 xgboost~=3.4
-scikit-learn~=1.9
+scikit-learn~=1.10
 
 # Market data (scripts/correlation_engine.py)
 yfinance~=1.8
