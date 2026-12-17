@@ -1,0 +1,43 @@
+{
+  "approved": false,
+  "captured_at_utc": "2026-12-17T12:58:50Z",
+  "counts_by_year": {
+    "2027": {
+      "CPI": 12,
+      "FOMC": 8,
+      "NFP": 12
+    }
+  },
+  "end_year": 2027,
+  "fomc_scheduled_tentative_years": [
+    2027
+  ],
+  "live_trading_authorized": false,
+  "methodology": "OFFICIAL_CALENDAR_SOURCE_SNAPSHOT_V1",
+  "real_capital_authorized": false,
+  "schema_version": 1,
+  "source_authorities": [
+    "BLS",
+    "FEDERAL_RESERVE"
+  ],
+  "sources": [
+    {
+      "authority": "BLS",
+      "parsed_event_count": 24,
+      "sha256": "887dadf3af775676f04f32477bf744fc9dd46059c63119c84f28ccc081e40d5b",
+      "size_bytes": 94808,
+      "snapshot_name": "bls-2027.html",
+      "url": "https://www.bls.gov/schedule/2027/",
+      "year": 2027
+    },
+    {
+      "authority": "FEDERAL_RESERVE",
+      "parsed_event_count": 8,
+      "sha256": "9360911fb8ee626d9cd79e5e2e3732fa01f8900099961890e8a94f28a81664a2",
+      "size_bytes": 169275,
+      "snapshot_name": "fomccalendars.html",
+      "url": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    }
+  ],
+  "start_year": 2027
+}
