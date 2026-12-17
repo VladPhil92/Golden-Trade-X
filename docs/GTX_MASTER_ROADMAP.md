@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04P — Ensayo sintético de arranque y parada (17 de diciembre de 2026)
+
+[Protocolo](GTX_CEP04P_LAUNCH_REHEARSAL.md) · [Verificador](../scripts/cep04_launch_rehearsal.py) · [Pruebas](../tests/test_cep04_launch_rehearsal.py)
+
+Candidato offline de 14.1. Reproduce R0, la solicitud de monitor y la decisión de arranque de BTCUSD con evidencia sintética. Verifica la misma decisión contra el diario sellado y dos observaciones completas hasta la solicitud de parada. Se aprobaron 63 pruebas locales de regresión en Linux, incluidas 17 nuevas. Pendientes CI y revisión del candidato. #302 continúa DEFERRED y 14.2 permanece congelada.
+
 ## CEP-04O — Revisión de la parada con el monitor de recursos (17 de diciembre de 2026)
 
 [Contrato](GTX_CEP04O_MONITORED_STOP.md) · [Verificador](../scripts/cep04_monitored_stop.py) · [Pruebas](../tests/test_cep04_stop_target.py)
 
-Candidato offline dentro de 14.1. Coteja el diario sellado con la traza completa, obtiene mediciones disponibles en cada corte y vincula la decisión de parada con la segunda copia y el diario de parada. Se aprobaron 46 pruebas locales en Linux, incluidas 17 nuevas. Pendientes CI y revisión del candidato. No demuestra cobertura continua ni salida real de procesos. #302 sigue DEFERRED y 14.2 permanece congelada.
+Componente offline de 14.1. Coteja el diario sellado con la traza completa, obtiene mediciones disponibles en cada corte y vincula la decisión de parada con la segunda copia y el diario de parada. Se aprobaron 46 pruebas locales en Linux, incluidas 17 nuevas. Integrado por [#396](https://github.com/VladPhil92/Golden-Trade-X/pull/396) en `0ebdb38bbd0b628fd22d4d011c019912a4040271`, con los cuatro flujos posteriores aprobados. No demuestra cobertura continua ni salida real de procesos. #302 sigue DEFERRED y 14.2 permanece congelada.
 
 ## CEP-04N — Decisión de parada tras dos observaciones (17 de diciembre de 2026)
 
