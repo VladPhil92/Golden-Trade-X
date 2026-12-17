@@ -9,6 +9,7 @@ import argparse
 from contextlib import contextmanager
 from functools import partial
 import getpass
+import math
 import os
 from pathlib import Path
 import re
@@ -21,6 +22,8 @@ from scripts import agent_native_mtf_campaign as campaign
 from scripts import agent_native_mtf_capture as capture
 from scripts import agent_native_mtf_runtime as runtime
 from scripts import agent_native_mtf_worker as worker
+from scripts import cep04_resource_journal as journal
+from scripts import cep04r_resource_guard as resource_guard
 
 MODEL = "GTX_NATIVE_MTF_OPERATOR_V1"
 
@@ -661,6 +664,48 @@ def legacy_cli_lease(entrypoint):
         yield
 
 
+def read_monitor_snapshot(path):
+    """Bounded read of the persistent monitor journal; no repair or adoption.
+
+    A torn final line is a normal concurrent-append state, so it is dropped here;
+    a dead monitor is still caught by the guard's ten second staleness limit.
+    """
+    path = Path(path)
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("monitor journal missing or invalid")
+    with path.open("rb") as stream:
+        raw = stream.read(journal.MAX_BYTES+1)
+    if not 0 < len(raw) <= journal.MAX_BYTES:
+        raise ValueError("monitor journal byte budget")
+    return raw[:raw.rfind(b"\n")+1]
+
+
+def build_stop_check(args, plan_sha256, clock):
+    """Latched resource stop for the R2 run; raises DiagnosticError on any fault."""
+    guard = resource_guard.ResourceGuard(plan_sha256)
+
+    def check():
+        try:
+            guard.check(read_monitor_snapshot(args.monitor_journal),
+                        math.ceil(clock()*resource_guard.NS))
+        except Exception:
+            raise worker.DiagnosticError("OPERATOR_RESOURCE_STOP") from None
+    return check
+
+
+def r2_guard_options(args, plan, plan_sha256, clock):
+    """Opt-in R2 supervision: the three controls are all required or all absent."""
+    given = (args.max_observations is not None, args.stop_deadline_utc is not None,
+             args.monitor_journal is not None)
+    if not any(given):
+        return {}
+    if not all(given):
+        raise ValueError("R2 supervision needs max-observations, stop-deadline-utc and monitor-journal together")
+    return {"observation_limit": args.max_observations,
+            "stop_deadline_utc": args.stop_deadline_utc,
+            "stop_check": build_stop_check(args, plan_sha256, clock)}
+
+
 def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
     plan_raw, pr, cr, p, profile = inputs(args)
     if args.command == "preflight":
@@ -706,6 +751,7 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
     if capture.account_binding(server, login) != profile["source"]["account_binding_sha256"]:
         raise ValueError("DEMO login does not match profile pin")
     tf.identity(args.clock_reference, 64)
+    guard_options = r2_guard_options(args, p, args.plan_sha256, clock)
 
     def progress(outcome):
         r = outcome["reconciliation"]
@@ -722,7 +768,8 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
             args.runtime, plan_raw, args.plan_sha256, pr, cr, None,
             expected_server=server, expected_login=login,
             clock_reference=args.clock_reference, clock=clock,
-            collector=partial(worker.collect, terminal=terminal), on_progress=progress)
+            collector=partial(worker.collect, terminal=terminal), on_progress=progress,
+            **guard_options)
 
 
 def parser():
@@ -749,6 +796,9 @@ def parser():
             sub.add_argument("--terminal", type=Path, required=True)
             sub.add_argument("--clock-reference", required=True)
             sub.add_argument("--confirm-dedicated-demo", action="store_true")
+            sub.add_argument("--max-observations", type=int, choices=[2])
+            sub.add_argument("--stop-deadline-utc", type=int)
+            sub.add_argument("--monitor-journal", type=Path)
     return p
 
 
@@ -759,9 +809,15 @@ def main(argv=None):
     except KeyboardInterrupt:
         print(tf.encoded(worker.failure_record("OPERATOR_INTERRUPTED")).decode("utf-8"), file=sys.stderr)
         return 130
+    except runtime.ObservationLimitReached:
+        print(tf.encoded(worker.failure_record("OPERATOR_OBSERVATION_LIMIT")).decode("utf-8"), file=sys.stderr)
+        return 3
+    except runtime.DeadlineReached:
+        print(tf.encoded(worker.failure_record("OPERATOR_DEADLINE")).decode("utf-8"), file=sys.stderr)
+        return 3
     except worker.DiagnosticError as exc:
         print(tf.encoded(worker.failure_record(exc.code)).decode("utf-8"), file=sys.stderr)
-        return 2
+        return 3 if exc.code == "OPERATOR_RESOURCE_STOP" else 2
     except (ValueError, OSError, TypeError, OverflowError, RecursionError):
         # Redact account/path/worker error details; retain artifacts for inspection.
         print(tf.encoded(worker.failure_record("OPERATOR_REJECTED")).decode("utf-8"), file=sys.stderr)
