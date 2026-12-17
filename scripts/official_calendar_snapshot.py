@@ -174,11 +174,18 @@ def materialize_verified_snapshot(
     source_dir: str | Path,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     manifest, manifest_sha = load_and_verify_source_manifest(source_dir, start_year, end_year)
+    scheduled = manifest.get("fomc_scheduled_tentative_years", [])
+    if not isinstance(scheduled, list) or any(
+        not isinstance(y, int) or isinstance(y, bool) or not start_year <= y <= end_year
+        for y in scheduled
+    ):
+        raise CalendarMaterializationError("invalid fomc_scheduled_tentative_years in source manifest")
     document, audit = materialize_calendar(
         start_year,
         end_year,
         approved=False,
         source_dir=source_dir,
+        fomc_scheduled_years=scheduled,
     )
 
     if audit.get("counts_by_year") != manifest.get("counts_by_year"):
