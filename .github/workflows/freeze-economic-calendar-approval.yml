@@ -19,23 +19,24 @@ on:
         default: data/research/calendar-review/economic_calendar.audit.json
         type: string
       start_year:
-        description: First calendar year to freeze (2021 for V1, 2026 for the 2026 calendar)
+        description: First calendar year to freeze (2021 for V1, 2026 or 2027 for the single-year calendars)
         required: true
         default: "2021"
         type: string
       end_year:
-        description: Last calendar year to freeze (2025 for V1, 2026 for the 2026 calendar)
+        description: Last calendar year to freeze (2025 for V1, 2026 or 2027 for the single-year calendars)
         required: true
         default: "2025"
         type: string
       freeze_dir:
-        description: Repository-relative output directory (data/research/calendar-freeze or data/research/calendar-freeze-2026)
+        description: Repository-relative output directory (data/research/calendar-freeze, calendar-freeze-2026 or calendar-freeze-2027)
         required: true
         default: data/research/calendar-freeze
         type: choice
         options:
           - data/research/calendar-freeze
           - data/research/calendar-freeze-2026
+          - data/research/calendar-freeze-2027
       confirmation:
         description: Type APPROVE_OFFICIAL_ECONOMIC_CALENDAR to freeze approval
         required: true
@@ -84,6 +85,7 @@ jobs:
           case "$GTX_FREEZE_DIR" in
             data/research/calendar-freeze) test "$GTX_START_YEAR-$GTX_END_YEAR" = "2021-2025"; echo "GTX_MQL5_PREFIX=GTX" >> "$GITHUB_ENV"; echo "GTX_MQL5_NAME=EconomicCalendarData.approved.mqh" >> "$GITHUB_ENV" ;;
             data/research/calendar-freeze-2026) test "$GTX_START_YEAR-$GTX_END_YEAR" = "2026-2026"; echo "GTX_MQL5_PREFIX=GTX2" >> "$GITHUB_ENV"; echo "GTX_MQL5_NAME=EconomicCalendarData2026.approved.mqh" >> "$GITHUB_ENV" ;;
+            data/research/calendar-freeze-2027) test "$GTX_START_YEAR-$GTX_END_YEAR" = "2027-2027"; echo "GTX_MQL5_PREFIX=GTX3" >> "$GITHUB_ENV"; echo "GTX_MQL5_NAME=EconomicCalendarData2027.approved.mqh" >> "$GITHUB_ENV" ;;
             *) echo "freeze_dir is not an allowed output directory" >&2; exit 1 ;;
           esac
           python - <<'PY'
