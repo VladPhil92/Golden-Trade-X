@@ -197,14 +197,30 @@ def _recover(root, plan, plan_sha, now, *, compact):
     return entries, total
 
 
+class ObservationLimitReached(ValueError):
+    """Preserve evidence and require review; never resume automatically."""
+
+
+def _observation_limit(limit):
+    if limit is not None and (type(limit) is not int or limit != 2):
+        raise ValueError("R2 observation limit must be exactly two")
+
+
+def _guard_observations(entries, limit):
+    _observation_limit(limit)
+    if limit is not None and len(entries) >= limit:
+        raise ObservationLimitReached("R2 observation limit reached; preserve for review")
+
+
 def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
          expected_server, expected_login, clock_reference,
-         clock=time.time, sleep=time.sleep, collector=None):
+         clock=time.time, sleep=time.sleep, collector=None, observation_limit=None):
     """Process at most the currently open slot, never an elapsed one.
 
     After a crash between intent, artifact and receipt, fail closed. No
     self-generated replacement pin or automatic ambiguous-slot adoption.
     """
+    _observation_limit(observation_limit)
     plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
     root = directory(path)
     previous = None
@@ -233,6 +249,7 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     with locked(root):
         now = current()
         entries, total = _recover(root, plan, plan_sha, now, compact=True)
+        _guard_observations(entries, observation_limit)
         high_water = clock_high_water(root, plan_sha, plan["declared_at_utc"])
         if now > high_water:
             advance_clock(root, plan_sha, now)
@@ -288,7 +305,8 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
 
 def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
                    expected_server, expected_login, clock_reference,
-                   clock=time.time, sleep=time.sleep, collector=None, on_progress=None):
+                   clock=time.time, sleep=time.sleep, collector=None, on_progress=None,
+                   observation_limit=None):
     """Explicit bounded loop over one campaign, never retries an uncertain read.
 
     No daemon or terminal initialization. An operator interruption propagates.
@@ -296,6 +314,7 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     may run between steps, but cannot duplicate a retained slot.
     """
     plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
+    _observation_limit(observation_limit)
     target = None
     start = plan["start_utc"]
     end = start+plan["slot_count"]*campaign.CADENCE
@@ -304,12 +323,19 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         outcome = step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5,
                        expected_server=expected_server, expected_login=expected_login,
                        clock_reference=clock_reference, clock=clock, sleep=sleep,
-                       collector=collector)
+                       collector=collector, observation_limit=observation_limit)
         now = outcome["reconciliation"]["as_of_utc"]
         if target is not None and now < target:
             raise ValueError("foreground wait returned before next scheduled boundary")
         if on_progress is not None:
             on_progress(outcome)
+        if observation_limit is not None:
+            counts = outcome["reconciliation"]["counts"]
+            retained = [counts[key] for key in ("COMPLETE_ARTIFACT", "PARTIAL_ARTIFACT")]
+            if any(type(count) is not int or count < 0 for count in retained):
+                raise ValueError("invalid retained observation count")
+            if sum(retained) >= observation_limit:
+                raise ObservationLimitReached("R2 observation limit reached; preserve for review")
         if outcome["status"] == "CAMPAIGN_ELAPSED":
             return outcome
         if outcome["status"] == "WAITING":
