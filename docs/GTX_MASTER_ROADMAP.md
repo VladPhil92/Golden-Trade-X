@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04Q — Revisión del expediente prospectivo R0/R1 (17 de diciembre de 2026)
+
+[Guía y comandos](GTX_CEP04Q_R1_EVIDENCE_REVIEW.md) · [Verificador](../scripts/cep04_r1_evidence_review.py) · [Pruebas](../tests/test_cep04_r1_evidence_review.py)
+
+Candidato offline de 14.1. Vincula los originales y pins de R0 con el expediente de los cuatro casos Windows de exclusión cooperante, la revisión exacta declarada y el orden temporal previo a T − 80 s. Aprobaron 73 pruebas locales en Linux con unittest, incluidas diez nuevas. No acredita ejecución, exclusividad ni reloj externo. Pendientes CI y revisión del candidato. El operador debe renovar el calendario de sesiones, preparar R0 y conservar evidencia R1. #302 continúa DEFERRED.
+
 ## CEP-04P — Ensayo sintético de arranque y parada (17 de diciembre de 2026)
 
 [Protocolo](GTX_CEP04P_LAUNCH_REHEARSAL.md) · [Verificador](../scripts/cep04_launch_rehearsal.py) · [Pruebas](../tests/test_cep04_launch_rehearsal.py)
 
-Candidato offline de 14.1. Reproduce R0, la solicitud de monitor y la decisión de arranque de BTCUSD con evidencia sintética. Verifica la misma decisión contra el diario sellado y dos observaciones completas hasta la solicitud de parada. Se aprobaron 63 pruebas locales de regresión en Linux, incluidas 17 nuevas. Pendientes CI y revisión del candidato. #302 continúa DEFERRED y 14.2 permanece congelada.
+Componente offline de 14.1. Reproduce R0, la solicitud de monitor y la decisión de arranque de BTCUSD con evidencia sintética. Verifica la misma decisión contra el diario sellado y dos observaciones completas hasta la solicitud de parada. Se aprobaron 63 pruebas locales de regresión en Linux, incluidas 17 nuevas. Integrado por [#402](https://github.com/VladPhil92/Golden-Trade-X/pull/402) en `5e2e87e8ee7f6348af607b0578a0b09c51f8a1a1` con los cuatro flujos posteriores aprobados. #302 continúa DEFERRED y 14.2 permanece congelada.
 
 ## CEP-04O — Revisión de la parada con el monitor de recursos (17 de diciembre de 2026)
 
