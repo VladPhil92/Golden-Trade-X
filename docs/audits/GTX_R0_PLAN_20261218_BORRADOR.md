@@ -23,9 +23,15 @@ El ensayo se mueve de fecha solo antes de fijar los pins; después de fijarlos, 
 
 ## 2. Punto de intervención (preregistrado)
 
-Interrumpir con la ruta CEP-04J/CEP-04O (parada controlada, Ctrl+Break en consola adjunta) tras **dos observaciones
-completas** de BTCUSD: las de T (15:00:10) y T+60 s (15:01:10). No se espera una tercera. Si a T+120 s no hay parada
-confirmada, se conserva todo y se declara DEFERRED, sin reintento. No cortar internet, no matar MT5 ni Windows.
+Actualizado tras el ensayo fallido del 17-dic (causa: el CLI no tenía parada automática; ver
+[CEP-04R.4](../GTX_CEP04R4_CLI_STOPS.md)). El CLI oficial se lanza **con las tres paradas juntas**:
+
+`--max-observations 2 --stop-deadline-utc 1797606370 --monitor-journal <ruta del diario del monitor>`
+
+- Se detiene solo tras dos observaciones completas (15:00:10 y 15:01:10) o antes por plazo (15:06:10) o por alerta de recursos.
+- Salida 3 = parada controlada; 130 = interrupción manual; 2 = rechazo. Ninguna autoriza reintento ni liberar el marcador.
+- Las paradas actúan entre slots; una captura dura cerca de 1 s. Ctrl+C manual queda solo como respaldo.
+- Si a T+120 s el proceso no terminó, se conserva todo y se declara DEFERRED, sin reintento. No cortar internet, no matar MT5 ni Windows.
 
 ## 3. Política de recursos (la ya registrada en #302)
 
