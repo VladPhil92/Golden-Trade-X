@@ -51,6 +51,9 @@ MESSAGES = {
     "OPERATOR_START_TOO_EARLY": "GTX launch more than 60 seconds before the planned start; review schedule.",
     "OPERATOR_REJECTED": "GTX rejected operation; inspect retained inputs and runtime. No automatic retry.",
     "OPERATOR_UNEXPECTED": "GTX unexpected operator failure; preserve evidence for inspection.",
+    "OPERATOR_OBSERVATION_LIMIT": "GTX stopped after two retained observations; preserve evidence, no resume or retry.",
+    "OPERATOR_DEADLINE": "GTX stopped at the hard deadline; preserve evidence, no resume or retry.",
+    "OPERATOR_RESOURCE_STOP": "GTX stopped on resource alert, stale or invalid monitor; preserve evidence, no resume or retry.",
     "OPERATOR_INTERRUPTED": "GTX stopped; inspect retained runtime and operator lease before resuming.",
 }
 

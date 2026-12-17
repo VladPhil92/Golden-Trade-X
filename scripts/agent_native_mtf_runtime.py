@@ -201,6 +201,35 @@ class ObservationLimitReached(ValueError):
     """Preserve evidence and require review; never resume automatically."""
 
 
+class DeadlineReached(ValueError):
+    """Hard stop deadline reached before another slot could finish; review."""
+
+
+MAX_STOP_DEADLINE_SPAN = 360
+STOP_POLL_SECONDS = 5
+
+
+def _stop_deadline(deadline, start):
+    if deadline is not None and (
+            type(deadline) is not int
+            or not start < deadline <= start+MAX_STOP_DEADLINE_SPAN):
+        raise ValueError("stop deadline must be an integer within six minutes of start")
+
+
+def _check_stop(start, deadline, stop_check, now):
+    """Raise before a step may begin when a hard stop applies. Never retries."""
+    if stop_check is not None:
+        stop_check()
+    if deadline is None:
+        return
+    if now >= deadline:
+        raise DeadlineReached("stop deadline reached; preserve for review")
+    if now >= start:
+        slot_end = start+((now-start)//campaign.CADENCE+1)*campaign.CADENCE
+        if slot_end > deadline:
+            raise DeadlineReached("next slot would end after stop deadline; preserve for review")
+
+
 def _observation_limit(limit):
     if limit is not None and (type(limit) is not int or limit != 2):
         raise ValueError("R2 observation limit must be exactly two")
@@ -306,7 +335,7 @@ def step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
 def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
                    expected_server, expected_login, clock_reference,
                    clock=time.time, sleep=time.sleep, collector=None, on_progress=None,
-                   observation_limit=None):
+                   observation_limit=None, stop_deadline_utc=None, stop_check=None):
     """Explicit bounded loop over one campaign, never retries an uncertain read.
 
     No daemon or terminal initialization. An operator interruption propagates.
@@ -315,11 +344,17 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
     """
     plan = campaign.parse_plan(plan_raw, plan_sha, profile_raw, calendar_raw)
     _observation_limit(observation_limit)
-    target = None
     start = plan["start_utc"]
+    _stop_deadline(stop_deadline_utc, start)
+    if stop_check is not None and not callable(stop_check):
+        raise ValueError("stop check must be callable")
+    guarded = stop_deadline_utc is not None or stop_check is not None
+    target = None
     end = start+plan["slot_count"]*campaign.CADENCE
     # At most one initial WAITING, one call per slot, and one final elapsed call.
     for _ in range(plan["slot_count"]+2):
+        if guarded:
+            _check_stop(start, stop_deadline_utc, stop_check, int(clock()))
         outcome = step(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5,
                        expected_server=expected_server, expected_login=expected_login,
                        clock_reference=clock_reference, clock=clock, sleep=sleep,
@@ -349,7 +384,17 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
             raise ValueError("foreground wait outside bounded minute interval")
         # Do not retain a completed outcome during the wait or next step.
         del outcome
-        sleep(delay)
+        if not guarded:
+            sleep(delay)
+            continue
+        # Guarded wait: short polls so an alert or the deadline is seen before
+        # the next boundary instead of up to a minute late.
+        while True:
+            remaining = target-int(clock())
+            if remaining <= 0:
+                break
+            sleep(min(remaining, STOP_POLL_SECONDS))
+            _check_stop(start, stop_deadline_utc, stop_check, int(clock()))
     raise ValueError("foreground step budget exhausted")
 
 MAX_WORKER_TIMEOUT_SECONDS = 60

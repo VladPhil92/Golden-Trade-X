@@ -1,8 +1,12 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04R.4 — Paradas R2 en el CLI (17 diciembre 2026)
+
+#411 integrado en `c8f8eb5`. [Candidato en borrador](GTX_CEP04R4_CLI_STOPS.md): límite de dos observaciones, plazo duro y guardia de recursos conectados a `run`, opt-in y las tres juntas. Pruebas sintéticas; sin ensayo. #302 DEFERRED, 14.2 congelada.
+
 ## CEP-04R.3 — Guardia de recursos (17 diciembre 2026)
 
-#410 integrado en `626222a`, cinco checks PR y cuatro postmerge aprobados. [Candidato offline de guardia](GTX_CEP04R3_RESOURCE_GUARD.md), pendiente CI y revisión. No conecta actuador ni CLI; #302 DEFERRED, 14.2 congelada.
+#410 integrado en `626222a`, cinco checks PR y cuatro postmerge aprobados. [Candidato offline de guardia](GTX_CEP04R3_RESOURCE_GUARD.md), integrado en #411. No conecta actuador; #302 DEFERRED, 14.2 congelada.
 
 ## CEP-04Q — Revisión del expediente prospectivo R0/R1 (17 de diciembre de 2026)
 
