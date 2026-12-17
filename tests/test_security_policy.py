@@ -2,6 +2,7 @@ from pathlib import Path
 
 from scripts.dependency_lock_check import validate_dependency_lock
 from scripts.workflow_security_policy_check import validate_workflow_security
+from scripts.workflow_supply_chain_check import find_inconsistent_codeql_actions
 
 
 def test_repository_dependency_lock_is_exact_and_complete() -> None:
@@ -89,3 +90,22 @@ def test_required_workflows_isolate_pr_cancellation_from_main_push_evidence() ->
         assert "if: always()" in jobs
         assert "required gate" in jobs
     assert 'cron: "17 6 * * 1"' in (root / "security.yml").read_text(encoding="utf-8")
+
+
+def test_repository_codeql_actions_use_matching_pins() -> None:
+    assert find_inconsistent_codeql_actions() == []
+
+
+def test_codeql_policy_rejects_split_versions(tmp_path: Path) -> None:
+    path = tmp_path / "security.yml"
+    first, second = "a" * 40, "b" * 40
+    path.write_text(
+        f"steps:\n  - uses: github/codeql-action/init@{first}\n"
+        f"  - uses: github/codeql-action/analyze@{second}\n",
+        encoding="utf-8",
+    )
+    failures = find_inconsistent_codeql_actions(tmp_path)
+    assert len(failures) == 1
+    assert "inconsistent CodeQL action pins" in failures[0]
+    path.write_text(path.read_text(encoding="utf-8").replace(second, first), encoding="utf-8")
+    assert find_inconsistent_codeql_actions(tmp_path) == []

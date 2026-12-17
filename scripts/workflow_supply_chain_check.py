@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject mutable third-party GitHub Action references in repository workflows."""
+"""Reject mutable action references and inconsistent CodeQL pins in workflows."""
 
 from __future__ import annotations
 
@@ -30,13 +30,36 @@ def find_unpinned_actions(workflow_root: str | Path = ".github/workflows") -> li
     return failures
 
 
+def find_inconsistent_codeql_actions(
+    workflow_root: str | Path = ".github/workflows",
+) -> list[str]:
+    """Require every CodeQL action in a workflow to use the same commit."""
+    failures: list[str] = []
+    for path in sorted(Path(workflow_root).glob("*.y*ml")):
+        pins: dict[str, list[int]] = {}
+        for line_no, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            match = PIN_RE.match(raw)
+            if not match or "@" not in match.group(1):
+                continue
+            action, ref = match.group(1).rsplit("@", 1)
+            if action.lower().startswith("github/codeql-action/"):
+                pins.setdefault(ref.lower(), []).append(line_no)
+        if len(pins) > 1:
+            detail = "; ".join(
+                f"{ref} at lines {', '.join(map(str, lines))}"
+                for ref, lines in sorted(pins.items())
+            )
+            failures.append(f"{path}: inconsistent CodeQL action pins: {detail}")
+    return failures
+
+
 def main() -> None:
-    failures = find_unpinned_actions()
+    failures = find_unpinned_actions() + find_inconsistent_codeql_actions()
     if failures:
         for row in failures:
             print(f"FAIL: {row}")
         raise SystemExit(1)
-    print("WORKFLOW SUPPLY-CHAIN PASS — all third-party actions pinned to full commit SHAs")
+    print("WORKFLOW SUPPLY-CHAIN PASS — third-party actions pinned to full commit SHAs; CodeQL pins consistent")
 
 
 if __name__ == "__main__":
