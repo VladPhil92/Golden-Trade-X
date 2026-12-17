@@ -1,5 +1,9 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04R.3 — Guardia de recursos (17 diciembre 2026)
+
+#410 integrado en `626222a`, cinco checks PR y cuatro postmerge aprobados. [Candidato offline de guardia](GTX_CEP04R3_RESOURCE_GUARD.md), pendiente CI y revisión. No conecta actuador ni CLI; #302 DEFERRED, 14.2 congelada.
+
 ## CEP-04Q — Revisión del expediente prospectivo R0/R1 (17 de diciembre de 2026)
 
 [Guía y comandos](GTX_CEP04Q_R1_EVIDENCE_REVIEW.md) · [Verificador](../scripts/cep04_r1_evidence_review.py) · [Pruebas](../tests/test_cep04_r1_evidence_review.py)
