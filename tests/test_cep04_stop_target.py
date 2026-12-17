@@ -1,6 +1,8 @@
 """Cross-check a synthetic stopped copy without a broker, signals or a live worker."""
+import shutil
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -8,8 +10,9 @@ from scripts import agent_native_mtf_campaign as campaign
 from scripts import agent_native_mtf_operator as operator
 from scripts import agent_native_mtf_runtime as runtime
 from scripts import agent_timeframe_registry as tf
+from scripts import cep04_r2_launch_contract as contract
 from scripts import cep04_stop_runner as stop
-from scripts.cep04_stop_target import review_target
+from scripts.cep04_stop_target import review_target, review_transition
 from tests.test_agent_native_mtf_capture import setup as fake_terminal
 
 
@@ -30,7 +33,7 @@ class SyntheticStop:
 
 
 class StopTargetTests(unittest.TestCase):
-    def build(self, *, slots=6, observed=(1, 2), missing_frame=None, reverse=False):
+    def observe(self, *, slots=6, observed=(1, 2), missing_frame=None, preserve_first=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve() / "runtime"
@@ -50,6 +53,13 @@ class StopTargetTests(unittest.TestCase):
             runtime.step(*self.inputs, terminal, expected_server="synthetic", expected_login=123,
                          clock_reference="BTCUSD", clock=lambda: terminal.now, sleep=lambda _: None)
             pins.append(tf.digest(runtime.paths(self.root, i)[2].read_bytes()))
+            if i == 1 and preserve_first:
+                self.first = self.root.parent / "first"
+                shutil.copytree(self.root, self.first)
+        return pins
+
+    def build(self, *, reverse=False, **kwargs):
+        pins = self.observe(**kwargs)
         if reverse:
             pins.reverse()
         path = self.root.parent / "stop.jsonl"
@@ -153,3 +163,91 @@ class StopTargetTests(unittest.TestCase):
         with patch.object(operator, "inspect_interruption", side_effect=changed):
             with self.assertRaisesRegex(ValueError, "between inspections"):
                 self.review()
+
+    def prepare_transition(self, **options):
+        self.observe(preserve_first=True, **options)
+        self.snapshots = (self.first, *self.inputs)
+        self.samples = tuple(contract.Sample(t, t, 20, 3, 10, True, True, True)
+                             for t in (self.start, self.start + 60))
+        self.pins = self.inspections()
+
+    def inspections(self):
+        return tuple(operator.inspect_interruption(
+            root, *self.inputs[1:], confirm_stopped_copy=True)["report_sha256"]
+            for root in (self.first, self.root))
+
+    def transition(self, **changes):
+        options = dict(inspection_pins=self.pins, samples=self.samples, confirm_stopped_copies=True)
+        return review_transition(*self.snapshots, **dict(options, **changes))
+
+    def test_transition_through_one_shot_runner_and_final_review(self):
+        self.prepare_transition()
+        backend = SyntheticStop(self.sha)
+        result = self.transition()
+        self.assertFalse(result["signal_sent"])
+        self.assertEqual(result["advisory_action"], "REQUEST_STOP")
+        self.assertEqual(result["reason"], "TARGET")
+        path = self.root.parent / "simulation.jsonl"
+        with patch.object(backend, "deliver", wraps=backend.deliver) as deliver:
+            with stop.StopJournal(path, self.sha) as journal:
+                phase = stop.run(backend, journal, self.sha, tf.digest(b"p"), tf.digest(b"w"),
+                                 tuple(result["receipt_sha256s"]), iter(range(100)).__next__, lambda _: None)
+            deliver.assert_called_once_with()
+        self.assertEqual(phase, "STOPPED_REVIEW_REQUIRED")
+        data = path.read_bytes()
+        marker = (self.sha + "\n").encode()
+        self.options = dict(journal_raw=data, expected_journal_sha256=tf.digest(data),
+                            marker_raw=marker, expected_marker_sha256=tf.digest(marker),
+                            confirm_stopped_copy=True)
+        self.refresh()
+        self.assertEqual(result["receipt_sha256s"], self.review()["receipt_sha256s"])
+
+    def test_transition_delivery_failure_is_not_retried(self):
+        self.prepare_transition()
+        backend = SyntheticStop(self.sha)
+        result = self.transition()
+        path = self.root.parent / "simulation.jsonl"
+        with patch.object(backend, "deliver", side_effect=OSError("unknown")) as deliver:
+            with stop.StopJournal(path, self.sha) as journal:
+                phase = stop.run(backend, journal, self.sha, tf.digest(b"p"), tf.digest(b"w"),
+                                 tuple(result["receipt_sha256s"]), iter(range(100)).__next__, lambda _: None)
+            deliver.assert_called_once_with()
+        self.assertEqual(phase, "DEFERRED")
+        with self.assertRaises(FileExistsError):
+            stop.StopJournal(path, self.sha)
+
+    def test_transition_requires_previous_bytes_even_with_new_pin(self):
+        self.prepare_transition()
+        for path in runtime.paths(self.root, 1)[::2]:
+            original = path.read_bytes()
+            path.write_bytes(original + b" ")
+            with self.assertRaisesRegex(ValueError, "first observation changed"):
+                self.transition(inspection_pins=self.inspections())
+            path.write_bytes(original)
+
+    def test_transition_rejects_partial_or_late_target(self):
+        for settings in (dict(missing_frame="M5"), dict(observed=(1, 3)), dict(observed=(1, 2, 3))):
+            with self.subTest(settings=settings):
+                self.prepare_transition(**settings)
+                with self.assertRaisesRegex(ValueError, "first two"):
+                    self.transition()
+
+    def test_transition_requires_retained_copies(self):
+        self.prepare_transition()
+        for changes in (dict(confirm_stopped_copies=1), dict(inspection_pins=self.pins[::-1]),
+                        dict(samples=self.samples[:1]), dict(inspection_pins=self.pins[:1])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.transition(**changes)
+
+    def test_transition_rejects_invalid_health_scope_clock_or_counts(self):
+        self.prepare_transition()
+        for i in range(2):
+            for changes in (dict(complete=1), dict(partial=True), dict(missing=1),
+                            dict(now=self.start + 20), dict(monitor_time=self.start - 11),
+                            dict(cpu=86), dict(ram_gib=1), dict(disk_gib=4), dict(cpu=10**400),
+                            dict(controls_ok=False), dict(owner_scope_ok=False),
+                            dict(monitor_persisted=False), dict(worker_exited=True)):
+                samples = list(self.samples)
+                samples[i] = replace(samples[i], **changes)
+                with self.subTest(i=i, changes=changes), self.assertRaises(ValueError):
+                    self.transition(samples=tuple(samples))

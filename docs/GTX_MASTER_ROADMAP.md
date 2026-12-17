@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04N — Decisión de parada tras dos observaciones (17 de diciembre de 2026)
+
+[Contrato](GTX_CEP04N_TRANSITION.md) · [Verificador](../scripts/cep04_stop_target.py) · [Pruebas](../tests/test_cep04_stop_target.py) · [Ficha R0 actualizada](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md)
+
+Candidato offline de 14.1. Dos copias sintéticas determinan el paso de observación a solicitud de parada. La prueba conecta los recibos verificados con el diario de una única entrega simulada y su revisión final. Se aprobaron 29 pruebas locales en Linux. Pendientes CI y revisión del candidato. La evidencia histórica de U3/U4 quedó conciliada documentalmente. El calendario de sesiones debe renovarse y los controles del equipo deben repetirse antes de otro ensayo. #302 continúa DEFERRED.
+
 ## CEP-04M — Cotejo de la parada con dos observaciones completas (16 diciembre 2026)
 
 [Verificador](../scripts/cep04_stop_target.py) · [Pruebas](../tests/test_cep04_stop_target.py) · [Contrato](GTX_CEP04M_STOP_TARGET.md)
 
-Candidato de revisión offline de una copia detenida. Vincula los recibos originales de las dos primeras observaciones al diario de parada, exige siete marcos por observación y rechaza intervalos adicionales o incompletos. Diez pruebas nuevas y trece de entrega aprobadas localmente en Linux con datos sintéticos. Pendientes CI y revisión. El instante real de parada y la salida de los procesos siguen requiriendo comprobación externa. 14.1 / #302 permanece DEFERRED, sin activar 14.2.
+Revisión offline de una copia detenida. Vincula los recibos originales de las dos primeras observaciones al diario de parada, exige siete marcos por observación y rechaza intervalos adicionales o incompletos. Diez pruebas nuevas y trece de entrega aprobadas localmente en Linux con datos sintéticos. Integrado por [#388](https://github.com/VladPhil92/Golden-Trade-X/pull/388) con cuatro flujos posteriores aprobados. El instante real de parada y la salida de los procesos siguen requiriendo comprobación externa. 14.1 / #302 permanece DEFERRED, sin activar 14.2.
 
 ## CEP-04L — Revisión posterior de entregas conservadas (16 diciembre 2026)
 

@@ -1,5 +1,11 @@
 # GTX — Estado verificable de implementación
 
+## GTX 14.1 / W02 — 17 de diciembre de 2026
+
+La base `d416a6d97ec7a6c7c5973df4b1d10b71822be55b` incluye #388–#392. Resultados de la base en [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002254), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002506), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002308) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002442), todos satisfactorios.
+
+La [ficha de preregistro](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md) distingue los antecedentes de U3 y U4 de las comprobaciones actuales del equipo. [CEP-04N](GTX_CEP04N_TRANSITION.md) se presenta para revisión sintética. Sigue pendiente la validación operativa de la parada, la salida de procesos y el muestreo de recursos. #302 permanece DEFERRED y 14.2 sigue congelada.
+
 ## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
 
 Main [177f06ed](https://github.com/VladPhil92/Golden-Trade-X/commit/177f06ed395a037c45a7b320277a086d842b609c) contiene #330. Los cuatro workflows push del commit integrado finalizaron success: [CI 49048728336](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49048728336), Security 49048728340, MQL5 Windows Verification 49048728287 y Reproducible Validation 49048728332. El log de CI registra 2751 pruebas aprobadas, 6 omitidas, 28 advertencias y 85.96% de cobertura configurada. Los tres archivos añadidos por #330 coinciden por SHA de blob con el candidato bc2c0793. Codex exact-head de #330 sin hallazgos; no hay revisión formal registrada y no se presume aceptación independiente retroactiva. Este seguimiento prevalece sobre los cortes históricos inferiores: #330 está integrado, no pendiente de merge. 14.1 / W02 / #302 sigue DEFERRED; se requiere evidencia empírica original Windows/MT5 DEMO read-only y dictamen independiente. #331 es el PR documental existente; cada nuevo head requiere sus propios checks y revisión. No se cambian criterios, gates, permisos ni horizonte 15.10.
