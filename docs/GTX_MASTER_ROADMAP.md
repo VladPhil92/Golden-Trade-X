@@ -1,10 +1,16 @@
 # Golden Trade X — Plan Maestro de Desarrollo y Lanzamiento
 
+## CEP-04O — Revisión de la parada con el monitor de recursos (17 de diciembre de 2026)
+
+[Contrato](GTX_CEP04O_MONITORED_STOP.md) · [Verificador](../scripts/cep04_monitored_stop.py) · [Pruebas](../tests/test_cep04_stop_target.py)
+
+Candidato offline dentro de 14.1. Coteja el diario sellado con la traza completa, obtiene mediciones disponibles en cada corte y vincula la decisión de parada con la segunda copia y el diario de parada. Se aprobaron 46 pruebas locales en Linux, incluidas 17 nuevas. Pendientes CI y revisión del candidato. No demuestra cobertura continua ni salida real de procesos. #302 sigue DEFERRED y 14.2 permanece congelada.
+
 ## CEP-04N — Decisión de parada tras dos observaciones (17 de diciembre de 2026)
 
 [Contrato](GTX_CEP04N_TRANSITION.md) · [Verificador](../scripts/cep04_stop_target.py) · [Pruebas](../tests/test_cep04_stop_target.py) · [Ficha R0 actualizada](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md)
 
-Candidato offline de 14.1. Dos copias sintéticas determinan el paso de observación a solicitud de parada. La prueba conecta los recibos verificados con el diario de una única entrega simulada y su revisión final. Se aprobaron 29 pruebas locales en Linux. Pendientes CI y revisión del candidato. La evidencia histórica de U3/U4 quedó conciliada documentalmente. El calendario de sesiones debe renovarse y los controles del equipo deben repetirse antes de otro ensayo. #302 continúa DEFERRED.
+Componente offline de 14.1. Dos copias sintéticas determinan el paso de observación a solicitud de parada. La prueba conecta los recibos verificados con el diario de una única entrega simulada y su revisión final. Se aprobaron 29 pruebas locales en Linux. Integrado por [#393](https://github.com/VladPhil92/Golden-Trade-X/pull/393) en `e4819d81b0f4933224962e1b9cbe73593bcc5fe4`, con los cuatro flujos posteriores aprobados. La evidencia histórica de U3/U4 quedó conciliada documentalmente. El calendario de sesiones debe renovarse y los controles del equipo deben repetirse antes de otro ensayo. #302 continúa DEFERRED.
 
 ## CEP-04M — Cotejo de la parada con dos observaciones completas (16 diciembre 2026)
 
