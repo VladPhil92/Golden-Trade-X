@@ -2,11 +2,11 @@
 
 Estado: **DEFERRED**. Esta ficha no es autorización ni script de lanzamiento. No inicia capturas,
 entrenamiento, órdenes ni cambia el EA. Complementa [GTX_CEP03_R0_HANDOFF.md](../GTX_CEP03_R0_HANDOFF.md)
-con el estado conocido al 2026-12-16 y los campos que solo el propietario puede llenar.
+con el estado conocido al 2026-12-17 y las comprobaciones pendientes para una nueva ventana.
 Referencias: [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302),
 [protocolo 14.1](../GTX_14_1_RESILIENCE_VALIDATION_PROTOCOL.md). Solo DEMO.
 
-## Estado conocido (repositorio, 2026-12-16)
+## Estado conocido (repositorio, 2026-12-17)
 
 | Elemento | Estado | Nota |
 |---|---|---|
@@ -15,10 +15,13 @@ Referencias: [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302),
 | Calendario 2027 | **No existe** | El EA queda FAIL_CLOSED desde 2027-01-01; la ventana R0–R2 debe cerrar antes o esperar al calendario 2027 |
 | Slippage (B3) | Calibrado (BTCUSD=2000, GOLD=60 pts) | Aviso: InpMaxSpreadBps=10 en preset BTC vs ~9 bps observados |
 | U0–U2 | Parciales por capturas del operador (15-dic) | Exclusividad declarada, no certificada |
-| U3 | Pin del expediente registrado (ZIP 21641 B); revisión en segunda sesión pendiente | |
-| U4 | No autorizado | Requisito previo de R0–R3 según protocolo |
+| U3 | [Ratificación del 15 de diciembre](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7746005448) | Reproducción y cotejo registrados en modalidad SOLO_OPERATOR, sin certificación independiente. |
+| U4 | [Autorización condicionada](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7746081361) y archivo reportado el 15 de diciembre | La captura privada del operador muestra `CONTROLES U4 OK`, confirmación manual, `U4 ARCHIVE SUCCESS`, marcador activo falso y adquisición no autorizada. La huella mostrada coincide con la autorizada y con el [original conservado](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7739086092). |
+| Calendario de sesiones de BTCUSD | [Cobertura declarada](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7747454553) hasta el 16 de diciembre a las 22:00 UTC, ya vencida | El calendario económico del EA no sustituye el calendario del bróker para el plan de captura. |
 
-## Campos a completar por el propietario (no inventar)
+El SHA-256 del marcador histórico es `a83a2fb2931ca6f50e36f5dbcf25ae2d61af3b7531324acf1e7f31e55e766e52`. El cotejo es documental. No se inspeccionó directamente el equipo ni se verificaron los bytes actuales del archivo local. Conservar el archivo y la copia anterior. No repetir el movimiento ni aplicar el permiso histórico a otro marcador.
+
+## Controles de la próxima sesión
 
 | Campo | Valor | UTC | Evidencia / pin |
 |---|---|---|---|
@@ -34,9 +37,11 @@ Referencias: [#302](https://github.com/VladPhil92/Golden-Trade-X/issues/302),
 
 ## Decisiones previas que necesita
 
-1. U3 completada y U4 autorizada por escrito en #302 (o decisión registrada de que no aplica).
-2. Fecha de ensayo respecto al fin del calendario 2026.
+1. Revalidar la custodia del archivo U4, la exclusividad y el estado actual del marcador. Si hay discrepancias, conservar y diferir.
+2. Fijar una ventana futura con calendario de sesiones vigente, cierre D1 previo y revisión R0 reproducida antes del inicio. Verificar R1 antes de solicitar una autorización específica para R2.
 3. Declaración propietario=operador=revisor, sin atribuir independencia humana.
+
+La [política de recursos registrada](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7747864805) exige CPU de hasta 85 %, RAM disponible de al menos 1,5 GiB y disco disponible de al menos 5 GiB, con muestras cada 5 segundos. El objetivo de R2 es interrumpir tras dos observaciones completas de BTCUSD en un máximo de seis minutos. El [ensayo del 16 de diciembre](https://github.com/VladPhil92/Golden-Trade-X/issues/302#issuecomment-7772644867) agotó las seis posiciones y careció de informe consolidado de recursos. Las autorizaciones anteriores no cubren una nueva ejecución.
 
 ## Fuera de alcance
 
