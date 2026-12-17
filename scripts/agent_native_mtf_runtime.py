@@ -330,10 +330,11 @@ def run_foreground(path, plan_raw, plan_sha, profile_raw, calendar_raw, mt5, *,
         if on_progress is not None:
             on_progress(outcome)
         if observation_limit is not None:
-            count = outcome["reconciliation"]["counts"]["COMPLETE_ARTIFACT"]
-            if type(count) is not int or count < 0:
+            counts = outcome["reconciliation"]["counts"]
+            retained = [counts[key] for key in ("COMPLETE_ARTIFACT", "PARTIAL_ARTIFACT")]
+            if any(type(count) is not int or count < 0 for count in retained):
                 raise ValueError("invalid retained observation count")
-            if count >= observation_limit:
+            if sum(retained) >= observation_limit:
                 raise ObservationLimitReached("R2 observation limit reached; preserve for review")
         if outcome["status"] == "CAMPAIGN_ELAPSED":
             return outcome
