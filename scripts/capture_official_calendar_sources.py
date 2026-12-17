@@ -31,6 +31,7 @@ try:
         _audit_counts,
         _validate_counts,
         parse_bls_year,
+        parse_fomc_scheduled_meetings,
         parse_fomc_statement_links,
     )
 except ModuleNotFoundError:
@@ -45,6 +46,7 @@ except ModuleNotFoundError:
         _audit_counts,
         _validate_counts,
         parse_bls_year,
+        parse_fomc_scheduled_meetings,
         parse_fomc_statement_links,
     )
 
@@ -91,9 +93,13 @@ def capture_sources(
     timeout: int = 30,
     session: requests.Session | None = None,
     captured_at_utc: str | None = None,
+    fomc_scheduled_years: tuple[int, ...] = (),
 ) -> dict[str, Any]:
     if start_year < 2000 or end_year < start_year:
         raise SourceCaptureError("invalid capture year range")
+    scheduled_years = sorted(set(fomc_scheduled_years))
+    if any(not start_year <= y <= end_year for y in scheduled_years):
+        raise SourceCaptureError("scheduled FOMC year outside capture range")
 
     client = session or requests.Session()
     staged: dict[str, bytes] = {}
@@ -122,7 +128,13 @@ def capture_sources(
 
     fed_raw = _fetch(client, FED_CALENDAR_URL, timeout=timeout)
     fed_text = fed_raw.decode("utf-8-sig")
-    fed_events = parse_fomc_statement_links(fed_text, start_year=start_year, end_year=end_year)
+    fed_events = [
+        event
+        for event in parse_fomc_statement_links(fed_text, start_year=start_year, end_year=end_year)
+        if int(event.release_utc[:4]) not in scheduled_years
+    ]
+    for year in scheduled_years:
+        fed_events.extend(parse_fomc_scheduled_meetings(fed_text, year))
     events.extend(fed_events)
     staged[FED_SNAPSHOT_NAME] = fed_raw
     source_rows.append(
@@ -163,6 +175,8 @@ def capture_sources(
             "live_trading_authorized": False,
             "real_capital_authorized": False,
         }
+        if scheduled_years:
+            manifest["fomc_scheduled_tentative_years"] = scheduled_years
         (stage_dir / "source_manifest.json").write_text(
             json.dumps(manifest, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -187,6 +201,13 @@ def main() -> None:
         default="data/research/calendar-sources/v1",
     )
     parser.add_argument("--timeout", type=int, default=30)
+    parser.add_argument(
+        "--fomc-scheduled-year",
+        type=int,
+        action="append",
+        default=[],
+        help="Use the Fed's tentative scheduled meeting dates for this year (repeatable).",
+    )
     args = parser.parse_args()
     try:
         manifest = capture_sources(
@@ -194,6 +215,7 @@ def main() -> None:
             args.end_year,
             args.output_dir,
             timeout=args.timeout,
+            fomc_scheduled_years=tuple(args.fomc_scheduled_year),
         )
     except (SourceCaptureError, CalendarMaterializationError, requests.RequestException) as exc:
         parser.error(str(exc))

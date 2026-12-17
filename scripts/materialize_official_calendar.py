@@ -297,6 +297,59 @@ def parse_fomc_statement_links(html: str, *, start_year: int, end_year: int) -> 
     return events
 
 
+_MONTHS = {
+    name: index
+    for index, name in enumerate(
+        (
+            "january", "february", "march", "april", "may", "june", "july",
+            "august", "september", "october", "november", "december",
+        ),
+        start=1,
+    )
+}
+_FED_MEETING_RE = re.compile(
+    r'fomc-meeting__month[^>]*>\s*<strong>\s*(?P<month>[^<]+?)\s*</strong>.*?'
+    r'fomc-meeting__date[^>]*>\s*(?P<days>\d{1,2}(?:\s*-\s*\d{1,2})?)\s*\*?\s*<',
+    re.DOTALL,
+)
+
+
+def parse_fomc_scheduled_meetings(html: str, year: int) -> list[Event]:
+    """Parse the Fed's *scheduled* (tentative) meeting panel for ``year``.
+
+    Used only when explicitly requested for a year whose statements are not published yet.
+    The statement date is the last day of each meeting at 14:00 Eastern. These dates stay
+    tentative until the Federal Reserve confirms them, so callers must record that fact.
+    """
+    heading = re.search(rf"<h4>\s*<a[^>]*>\s*{year} FOMC Meetings\s*</a>\s*</h4>", html)
+    if heading is None:
+        raise CalendarMaterializationError(f"{year}: scheduled FOMC meeting panel not found")
+    rest = html[heading.end():]
+    nxt = re.search(r'<div class="panel-heading">', rest)
+    panel = rest[: nxt.start()] if nxt else rest
+    events: list[Event] = []
+    for match in _FED_MEETING_RE.finditer(panel):
+        month = _MONTHS.get(match.group("month").strip().lower())
+        if month is None:
+            raise CalendarMaterializationError(
+                f"{year}: unsupported FOMC meeting month {match.group('month').strip()!r}"
+            )
+        last_day = int(re.split(r"\s*-\s*", match.group("days").strip())[-1])
+        try:
+            stamp = datetime(year, month, last_day)
+        except ValueError as exc:
+            raise CalendarMaterializationError(f"{year}: invalid FOMC meeting date") from exc
+        events.append(
+            Event(
+                event="FOMC",
+                release_utc=_to_utc(stamp, time(14, 0)),
+                source_authority="FEDERAL_RESERVE",
+                source_url=FED_CALENDAR_URL,
+            )
+        )
+    return events
+
+
 def _audit_counts(events: Iterable[Event], start_year: int, end_year: int) -> dict[str, dict[str, int]]:
     counts: dict[str, dict[str, int]] = {}
     for year in range(start_year, end_year + 1):
@@ -328,9 +381,13 @@ def materialize_calendar(
     timeout: int = 30,
     session: requests.Session | None = None,
     source_dir: str | Path | None = None,
+    fomc_scheduled_years: Iterable[int] = (),
 ) -> tuple[dict, dict]:
     if start_year < 2000 or end_year < start_year:
         raise CalendarMaterializationError("invalid materialization year range")
+    scheduled_years = sorted(set(fomc_scheduled_years))
+    if any(not start_year <= y <= end_year for y in scheduled_years):
+        raise CalendarMaterializationError("scheduled FOMC year outside requested range")
 
     snapshot_root = Path(source_dir).resolve() if source_dir is not None else None
     if snapshot_root is not None and not snapshot_root.is_dir():
@@ -355,7 +412,13 @@ def materialize_calendar(
     else:
         fed_html, fed_source = _read_source_snapshot(snapshot_root, FED_SNAPSHOT_NAME, FED_CALENDAR_URL)
         source_mode = "IMMUTABLE_OFFICIAL_SNAPSHOTS"
-    events.extend(parse_fomc_statement_links(fed_html, start_year=start_year, end_year=end_year))
+    events.extend(
+        event
+        for event in parse_fomc_statement_links(fed_html, start_year=start_year, end_year=end_year)
+        if int(event.release_utc[:4]) not in scheduled_years
+    )
+    for year in scheduled_years:
+        events.extend(parse_fomc_scheduled_meetings(fed_html, year))
 
     identities: set[tuple[str, str]] = set()
     for event in events:
@@ -382,6 +445,12 @@ def materialize_calendar(
         },
         "events": [event.as_dict() for event in events],
     }
+    if scheduled_years:
+        document["status_note"] += (
+            " FOMC dates for " + ",".join(str(y) for y in scheduled_years)
+            + " are the Federal Reserve's scheduled meeting dates and remain TENTATIVE "
+            "until the Fed confirms them."
+        )
     audit = {
         "schema_version": 2,
         "methodology": "OFFICIAL_ECONOMIC_CALENDAR_MATERIALIZATION_V2",
@@ -392,6 +461,7 @@ def materialize_calendar(
         "event_count": len(events),
         "counts_by_year": counts,
         "sources": {"bls": bls_sources, "federal_reserve": fed_source},
+        **({"fomc_scheduled_tentative_years": scheduled_years} if scheduled_years else {}),
         "live_trading_authorized": False,
         "real_capital_authorized": False,
     }
@@ -413,6 +483,13 @@ def main() -> None:
     )
     parser.add_argument("--approved", action="store_true")
     parser.add_argument("--timeout", type=int, default=30)
+    parser.add_argument(
+        "--fomc-scheduled-year",
+        type=int,
+        action="append",
+        default=[],
+        help="Use the Fed's tentative scheduled meeting dates for this year (repeatable).",
+    )
     args = parser.parse_args()
     try:
         document, audit = materialize_calendar(
@@ -421,6 +498,7 @@ def main() -> None:
             approved=args.approved,
             timeout=args.timeout,
             source_dir=args.source_dir,
+            fomc_scheduled_years=args.fomc_scheduled_year,
         )
     except (CalendarMaterializationError, requests.RequestException) as exc:
         parser.error(str(exc))
