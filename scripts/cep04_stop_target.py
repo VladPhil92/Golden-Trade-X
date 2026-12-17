@@ -25,7 +25,8 @@ def _verified_prefix(actual, slots, target):
 
 def review_target(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
                   report_raw, expected_report_sha256, marker_raw, expected_marker_sha256,
-                  journal_raw, expected_journal_sha256, confirm_stopped_copy=False):
+                  journal_raw, expected_journal_sha256, confirm_stopped_copy=False,
+                  expected_inspection_sha256=None):
     """Check retained evidence only. Requires a trusted, exclusive stopped copy."""
     if confirm_stopped_copy is not True:
         raise ValueError("explicit stopped-copy confirmation required")
@@ -52,6 +53,8 @@ def review_target(root, plan_raw, plan_sha, profile_raw, calendar_raw, *,
     actual = operator.inspect_interruption(*inputs, confirm_stopped_copy=True)
     if actual["report_sha256"] != incident["reproduced_inspection_sha256"]:
         raise ValueError("stopped copy changed between inspections")
+    if expected_inspection_sha256 is not None and actual["report_sha256"] != tf.pin(expected_inspection_sha256):
+        raise ValueError("final inspection differs from the transition")
     target = contract.TARGET
     receipts = _verified_prefix(actual, slots, target)
     if receipts != replay["begin"]["receipts"]:

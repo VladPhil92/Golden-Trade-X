@@ -2,9 +2,11 @@
 
 ## GTX 14.1 / W02 — 17 de diciembre de 2026
 
-La base `d416a6d97ec7a6c7c5973df4b1d10b71822be55b` incluye #388–#392. Resultados de la base en [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002254), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002506), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002308) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002442), todos satisfactorios.
+La base anterior `d416a6d97ec7a6c7c5973df4b1d10b71822be55b` incluye #388–#392. Resultados de la base en [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002254), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002506), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002308) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/49928002442), todos satisfactorios.
 
-La [ficha de preregistro](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md) distingue los antecedentes de U3 y U4 de las comprobaciones actuales del equipo. [CEP-04N](GTX_CEP04N_TRANSITION.md) se presenta para revisión sintética. Sigue pendiente la validación operativa de la parada, la salida de procesos y el muestreo de recursos. #302 permanece DEFERRED y 14.2 sigue congelada.
+El [PR #393](https://github.com/VladPhil92/Golden-Trade-X/pull/393) integró CEP-04N. El commit `e4819d81b0f4933224962e1b9cbe73593bcc5fe4` superó [CI](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315798), [Security](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315794), [MQL5](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315810) y [validación reproducible](https://github.com/VladPhil92/Golden-Trade-X/actions/runs/50056315763).
+
+La [ficha de preregistro](audits/GTX_R0_PREREGISTRO_FICHA_20261216.md) distingue los antecedentes de U3 y U4 de las comprobaciones actuales del equipo. [CEP-04O](GTX_CEP04O_MONITORED_STOP.md) se presenta para revisar la decisión y la parada con mediciones conservadas. Sigue pendiente la validación operativa de la parada, la salida de procesos y el muestreo de recursos. #302 permanece DEFERRED y 14.2 sigue congelada.
 
 ## Seguimiento posterior al merge #330 — 12 diciembre 2026 (Colombia)
 
