@@ -1,0 +1,21 @@
+{
+  "approval_note": "Calendario 2027 revisado por el propietario. FOMC tentativas. Solo DEMO.",
+  "approved_at_utc": "2026-12-17T15:36:11Z",
+  "approved_by": "VladPhil92",
+  "approved_calendar_canonical_sha256": "81e6577cb2b918899c65613fee5d274d197eb68be506cb5efe01d9ca3b978c25",
+  "calendar_id": "GTX-ECONOMIC-CALENDAR-2027-2027-V1",
+  "coverage": {
+    "end_utc": "2027-12-31T23:59:59Z",
+    "start_utc": "2027-01-01T00:00:00Z"
+  },
+  "decision": "APPROVED_FOR_OFFICIAL_VALIDATION",
+  "event_count": 32,
+  "live_trading_authorized": false,
+  "methodology": "OFFICIAL_ECONOMIC_CALENDAR_APPROVAL_FREEZE_V1",
+  "real_capital_authorized": false,
+  "review_audit_file_sha256": "1fcc823cffbfc9d83fe013c8cb22d3a4a66c937a0b131de8b1a2ad47e9fa2821",
+  "review_calendar_canonical_sha256": "a05881344a06c4d6b551d75dae453cf9004835697409303617cfe32ceec43484",
+  "review_calendar_file_sha256": "3e413aef76d183cc79a50e7363ee1c436119ba7e954c778b6cea1bff3d94a26d",
+  "schema_version": 1,
+  "source_manifest_sha256": "e045cf6b18bb477ad09fec8473f3df6516a55cf36c6de1cb62448f28903ad040"
+}

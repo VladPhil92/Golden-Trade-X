@@ -75,11 +75,11 @@ void OnStart()
    AssertTrue (fMid.IsNewsBlockedAt(MakeTime(2025,1,30, 1,30)), "midnight FOMC +90m next day");
    AssertFalse(fMid.IsNewsBlockedAt(MakeTime(2025,1,30, 1,31)), "midnight FOMC outside +90m");
 
-   // Exact coverage fail-safe. 2027 is outside both the V1 (2021-2025) and 2026 contracts.
+   // Exact coverage fail-safe. 2028 is outside the V1 (2021-2025), 2026 and 2027 contracts.
    CNewsFilter failClosed;
    failClosed.Init(true, 30, 90, NEWS_CALENDAR_FAIL_CLOSED);
    failClosed.SetServerOffset(2);
-   AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)),
+   AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2028,2,20,12,0)),
               "Approved-calendar coverage gap FAIL_CLOSED blocks");
    AssertTrue(failClosed.IsNewsBlockedAt(MakeTime(2020,12,20,12,0)),
               "Pre-coverage timestamp FAIL_CLOSED blocks");
@@ -87,7 +87,7 @@ void OnStart()
    CNewsFilter failOpen;
    failOpen.Init(true, 30, 90, NEWS_CALENDAR_FAIL_OPEN);
    failOpen.SetServerOffset(2);
-   AssertFalse(failOpen.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)),
+   AssertFalse(failOpen.IsNewsBlockedAt(MakeTime(2028,2,20,12,0)),
                "Approved-calendar coverage gap FAIL_OPEN permits non-event time");
 
 
@@ -110,6 +110,28 @@ void OnStart()
       AssertTrue(f2026.IsNewsBlockedAt(MakeTime(2026,2,20,12,0)),
                  "Unapproved 2026 calendar stays outside coverage: FAIL_CLOSED blocks");
       AssertTrue (f2026.IsNewsBlockedAt(MakeTime(2025,1,10,15,30)), "V1 NFP unaffected by unapproved 2026");
+     }
+
+   // Calendario 2027 (EconomicCalendarData2027.mqh, FOMC tentativas): solo cuenta tras su aprobacion.
+   CNewsFilter f2027;
+   f2027.Init(true, 30, 90, NEWS_CALENDAR_FAIL_CLOSED);
+   f2027.SetServerOffset(2);
+   if(GTX3_ECONOMIC_CALENDAR_APPROVED)
+     {
+      // NFP 2027-01-08: EST, 13:30 UTC = 15:30 server.
+      AssertTrue (f2027.IsNewsBlockedAt(MakeTime(2027,1,8,15,30)), "2027 NFP exact event");
+      // CPI 2027-07-14: EDT, 12:30 UTC = 14:30 server.
+      AssertTrue (f2027.IsNewsBlockedAt(MakeTime(2027,7,14,14,30)), "2027 CPI exact event");
+      // FOMC 2027-03-17: EDT, 18:00 UTC = 20:00 server.
+      AssertTrue (f2027.IsNewsBlockedAt(MakeTime(2027,3,17,20,0)), "2027 FOMC exact event");
+      AssertFalse(f2027.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)), "2027 non-event time is open");
+      AssertTrue (f2027.IsNewsBlockedAt(MakeTime(2026,3,18,20,0)), "2026 FOMC still exact with 2027 loaded");
+      AssertTrue (f2027.IsNewsBlockedAt(MakeTime(2025,1,10,15,30)), "V1 NFP still exact with 2027 loaded");
+     }
+   else
+     {
+      AssertTrue(f2027.IsNewsBlockedAt(MakeTime(2027,2,20,12,0)),
+                 "Unapproved 2027 calendar stays outside coverage: FAIL_CLOSED blocks");
      }
 
    CNewsFilter fOff;

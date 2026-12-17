@@ -17,12 +17,17 @@
 //  usa cuando GTX2_ECONOMIC_CALENDAR_APPROVED=true; mientras siga sin aprobar,
 //  2026 permanece fuera de cobertura y aplica la politica fail-closed/warn.
 //
+//  El calendario 2027 (EconomicCalendarData2027.mqh, prefijo GTX3_) se usa
+//  solo si GTX3_ECONOMIC_CALENDAR_APPROVED=true. Sus fechas FOMC son
+//  tentativas (programadas por la Fed) hasta que la Fed las confirme.
+//
 //  Las ventanas se evalúan con timestamps absolutos, no minutos-del-día:
 //  esto conserva correctamente buffers que cruzan medianoche.
 //+------------------------------------------------------------------+
 #property strict
 #include <GoldenTradeX/EconomicCalendarData.mqh>
 #include <GoldenTradeX/EconomicCalendarData2026.mqh>
+#include <GoldenTradeX/EconomicCalendarData2027.mqh>
 
 enum ENUM_NEWS_CALENDAR_POLICY
   {
@@ -140,6 +145,14 @@ private:
                             GTX2_ECONOMIC_CALENDAR_END_UTC);
      }
 
+   bool UseCalendar2027(int year, int mon, int day)
+     {
+      if(!GTX3_ECONOMIC_CALENDAR_APPROVED) return false;
+      return DateKeyInRange(year * 10000 + mon * 100 + day,
+                            GTX3_ECONOMIC_CALENDAR_START_UTC,
+                            GTX3_ECONOMIC_CALENDAR_END_UTC);
+     }
+
    bool CalendarCoverageAvailableAt(datetime serverTime)
      {
       datetime utcCivil = serverTime - (datetime)(m_serverOffset * 3600);
@@ -147,6 +160,7 @@ private:
       TimeToStruct(utcCivil, dt);
 
       if(UseCalendar2026(dt.year, dt.mon, dt.day)) return true;
+      if(UseCalendar2027(dt.year, dt.mon, dt.day)) return true;
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
         {
          int nowKey = dt.year * 10000 + dt.mon * 100 + dt.day;
@@ -172,6 +186,8 @@ private:
                " calendar_id=", GTX_ECONOMIC_CALENDAR_ID,
                " calendar_2026_id=", GTX2_ECONOMIC_CALENDAR_ID,
                " calendar_2026_approved=", (GTX2_ECONOMIC_CALENDAR_APPROVED ? "true" : "false"),
+               " calendar_2027_id=", GTX3_ECONOMIC_CALENDAR_ID,
+               " calendar_2027_approved=", (GTX3_ECONOMIC_CALENDAR_APPROVED ? "true" : "false"),
                " approved=", (GTX_ECONOMIC_CALENDAR_APPROVED ? "true" : "false"),
                " policy=", (int)m_policy,
                ". Evidencia oficial requiere cobertura exacta para el timestamp evaluado.");
@@ -192,6 +208,8 @@ private:
      {
       if(UseCalendar2026(dt.year, dt.mon, dt.day))
          return GTX2_IsExactNfpReleaseDate(dt.year, dt.mon, dt.day);
+      if(UseCalendar2027(dt.year, dt.mon, dt.day))
+         return GTX3_IsExactNfpReleaseDate(dt.year, dt.mon, dt.day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactNfpReleaseDate(dt.year, dt.mon, dt.day);
       return IsNfpProxyDate(dt);
@@ -201,6 +219,8 @@ private:
      {
       if(UseCalendar2026(dt.year, dt.mon, dt.day))
          return GTX2_IsExactCpiReleaseDate(dt.year, dt.mon, dt.day);
+      if(UseCalendar2027(dt.year, dt.mon, dt.day))
+         return GTX3_IsExactCpiReleaseDate(dt.year, dt.mon, dt.day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactCpiReleaseDate(dt.year, dt.mon, dt.day);
       return IsCpiProxyDate(dt);
@@ -210,6 +230,8 @@ private:
      {
       if(UseCalendar2026(year, mon, day))
          return GTX2_IsExactFomcDecisionDate(year, mon, day);
+      if(UseCalendar2027(year, mon, day))
+         return GTX3_IsExactFomcDecisionDate(year, mon, day);
       if(GTX_ECONOMIC_CALENDAR_APPROVED)
          return GTX_IsExactFomcDecisionDate(year, mon, day);
       if(year == 2025)
@@ -324,6 +346,8 @@ public:
             " | CalendarApproved=", (GTX_ECONOMIC_CALENDAR_APPROVED ? "SI" : "NO"),
             " | Calendar2026ID=", GTX2_ECONOMIC_CALENDAR_ID,
             " | Calendar2026Approved=", (GTX2_ECONOMIC_CALENDAR_APPROVED ? "SI" : "NO"),
+            " | Calendar2027ID=", GTX3_ECONOMIC_CALENDAR_ID,
+            " | Calendar2027Approved=", (GTX3_ECONOMIC_CALENDAR_APPROVED ? "SI" : "NO"),
             " | Bloqueado=", (IsNewsBlocked() ? "SI" : "NO"),
             " | NFP=", (IsNfpWindowAt(now) ? "SI" : "NO"),
             " | FOMC=", (IsFomcWindowAt(now) ? "SI" : "NO"),
