@@ -26,6 +26,7 @@ MODEL = "LOCAL_SYSTEM_HEALTH_V1"
 STALE_SECONDS = 1200
 MIN_DISK_BYTES = 1024**3
 CPU_SAMPLE_SECONDS = .25
+CPU_SAMPLE_ATTEMPTS = 3
 LIMIT_PERCENT = 90
 
 
@@ -145,9 +146,16 @@ def probe(db, pid=None, *, system=None, sleep=time.sleep):
     }.get(system, (None, None, None))
     if cpu_reader is not None:
         try:
+            # A counter that did not advance (seen on Windows, about 2% of reads)
+            # gives no delta. Re-read a bounded number of times, then report None.
             first = cpu_reader()
-            sleep(CPU_SAMPLE_SECONDS)
-            cpu = utilization(first, cpu_reader())
+            for _ in range(CPU_SAMPLE_ATTEMPTS):
+                sleep(CPU_SAMPLE_SECONDS)
+                second = cpu_reader()
+                cpu = utilization(first, second)
+                if cpu is not None:
+                    break
+                first = second
         except (OSError, ValueError, IndexError, AttributeError, OverflowError):
             pass
         try:

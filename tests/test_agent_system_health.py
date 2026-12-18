@@ -64,6 +64,28 @@ def test_windows_probe_with_mock_counters(db, monkeypatch):
     assert not r["process_identity_verified"]
 
 
+def _windows_probe(db, monkeypatch, counters):
+    monkeypatch.setattr(health, "windows_cpu", lambda: next(counters))
+    monkeypatch.setattr(health, "windows_memory", lambda: (100, 70))
+    monkeypatch.setattr(health.shutil, "disk_usage",
+                        lambda p: SimpleNamespace(total=1000, free=900))
+    pauses = []
+    return health.probe(db, system="Windows", sleep=pauses.append), pauses
+
+
+def test_stuck_cpu_counter_is_retried(db, monkeypatch):
+    counters = iter([(10, 100), (10, 100), (30, 200)])
+    r, pauses = _windows_probe(db, monkeypatch, counters)
+    assert r["cpu_used_percent"] == 80. and pauses == [.25, .25]
+
+
+def test_cpu_stays_unavailable_after_bounded_retries(db, monkeypatch):
+    counters = iter([(10, 100)] * 4 + [(30, 200)])
+    r, pauses = _windows_probe(db, monkeypatch, counters)
+    assert r["cpu_used_percent"] is None and pauses == [.25] * health.CPU_SAMPLE_ATTEMPTS
+    assert next(counters) == (30, 200)
+
+
 def test_unavailable_metrics_not_zero(db, monkeypatch):
     def unavailable(*args):
         raise OSError("unavailable")
