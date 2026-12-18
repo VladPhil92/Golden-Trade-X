@@ -86,6 +86,25 @@ def test_cpu_stays_unavailable_after_bounded_retries(db, monkeypatch):
     assert next(counters) == (30, 200)
 
 
+def test_idle_counter_stuck_once_is_retried(db, monkeypatch):
+    counters = iter([(10, 100), (10, 200), (30, 300)])
+    r, pauses = _windows_probe(db, monkeypatch, counters)
+    assert r["cpu_used_percent"] == 80. and pauses == [.25, .25]
+
+
+def test_idle_counter_stuck_always_keeps_full_load_reading(db, monkeypatch):
+    counters = iter([(10, 100), (10, 200), (10, 300), (10, 400), (50, 500)])
+    r, pauses = _windows_probe(db, monkeypatch, counters)
+    assert r["cpu_used_percent"] == 100. and pauses == [.25] * health.CPU_SAMPLE_ATTEMPTS
+    assert next(counters) == (50, 500)
+
+
+def test_real_full_load_still_reads_high_without_idle_stall(db, monkeypatch):
+    counters = iter([(10, 100), (11, 200)])
+    r, pauses = _windows_probe(db, monkeypatch, counters)
+    assert r["cpu_used_percent"] == 99. and pauses == [.25]
+
+
 def test_unavailable_metrics_not_zero(db, monkeypatch):
     def unavailable(*args):
         raise OSError("unavailable")
