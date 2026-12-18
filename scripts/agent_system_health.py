@@ -148,12 +148,16 @@ def probe(db, pid=None, *, system=None, sleep=time.sleep):
         try:
             # A counter that did not advance (seen on Windows, about 2% of reads)
             # gives no delta. Re-read a bounded number of times, then report None.
+            # CEP-04R.7: a window whose idle counter did not advance while the total
+            # did reads exactly 100 %. Seen on an idle Windows host (1 of 702 windows),
+            # so it is re-read the same bounded number of times. If every attempt
+            # reads that way the 100 % value is kept and still raises the alert.
             first = cpu_reader()
             for _ in range(CPU_SAMPLE_ATTEMPTS):
                 sleep(CPU_SAMPLE_SECONDS)
                 second = cpu_reader()
                 cpu = utilization(first, second)
-                if cpu is not None:
+                if cpu is not None and second[0] != first[0]:
                     break
                 first = second
         except (OSError, ValueError, IndexError, AttributeError, OverflowError):
