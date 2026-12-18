@@ -768,7 +768,8 @@ def execute(args, *, clock=time.time, prompt=getpass.getpass, emit=print):
             args.runtime, plan_raw, args.plan_sha256, pr, cr, None,
             expected_server=server, expected_login=login,
             clock_reference=args.clock_reference, clock=clock,
-            collector=partial(worker.collect, terminal=terminal), on_progress=progress,
+            collector=partial(worker.collect, terminal=terminal,
+                              stop_check=guard_options.get("stop_check")), on_progress=progress,
             **guard_options)
 
 
@@ -833,3 +834,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
