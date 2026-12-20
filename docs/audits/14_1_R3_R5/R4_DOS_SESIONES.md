@@ -3,7 +3,7 @@
 Estado: BORRADOR. R4 empírico exige revisión y autorización separadas tras R1–R3 (protocolo §4, §5).
 
 ## 0. Precondiciones
-1. Calendario de sesiones BTC vigente y verificado el día de cada ensayo (hoy no existe uno vigente en el repo: es un pendiente de Pablo).
+1. Calendario de sesiones declarado que cubra ambas ventanas, validado con `agent_daily_session_calendar.parse_calendar` el día del ensayo. Si la cobertura termina antes, se extiende y el cambio se declara por escrito antes de crear los planes (ejemplo: declaración del 20-dic-2026 en #302, que extendió la cobertura un día y listó los hashes anterior y nuevo del calendario y del perfil).
 2. Dos planes preregistrados y distintos, mismo perfil, calendario y offset; cada uno con pins retenidos antes de su inicio.
 3. R0 y R1 vigentes para cada ensayo; autorización escrita de Pablo en #302 para cada uno.
 4. Ventanas **sin solapamiento**. No iniciar un segundo escritor para forzar adyacencia; si hay hueco, se registra como hueco.
