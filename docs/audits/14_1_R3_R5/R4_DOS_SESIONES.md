@@ -15,28 +15,42 @@ Misma ruta oficial (`run --max-observations 2 --stop-deadline-utc ... --monitor-
 
 ## 2. Conciliación offline (API existente, sin CLI)
 Funciones: `agent_native_mtf_campaign.compare_plan_windows` y `compare_campaign_evidence`. Entradas: bytes y pins de ambos planes, perfil, calendario,
-listas `(slot, bytes, sha256)` de artefactos originales y los dos cortes terminales (`clock.json`) retenidos. Plantilla (NO PROBADA):
+listas de artefactos originales y los dos cortes terminales.
 
-    # python -I r4_screen.py   (guardar fuera del repo; solo lee archivos de copias)
+Corrección (20-dic-2026, a partir de la auditoría preliminar externa): la versión anterior de esta plantilla pasaba el **nombre de archivo** como
+índice de slot y calculaba el SHA desde los bytes del archivo. La API rechaza lo primero y el pin debe venir del **recibo**. La forma correcta es obtener
+las entradas con `agent_native_mtf_runtime.recover`, que devuelve `(slot, bytes, sha256-del-recibo)`. Plantilla, usada con `r4_par6.py` en los pares
+w/x e y/z del 20-dic (solo sobre copias detenidas del runtime):
+
+    # python -I r4_screen.py   (guardar fuera del repo; solo lee copias detenidas)
     from pathlib import Path
-    from scripts import agent_native_mtf_campaign as c
     import hashlib
-    rd = lambda p: Path(p).read_bytes()
-    sha = lambda b: hashlib.sha256(b).hexdigest()
-    p1, p2 = rd("<plan1.json>"), rd("<plan2.json>")
-    prof, cal = rd("<perfil.json>"), rd("<calendario.json>")
-    def entries(d):  # artefactos slot-NNN de la copia detenida
-        out = []
-        for f in sorted(Path(d).glob("<patron-artefactos>")):
-            b = f.read_bytes(); out.append((f.name, b, sha(b)))
-        return out
-    rep = c.compare_campaign_evidence(p1, "<pin-plan1>", p2, "<pin-plan2>", prof, cal,
-                                      entries("<copia-r3-sesion1>"), entries("<copia-r3-sesion2>"),
-                                      <corte1_unix>, <corte2_unix>)
-    print(rep)
+    from scripts import agent_native_mtf_campaign as c
+    from scripts import agent_native_mtf_runtime as runtime
+    sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+    def window(plan_dir, runtime_copy):
+        pl = Path(plan_dir) / "plan.json"; pf = Path(plan_dir) / "profile.json"; ca = Path(plan_dir) / "calendar.json"
+        plan = c.parse_plan(pl.read_bytes(), sha(pl), pf.read_bytes(), ca.read_bytes())
+        root = runtime.directory(Path(runtime_copy))
+        with runtime.locked(root):
+            hw = runtime.clock_high_water(root, sha(pl), plan["declared_at_utc"])
+            entries, _ = runtime.recover(root, plan, sha(pl), hw)   # [(slot, bytes, sha256 del recibo)]
+        end = plan["start_utc"] + plan["slot_count"] * c.CADENCE    # corte DECLARADO por el revisor
+        return pl.read_bytes(), sha(pl), pf.read_bytes(), ca.read_bytes(), entries, end
+
+    a = window("<carpeta-plan1>", "<copia-runtime-sesion1>")
+    b = window("<carpeta-plan2>", "<copia-runtime-sesion2>")
+    rep = c.compare_campaign_evidence(a[0], a[1], b[0], b[1], a[2], a[3], a[4], b[4], a[5], b[5])
+    print(rep["status"], rep["windows"])
 
 Ejecutar con `python -I` desde una carpeta distinta del checkout con `PYTHONPATH` apuntando al checkout limpio (evita cargar módulos ajenos).
-El nombre exacto de la carpeta/patrón de artefactos debe tomarse del inventario real (R3); no adivinar.
+Antes, correr `inspect-interruption --confirm-stopped-copy` sobre cada copia (R3). Los planes deben tener exactamente 6 slots (360 s): el revisor de CEP-04Q rechaza otros tamaños.
+
+Limitación declarada: con `--max-observations 2` el `clock.json` queda antes del fin de la ventana y el verificador rechaza el par con ese corte
+(`terminal campaign cutoffs required in order`). Por eso el corte lo **declara el revisor** como el fin de cada ventana planificada, no se lee del
+runtime. Eso vacía parte de la comprobación (cualquier valor mayor o igual al fin de ventana pasa): el resultado prueba adyacencia planificada e integridad,
+**no continuidad operativa**. Debe quedar escrito en cada dictamen.
 
 ## 3. Qué comprobar
 | Punto | Criterio |
